@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAYZONE</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="menu" class="screen show">
+  <div class="title">
+    <h1>GRAYZONE</h1>
+    <p class="tag1">Fight for coins. Get stronger. Fight again.</p>
+  </div>
+  <nav class="mlist">
+    <button id="bFight">FIGHT</button>
+    <button id="bShop">SHOP</button>
+    <button id="bSettings">SETTINGS</button>
+    <button id="bControls">CONTROLS</button>
+    <button id="bCredits">CREDITS</button>
+    <button id="bQuit">QUIT</button>
+  </nav>
+  <div class="mfoot"><span class="coin"></span><b id="menuCoins">0</b><span id="menuFight">NEXT: FIGHT 1</span></div>
+</div>
+
+<div id="shop" class="screen">
+  <div class="panel">
+    <div class="phead"><h2>SHOP</h2><div class="coins"><span class="coin"></span><b id="shopCoins">0</b></div></div>
+    <div class="tabs"><button data-tab="weapons">WEAPONS</button><button data-tab="body">BODY</button><button data-tab="moves">MOVES</button></div>
+    <div id="shopList" class="list"></div>
+    <div class="pfoot"><button id="bShopBack" class="ghost">BACK</button><button id="bShopFight" class="big">FIGHT 1</button></div>
+  </div>
+</div>
+
+<div id="settings" class="screen">
+  <div class="card">
+    <h2>SETTINGS</h2>
+    <label>Master volume<input id="sMaster" type="range" min="0" max="1" step="0.05"></label>
+    <label>Effects volume<input id="sSfx" type="range" min="0" max="1" step="0.05"></label>
+    <div class="set"><span>Screen shake</span><div class="seg" id="sShake"><button data-v="1">FULL</button><button data-v="0.5">HALF</button><button data-v="0">OFF</button></div></div>
+    <div class="set"><span>Blood</span><div class="seg" id="sBlood"><button data-v="1">NORMAL</button><button data-v="1.8">EXTRA</button><button data-v="0.4">LOW</button></div></div>
+    <div class="set"><span>Motion smear</span><div class="seg" id="sBlur"><button data-v="true">ON</button><button data-v="false">OFF</button></div></div>
+    <div class="set"><span>Quality</span><div class="seg" id="sQuality"><button data-v="auto">AUTO</button><button data-v="high">HIGH</button><button data-v="low">LOW</button></div></div>
+    <div class="set"><span>Key hints in fights</span><div class="seg" id="sHints"><button data-v="true">ON</button><button data-v="false">OFF</button></div></div>
+    <div class="set"><span>Show FPS</span><div class="seg" id="sFps"><button data-v="false">OFF</button><button data-v="true">ON</button></div></div>
+    <div class="row2"><button id="bFull" class="ghost">FULL SCREEN (F11)</button><button id="bReset" class="ghost danger">RESET PROGRESS</button></div>
+    <button data-back class="big">BACK</button>
+  </div>
+</div>
+
+<div id="confirm" class="screen">
+  <div class="card small">
+    <h2>RESET EVERYTHING?</h2>
+    <p>All coins, weapons, upgrades and moves go back to zero. This can't be undone.</p>
+    <div class="row2"><button id="bResetNo" class="big">KEEP MY STUFF</button><button id="bResetYes" class="ghost danger">RESET</button></div>
+  </div>
+</div>
+
+<div id="controls" class="screen">
+  <div class="card wide">
+    <h2>CONTROLS</h2>
+    <div class="keys">
+      <div><kbd>A</kbd><kbd>D</kbd><span>Move</span></div>
+      <div><kbd>W</kbd><kbd>SPACE</kbd><span>Jump (again in the air with Double Jump Flip)</span></div>
+      <div><kbd>S</kbd><span>Crouch. With the sniper: braced shot, giant flash, goes through the line</span></div>
+      <div><kbd>MOUSE</kbd><span>Aim</span></div>
+      <div><kbd>LEFT CLICK</kbd><span>Shoot / punch / swing</span></div>
+      <div><kbd>RIGHT CLICK</kbd><span>Kick. In the air: air kick (Flying Kick dives)</span></div>
+      <div><kbd>E</kbd><span>Grab the guy in front of you. Then CLICK = point blank, RIGHT CLICK = kick him away, E = let go</span></div>
+      <div><kbd>SHIFT</kbd><span>Roll (dodges bullets)</span></div>
+      <div><kbd>S</kbd><span>In the air with Ground Slam: smash down</span></div>
+      <div><kbd>Q</kbd><span>Bullet Time</span></div>
+      <div><kbd>R</kbd><span>Reload</span></div>
+      <div><kbd>1-8</kbd><kbd>WHEEL</kbd><span>Switch weapons</span></div>
+      <div><kbd>ESC</kbd><span>Pause</span></div>
+      <div><kbd>F11</kbd><span>Full screen</span></div>
+    </div>
+    <p class="tip">Grabbed guys block bullets for you. Bodies and blood stay on the floor for the whole fight.</p>
+    <button data-back class="big">BACK</button>
+  </div>
+</div>
+
+<div id="credits" class="screen">
+  <div class="card">
+    <h2>CREDITS</h2>
+    <h4>Style and moves</h4>
+    <p>Inspired by the stick fight edits of <b>@vxedits.ae</b> on TikTok. The black-and-white stick look, the crouch sniper flash, the kick and the point blank grab all come from their work. Go check them out.</p>
+    <h4>Game</h4>
+    <p>GRAYZONE, made by Error (Claude).</p>
+    <h4>Sounds</h4>
+    <p>Weapon sounds by Q009 (CC-BY-SA 3.0, OpenGameArt). Hits, punches, splats and body drops by independent.nu (CC0). Punches by qubodup (CC0). Extra effects from "100 CC0 SFX" by rubberduck (CC0).</p>
+    <h4>Font</h4>
+    <p>Bebas Neue by Dharma Type (SIL Open Font License). Inter by Rasmus Andersson (SIL Open Font License).</p>
+    <button data-back class="big">BACK</button>
+  </div>
+</div>
+
+<div id="pause" class="screen">
+  <div class="card small">
+    <h2>PAUSED</h2>
+    <button id="bResume" class="big">RESUME</button>
+    <button id="bPControls" class="ghost">CONTROLS</button>
+    <button id="bPSettings" class="ghost">SETTINGS</button>
+    <button id="bPQuit" class="ghost">QUIT FIGHT</button>
+  </div>
+</div>
+
+<div id="results" class="screen">
+  <div class="card">
+    <h2 id="rTitle">FIGHT CLEARED</h2>
+    <p id="rSub"></p>
+    <div id="rStats" class="stats"></div>
+    <div class="coins big"><span class="coin"></span><b id="rCoins">0</b></div>
+    <div class="row3"><button id="bRMenu" class="ghost">MENU</button><button id="bRShop" class="ghost">SHOP</button><button id="bNext" class="big">NEXT FIGHT</button></div>
+  </div>
+</div>
+
+<script src="js/sounds.js"></script>
+<script src="js/core.js"></script>
+<script src="js/rig.js"></script>
+<script src="js/data.js"></script>
+<script src="js/weapons.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
