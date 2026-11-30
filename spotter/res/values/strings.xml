@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">Spotter looks at Block Blast only. It reads the board and the 3 pieces to show you the best spot, and with Auto-play on it drags the pieces for you. It does nothing in any other app.</string>
+</resources>
