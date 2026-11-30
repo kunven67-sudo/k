@@ -251,8 +251,30 @@ public final class Detector {
         if (size < W * 0.5) return null;
         double frame = size * 0.014;
         double bx = x0 + frame, by = y0 + frame, bs = size - 2 * frame;
-        double ty = y0 + size + size * 0.08, th = size * 0.36;
+        double ty = y0 + size + size * 0.16, th = size * 0.38;
         if (ty + th > H) th = H - ty - 2;
+        if (!validBoard(p, W, H, bx, by, bs)) return null;
         return new double[]{bx, by, bs, x0, ty, size, th};
+    }
+
+    /** True only if the box really looks like a Block Blast board: some dark empty cells that all match, the rest clear blocks. */
+    public static boolean validBoard(Px p, int W, int H, double bx, double by, double bs) {
+        if (bs < W * 0.5 || bx < -2 || by < 0 || bx + bs > W + 2 || by + bs > H) return false;
+        int bg = modeColor(p, W, H), bgV = v(bg);
+        double c = bs / 8;
+        int[] cols = new int[64];
+        for (int i = 0; i < 64; i++) cols[i] = avg(p, bx + (i % 8) * c + c * 0.3, by + (i / 8) * c + c * 0.3, c * 0.4, c * 0.4, 4, W, H);
+        // dark cells = empty spots
+        long R = 0, G = 0, B = 0; int n = 0;
+        for (int i = 0; i < 64; i++) if (v(cols[i]) < bgV * 0.7) { R += r(cols[i]); G += g(cols[i]); B += b(cols[i]); n++; }
+        if (n < 4) return false;
+        int mean = (int) (R / n) << 16 | (int) (G / n) << 8 | (int) (B / n);
+        int same = 0, blocks = 0;
+        for (int i = 0; i < 64; i++) {
+            if (dist(cols[i], mean) < 32) same++;
+            else if (v(cols[i]) > 120 && dist(cols[i], bg) > 45) blocks++;
+        }
+        // every cell must be either an empty spot or a block that isn't the background
+        return same >= 4 && same + blocks >= 60;
     }
 }

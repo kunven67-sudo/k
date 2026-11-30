@@ -55,7 +55,7 @@ public class HintView extends View {
         if (calibrating) drawCalib(c);
         else {
             if (showHints && onGame && plan != null) drawPlan(c);
-            if (showSeen && seen != null) drawSeen(c);
+            if (showSeen && seen != null && onGame) drawSeen(c);
             if (status.length() > 0) banner(c, status, 0xFFFFFFFF, 0xCC101833, by - bs * 0.13f);
         }
         c.restore();
@@ -111,7 +111,7 @@ public class HintView extends View {
             // number at the corner of its first cell
             int first = Long.numberOfTrailingZeros(s.mask);
             float x = bx + (first % 8) * cell, y = by + (first / 8) * cell;
-            badge(c, x + cell * 0.2f, y + cell * 0.2f, cell * 0.17f, String.valueOf(k + 1), col);
+            badge(c, x + cell * 0.15f, y + cell * 0.15f, cell * 0.125f, String.valueOf(k + 1), col); // stays out of the middle of the cell that Spotter reads
             // rows / columns this step clears: arrows on the board edge
             if (s.lines > 0) {
                 for (int i = 0; i < 16; i++) {
@@ -129,12 +129,12 @@ public class HintView extends View {
         for (int k = 0; k < plan.steps.length; k++) {
             int sl = plan.steps[k].piece; used[sl] = true;
             float cx = tx + (sl + 0.5f) * sw;
-            badge(c, cx, ty - 2 * dp, 14 * dp, String.valueOf(k + 1), STEP_COL[k % 3]);
+            badge(c, cx, ty - 17 * dp, 12 * dp, String.valueOf(k + 1), STEP_COL[k % 3]);
         }
         if (seen != null) for (int sl = 0; sl < 3; sl++) {
             if (used[sl] || seen.pieces[sl] == null) continue;
             float cx = tx + (sl + 0.5f) * sw;
-            badge(c, cx, ty - 2 * dp, 14 * dp, "X", RED);
+            badge(c, cx, ty - 17 * dp, 12 * dp, "X", RED);
         }
     }
 
@@ -178,7 +178,7 @@ public class HintView extends View {
     }
 
     void drawSeen(Canvas c) {
-        float s = 9 * dp, x0 = 10 * dp, y0 = Math.max(40 * dp, by - bs * 0.2f - 9 * s);
+        float s = 8 * dp, x0 = 10 * dp, y0 = Math.max(30 * dp, by - bs * 0.09f - 18 * dp - 8 * s - 14 * dp); // always above the board + banner
         p.setStyle(Paint.Style.FILL); p.setColor(0xDD0D1430);
         c.drawRoundRect(new RectF(x0 - 6 * dp, y0 - 20 * dp, x0 + 8 * s + 6 * dp + 3 * 5.5f * s, y0 + 8 * s + 6 * dp), 8 * dp, 8 * dp, p);
         tp.setTextSize(10 * dp); tp.setColor(Color.WHITE);

@@ -53,6 +53,7 @@ public class OverlayService extends Service implements HintView.Listener {
     int stable = 0;
     long solvedBoard = -1; int solvedPieces = 0;
     int badFrames = 0;
+    boolean healFind = false;
     volatile boolean wantAutoFind = false;
     int hideFrames = 0;
 
@@ -117,8 +118,8 @@ public class OverlayService extends Service implements HintView.Listener {
         hint.showHints = sp.getBoolean("hints", true);
         hint.showBackup = sp.getBoolean("backup", false);
         hint.showSeen = sp.getBoolean("seen", false);
-        if (sp.getInt("boxVer", 0) < 2) { // 1.0.0 saved a wrong board box: forget it and look again
-            sp.edit().remove("bx").remove("by").remove("bs").remove("tx").remove("ty").remove("tw").remove("th").remove("emptyCol").remove("unit").putInt("boxVer", 2).apply();
+        if (sp.getInt("boxVer", 0) < 3) { // 1.0.0 saved a wrong board box: forget it and look again
+            sp.edit().remove("bx").remove("by").remove("bs").remove("tx").remove("ty").remove("tw").remove("th").remove("emptyCol").remove("unit").putInt("boxVer", 3).apply();
         }
         calibrated = sp.contains("bs");
         float w = realW, h = realH;
@@ -257,7 +258,7 @@ public class OverlayService extends Service implements HintView.Listener {
         calibrated = true;
         sp.edit().putFloat("bx", hint.bx).putFloat("by", hint.by).putFloat("bs", hint.bs)
                 .putFloat("tx", hint.tx).putFloat("ty", hint.ty).putFloat("tw", hint.tw).putFloat("th", hint.th).remove("emptyCol").apply();
-        toast("Board saved");
+        toast("Found the board");
     }
 
     // ---------------- watching the screen ----------------
@@ -283,6 +284,18 @@ public class OverlayService extends Service implements HintView.Listener {
                 }
             };
             float k = W / (float) realW;
+            if (healFind) {
+                // lost the board for a while: quietly look for it again (nothing is drawn on the board right now)
+                healFind = false;
+                final double[] f = Detector.autoFind(px, W, H);
+                if (f != null) ui.post(new Runnable() { public void run() {
+                    hint.bx = (float) (f[0] / SCALE); hint.by = (float) (f[1] / SCALE); hint.bs = (float) (f[2] / SCALE);
+                    hint.tx = (float) (f[3] / SCALE); hint.ty = (float) (f[4] / SCALE); hint.tw = (float) (f[5] / SCALE); hint.th = (float) (f[6] / SCALE);
+                    if (!hint.calibrating) saveBoxes();
+                    solvedSig = ""; hint.invalidate();
+                } });
+                return;
+            }
             if ((!calibrated && !autoTried) || wantAutoFind) {
                 // hide Spotter's own drawings first so they don't get in the way
                 if (hideFrames == 0) {
@@ -322,9 +335,11 @@ public class OverlayService extends Service implements HintView.Listener {
                 sp.edit().putFloat("unit", old == 0 ? u : old * 0.85f + u * 0.15f).apply();
             }
             // is Block Blast on screen? the empty board cells must look like the saved board color
+            lastPx = px; lastW = W; lastH = H; lastK = k;
             boolean onGame = looksLikeBoard(r);
             if (!onGame) {
                 if (++badFrames == 3) ui.post(new Runnable() { public void run() { hint.onGame = false; hint.invalidate(); } });
+                if (badFrames >= 12 && badFrames % 12 == 0) healFind = true;
                 return;
             }
             if (badFrames >= 3) ui.post(new Runnable() { public void run() { hint.onGame = true; hint.invalidate(); } });
@@ -349,12 +364,11 @@ public class OverlayService extends Service implements HintView.Listener {
         }
     }
 
+    Detector.Px lastPx; int lastW, lastH; float lastK;
     boolean looksLikeBoard(Detector.Result r) {
         int empties = 64 - Long.bitCount(r.board);
-        if (empties < 3) return true; // nearly full board: trust it
-        int saved = sp.getInt("emptyCol", -1);
-        if (saved == -1) { sp.edit().putInt("emptyCol", r.emptyColor).apply(); return true; }
-        return Detector.dist(saved, r.emptyColor) < 45;
+        if (empties < 4) return badFrames < 3; // nearly full board: trust it if it was fine just now
+        return Detector.validBoard(lastPx, lastW, lastH, hint.bx * lastK, hint.by * lastK, hint.bs * lastK);
     }
 
     void toast(final String s) {
