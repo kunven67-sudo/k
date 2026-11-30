@@ -19,6 +19,7 @@ public class HintView extends View {
     public Solver.Plan plan, backup;
     public Detector.Result seen;
     public boolean hideAll = false;
+    public boolean allMoves = false;
     public boolean showHints = true, showBackup = false, showSeen = false, calibrating = false, onGame = true;
     public String status = "";
     Listener listener;
@@ -80,6 +81,7 @@ public class HintView extends View {
         // big label above the board
         int lc = levelColor(plan.level);
         String head = plan.label + (plan.reason.length() > 0 ? "  -  " + plan.reason : "");
+        if (!allMoves && plan.steps.length > 1) head = head + "  (move 1 of " + plan.steps.length + ")";
         if (plan.pieces > 0) {
             tp.setTextSize(15 * dp);
             float w = Math.min(getWidth() - 12 * dp, tp.measureText(head) + 30 * dp);
@@ -98,11 +100,12 @@ public class HintView extends View {
         // backup plan first (under), dashed yellow
         if (showBackup && backup != null && backup.steps.length > 0) {
             p.setPathEffect(new DashPathEffect(new float[]{8 * dp, 6 * dp}, 0));
-            for (Solver.Step s : backup.steps) outlineMask(c, s.mask, YELLOW, cell, 0.5f, 0.06f);
+            for (int k = 0; k < (allMoves ? backup.steps.length : 1); k++) outlineMask(c, backup.steps[k].mask, YELLOW, cell, 0.5f, 0.06f);
             p.setPathEffect(null);
         }
         // best plan, numbered
-        for (int k = 0; k < plan.steps.length; k++) {
+        int shown = allMoves ? plan.steps.length : Math.min(1, plan.steps.length);
+        for (int k = 0; k < shown; k++) {
             Solver.Step s = plan.steps[k];
             int col = STEP_COL[k % 3];
             float show = clamp01((ease * 3) - k);
@@ -111,7 +114,7 @@ public class HintView extends View {
             // number at the corner of its first cell
             int first = Long.numberOfTrailingZeros(s.mask);
             float x = bx + (first % 8) * cell, y = by + (first / 8) * cell;
-            badge(c, x + cell * 0.15f, y + cell * 0.15f, cell * 0.125f, String.valueOf(k + 1), col); // stays out of the middle of the cell that Spotter reads
+            if (allMoves) badge(c, x + cell * 0.15f, y + cell * 0.15f, cell * 0.125f, String.valueOf(k + 1), col); // stays out of the middle of the cell that Spotter reads
             // rows / columns this step clears: arrows on the board edge
             if (s.lines > 0) {
                 for (int i = 0; i < 16; i++) {
@@ -126,10 +129,12 @@ public class HintView extends View {
         // tray badges: which piece goes 1st/2nd/3rd, X for pieces that don't fit
         float sw = tw / 3;
         boolean[] used = new boolean[3];
-        for (int k = 0; k < plan.steps.length; k++) {
-            int sl = plan.steps[k].piece; used[sl] = true;
+        for (int k = 0; k < plan.steps.length; k++) used[plan.steps[k].piece] = true;
+        for (int k = 0; k < shown; k++) {
+            int sl = plan.steps[k].piece;
             float cx = tx + (sl + 0.5f) * sw;
-            badge(c, cx, ty - 17 * dp, 12 * dp, String.valueOf(k + 1), STEP_COL[k % 3]);
+            if (allMoves) badge(c, cx, ty - 17 * dp, 12 * dp, String.valueOf(k + 1), STEP_COL[k % 3]);
+            else arrowDown(c, cx, ty - 8 * dp, 13 * dp, STEP_COL[0]);
         }
         if (seen != null) for (int sl = 0; sl < 3; sl++) {
             if (used[sl] || seen.pieces[sl] == null) continue;
@@ -162,6 +167,15 @@ public class HintView extends View {
         tp.setColor(0xFF0D1430);
         tp.setTextSize(r * 1.25f);
         c.drawText(t, x, y + r * 0.44f, tp);
+    }
+
+    void arrowDown(Canvas c, float x, float y, float s, int col) {
+        android.graphics.Path path = new android.graphics.Path();
+        path.moveTo(x, y); path.lineTo(x - s, y - s * 1.1f); path.lineTo(x - s * 0.4f, y - s * 1.1f); path.lineTo(x - s * 0.4f, y - s * 2f);
+        path.lineTo(x + s * 0.4f, y - s * 2f); path.lineTo(x + s * 0.4f, y - s * 1.1f); path.lineTo(x + s, y - s * 1.1f); path.close();
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF0D1430); c.drawPath(path, p);
+        android.graphics.Matrix mx = new android.graphics.Matrix(); mx.setScale(0.78f, 0.78f, x, y - s);
+        path.transform(mx); p.setColor(col); c.drawPath(path, p);
     }
 
     void tri(Canvas c, float x, float y, float s, boolean left) {

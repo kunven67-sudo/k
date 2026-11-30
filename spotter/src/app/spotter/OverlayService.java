@@ -51,7 +51,7 @@ public class OverlayService extends Service implements HintView.Listener {
     boolean calibrated, autoTried, menuOpen;
     String lastSig = "", solvedSig = "";
     int stable = 0;
-    long solvedBoard = -1; int solvedPieces = 0;
+    long solvedBoard = -1; int solvedPieces = 0; int[][][] solvedSet;
     int badFrames = 0;
     boolean healFind = false;
     volatile boolean wantAutoFind = false;
@@ -117,6 +117,7 @@ public class OverlayService extends Service implements HintView.Listener {
         hint = new HintView(this, this);
         hint.showHints = sp.getBoolean("hints", true);
         hint.showBackup = sp.getBoolean("backup", false);
+        hint.allMoves = sp.getBoolean("allMoves", false);
         hint.showSeen = sp.getBoolean("seen", false);
         if (sp.getInt("boxVer", 0) < 3) { // 1.0.0 saved a wrong board box: forget it and look again
             sp.edit().remove("bx").remove("by").remove("bs").remove("tx").remove("ty").remove("tw").remove("th").remove("emptyCol").remove("unit").putInt("boxVer", 3).apply();
@@ -193,6 +194,7 @@ public class OverlayService extends Service implements HintView.Listener {
         addItem(hint.showHints ? "Hints: ON" : "Hints: OFF", new Runnable() { public void run() { hint.showHints = !hint.showHints; save("hints", hint.showHints); bubble.invalidate(); hint.invalidate(); } });
         int mode = sp.getInt("mode", 0);
         addItem(mode == 0 ? "Style: SAFE (live longer)" : "Style: COMBO (more points)", new Runnable() { public void run() { sp.edit().putInt("mode", sp.getInt("mode", 0) == 0 ? 1 : 0).apply(); solvedSig = ""; } });
+        addItem(hint.allMoves ? "Show: all 3 moves" : "Show: one move at a time", new Runnable() { public void run() { hint.allMoves = !hint.allMoves; save("allMoves", hint.allMoves); hint.invalidate(); } });
         addItem(hint.showBackup ? "Backup spots: ON" : "Backup spots: OFF", new Runnable() { public void run() { hint.showBackup = !hint.showBackup; save("backup", hint.showBackup); hint.invalidate(); } });
         addItem(hint.showSeen ? "What Spotter sees: ON" : "What Spotter sees: OFF", new Runnable() { public void run() { hint.showSeen = !hint.showSeen; save("seen", hint.showSeen); hint.invalidate(); } });
         addItem("Find the board again", new Runnable() { public void run() { wantAutoFind = true; hint.status = "Looking for the board..."; hint.invalidate(); } });
@@ -346,6 +348,9 @@ public class OverlayService extends Service implements HintView.Listener {
             badFrames = 0;
             if (r.sig.equals(lastSig)) stable++; else { stable = 0; lastSig = r.sig; }
             if (stable < 2 || r.sig.equals(solvedSig)) return;
+            // board changed: only trust it fast if it's the old board + one of the old pieces dropped in (+ lines cleared).
+            // anything else (a piece being dragged over the board, a clear animation) has to hold still ~2 seconds first
+            if (solvedSet != null && r.board != solvedBoard && !explainedBy(solvedBoard, solvedSet, r.board) && stable < 8) return;
             int np = 0; for (int[][] q : r.pieces) if (q != null) np++;
             // a piece being dragged: same board, fewer pieces -> keep the old hints
             if (r.board == solvedBoard && np < solvedPieces && np > 0) return;
@@ -357,7 +362,7 @@ public class OverlayService extends Service implements HintView.Listener {
                 if (bk.placed < plan.placed) bk = null;
             }
             final Solver.Plan backup = bk;
-            solvedSig = r.sig; solvedBoard = r.board; solvedPieces = np;
+            solvedSig = r.sig; solvedBoard = r.board; solvedPieces = np; solvedSet = r.pieces;
             ui.post(new Runnable() { public void run() { hint.onGame = true; hint.setPlan(plan, backup, r); } });
         } finally {
             img.close();
@@ -365,6 +370,19 @@ public class OverlayService extends Service implements HintView.Listener {
     }
 
     Detector.Px lastPx; int lastW, lastH; float lastK;
+    static boolean explainedBy(long old, int[][][] pieces, long now) {
+        int[] cnt = new int[1];
+        for (int[][] pc : pieces) {
+            if (pc == null) continue;
+            for (long m : Solver.placements(pc)) {
+                if ((old & m) != 0) continue;
+                long nb = old | m;
+                if ((nb & ~Solver.clearLines(nb, cnt)) == now) return true;
+            }
+        }
+        return false;
+    }
+
     boolean looksLikeBoard(Detector.Result r) {
         int empties = 64 - Long.bitCount(r.board);
         if (empties < 4) return badFrames < 3; // nearly full board: trust it if it was fine just now
