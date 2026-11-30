@@ -54,6 +54,7 @@ public class OverlayService extends Service implements HintView.Listener {
     long solvedBoard = -1; int solvedPieces = 0;
     int badFrames = 0;
     volatile boolean wantAutoFind = false;
+    int hideFrames = 0;
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -116,6 +117,9 @@ public class OverlayService extends Service implements HintView.Listener {
         hint.showHints = sp.getBoolean("hints", true);
         hint.showBackup = sp.getBoolean("backup", false);
         hint.showSeen = sp.getBoolean("seen", false);
+        if (sp.getInt("boxVer", 0) < 2) { // 1.0.0 saved a wrong board box: forget it and look again
+            sp.edit().remove("bx").remove("by").remove("bs").remove("tx").remove("ty").remove("tw").remove("th").remove("emptyCol").remove("unit").putInt("boxVer", 2).apply();
+        }
         calibrated = sp.contains("bs");
         float w = realW, h = realH;
         hint.bs = sp.getFloat("bs", w * 0.84f);
@@ -280,6 +284,15 @@ public class OverlayService extends Service implements HintView.Listener {
             };
             float k = W / (float) realW;
             if ((!calibrated && !autoTried) || wantAutoFind) {
+                // hide Spotter's own drawings first so they don't get in the way
+                if (hideFrames == 0) {
+                    hideFrames = 1;
+                    ui.post(new Runnable() { public void run() { hint.hideAll = true; hint.invalidate(); bubble.setVisibility(View.INVISIBLE); } });
+                    return;
+                }
+                if (hideFrames++ < 3) return;
+                hideFrames = 0;
+                ui.post(new Runnable() { public void run() { hint.hideAll = false; hint.invalidate(); bubble.setVisibility(View.VISIBLE); } });
                 final boolean manualAsk = wantAutoFind;
                 wantAutoFind = false; autoTried = true;
                 final double[] f = Detector.autoFind(px, W, H);

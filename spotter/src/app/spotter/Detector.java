@@ -206,16 +206,15 @@ public final class Detector {
      */
     public static double[] autoFind(Px p, int W, int H) {
         int bg = modeColor(p, W, H);
-        int lim = (int) (v(bg) * 0.72);
-        int gapMax = Math.max(2, W / 30);
+        int gapMax = Math.max(2, W / 60);
         int[] runL = new int[H], runX = new int[H];
         for (int y = (int) (H * 0.06); y < H * 0.9; y++) {
-            int best = 0, bestX = 0, start = -1, lastDark = -100;
+            int best = 0, bestX = 0, start = -1, lastHit = -100;
             for (int x = 0; x < W; x++) {
-                boolean dark = v(p.get(x, y)) < lim;
-                if (dark) {
-                    if (start < 0 || x - lastDark > gapMax) start = x;
-                    lastDark = x;
+                boolean hit = dist(p.get(x, y), bg) > 38; // anything that isn't the background
+                if (hit) {
+                    if (start < 0 || x - lastHit > gapMax) start = x;
+                    lastHit = x;
                     int len = x - start + 1;
                     if (len > best) { best = len; bestX = start; }
                 }
@@ -228,23 +227,26 @@ public final class Detector {
         int mb = -1;
         for (int i = 0; i <= 100; i++) if (hist[i] > 0 && (mb < 0 || hist[i] > hist[mb])) mb = i;
         if (mb < 0) return null;
-        int y0 = -1, y1 = -1;
-        List<Integer> xs = new ArrayList<Integer>(), ls = new ArrayList<Integer>();
+        // biggest group of rows with that width (small gaps allowed) = the board
+        int y0 = -1, y1 = -1, gy0 = -1, gy1 = -1, gn = 0, bestN = 0;
+        int maxGap = Math.max(3, (int) (H * 0.02));
         for (int y = 0; y < H; y++) {
-            int b = runL[y] * 100 / W;
-            if (runL[y] >= W * 0.55 && Math.abs(b - mb) <= 2) {
-                if (y0 < 0) y0 = y;
-                if (y0 >= 0 && y - y0 > W * 1.1) break;
-                y1 = y; xs.add(runX[y]); ls.add(runL[y]);
-            }
+            boolean m = runL[y] >= W * 0.55 && Math.abs(runL[y] * 100 / W - mb) <= 2;
+            if (!m) continue;
+            if (gy1 >= 0 && y - gy1 <= maxGap) { gy1 = y; gn++; }
+            else { gy0 = y; gy1 = y; gn = 1; }
+            if (gn > bestN) { bestN = gn; y0 = gy0; y1 = gy1; }
+        }
+        List<Integer> xs = new ArrayList<Integer>(), ls = new ArrayList<Integer>();
+        for (int y = Math.max(0, y0); y0 >= 0 && y <= y1; y++) {
+            if (runL[y] >= W * 0.55 && Math.abs(runL[y] * 100 / W - mb) <= 2) { xs.add(runX[y]); ls.add(runL[y]); }
         }
         if (y0 < 0 || xs.isEmpty()) return null;
         java.util.Collections.sort(xs); java.util.Collections.sort(ls);
         double x0 = xs.get(xs.size() / 2), L = ls.get(ls.size() / 2);
         double hgt = y1 - y0 + 1;
-        if (hgt < L * 0.85) { // run picked up something next to the board: trust the height
-            double right = x0 + L; L = hgt; x0 = (right - L > W - right - L) ? right - L : x0;
-        }
+        if (hgt < L * 0.97) y0 = (int) Math.max(0, y1 - L + 1); // top covered by something: the board is square
+        hgt = y1 - y0 + 1;
         double size = Math.min(L, hgt);
         if (size < W * 0.5) return null;
         double frame = size * 0.014;

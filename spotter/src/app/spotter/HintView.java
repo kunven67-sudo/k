@@ -18,6 +18,7 @@ public class HintView extends View {
     public float bx, by, bs, tx, ty, tw, th;
     public Solver.Plan plan, backup;
     public Detector.Result seen;
+    public boolean hideAll = false;
     public boolean showHints = true, showBackup = false, showSeen = false, calibrating = false, onGame = true;
     public String status = "";
     Listener listener;
@@ -47,6 +48,7 @@ public class HintView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
+        if (hideAll) return;
         getLocationOnScreen(loc);
         c.save();
         c.translate(-loc[0], -loc[1]);
