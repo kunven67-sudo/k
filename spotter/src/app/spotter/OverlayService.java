@@ -54,6 +54,7 @@ public class OverlayService extends Service implements HintView.Listener {
     long solvedBoard = -1; int solvedPieces = 0; int[][][] solvedSet;
     int badFrames = 0;
     boolean healFind = false;
+    double[] lastHeal;
     volatile boolean wantAutoFind = false;
     int hideFrames = 0;
 
@@ -119,8 +120,8 @@ public class OverlayService extends Service implements HintView.Listener {
         hint.showBackup = sp.getBoolean("backup", false);
         hint.allMoves = sp.getBoolean("allMoves", false);
         hint.showSeen = sp.getBoolean("seen", false);
-        if (sp.getInt("boxVer", 0) < 3) { // 1.0.0 saved a wrong board box: forget it and look again
-            sp.edit().remove("bx").remove("by").remove("bs").remove("tx").remove("ty").remove("tw").remove("th").remove("emptyCol").remove("unit").putInt("boxVer", 3).apply();
+        if (sp.getInt("boxVer", 0) < 4) { // 1.0.0 saved a wrong board box: forget it and look again
+            sp.edit().remove("bx").remove("by").remove("bs").remove("tx").remove("ty").remove("tw").remove("th").remove("emptyCol").remove("unit").putInt("boxVer", 4).apply();
         }
         calibrated = sp.contains("bs");
         float w = realW, h = realH;
@@ -290,7 +291,10 @@ public class OverlayService extends Service implements HintView.Listener {
                 // lost the board for a while: quietly look for it again (nothing is drawn on the board right now)
                 healFind = false;
                 final double[] f = Detector.autoFind(px, W, H);
-                if (f != null) ui.post(new Runnable() { public void run() {
+                // only move the box if 2 looks in a row (a few seconds apart) found the SAME board
+                boolean agree = f != null && lastHeal != null && Math.abs(f[0] - lastHeal[0]) < W * 0.02 && Math.abs(f[1] - lastHeal[1]) < W * 0.02 && Math.abs(f[2] - lastHeal[2]) < W * 0.02;
+                lastHeal = f;
+                if (agree) ui.post(new Runnable() { public void run() {
                     hint.bx = (float) (f[0] / SCALE); hint.by = (float) (f[1] / SCALE); hint.bs = (float) (f[2] / SCALE);
                     hint.tx = (float) (f[3] / SCALE); hint.ty = (float) (f[4] / SCALE); hint.tw = (float) (f[5] / SCALE); hint.th = (float) (f[6] / SCALE);
                     if (!hint.calibrating) saveBoxes();
