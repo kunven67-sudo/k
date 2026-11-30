@@ -16,6 +16,7 @@ public final class Detector {
         public String sig = "";
         public double unit; // tray block size in pixels
         public int emptyColor;
+        public double[] cx = new double[3], cy = new double[3]; // middle of each tray piece (pixels)
     }
 
     static int r(int c) { return (c >> 16) & 255; }
@@ -139,6 +140,7 @@ public final class Detector {
             }
             if (cells.isEmpty()) { res.pieces[s] = null; sig.append("|-"); continue; }
             res.pieces[s] = normalize(cells);
+            res.cx[s] = ix0 + (x0 + x1 + 1) * step / 2.0; res.cy[s] = iy0 + (y0 + y1 + 1) * step / 2.0;
             if (nx > 1 || ny > 1) { units += (cw + ch) / 2; nUnits++; }
             sig.append('|');
             for (int[] q : res.pieces[s]) sig.append(q[0]).append(q[1]);
@@ -248,7 +250,7 @@ public final class Detector {
         if (hgt < L * 0.97) y0 = (int) Math.max(0, y1 - L + 1); // top covered by something: the board is square
         hgt = y1 - y0 + 1;
         double size = Math.min(L, hgt);
-        if (size < W * 0.72) return null; // the real board is almost as wide as the screen; a shrunk app-switch picture is not
+        if (size < Math.min(W, H * 0.42) * 0.72) return null; // the real board is almost as wide as the screen; a shrunk app-switch picture is not
         double frame = size * 0.014;
         double bx = x0 + frame, by = y0 + frame, bs = size - 2 * frame;
         double ty = y0 + size + size * 0.16, th = size * 0.38;

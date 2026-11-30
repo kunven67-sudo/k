@@ -8,7 +8,6 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -30,10 +29,8 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
     static final String UPDATE_URL = "https://raw.githubusercontent.com/kunven67-sudo/k/error544/dreamy-babbage-ayik8f/spotter/version.json";
-    static final String[] GAME_PACKAGES = {"com.block.juggle"};
-    static final int REQ_CAPTURE = 7;
     SharedPreferences sp;
-    Button bOverlay, bStart, bMode;
+    Button bRestricted, bOn, bAuto, bMode;
     TextView status;
     float dp;
 
@@ -55,45 +52,55 @@ public class MainActivity extends Activity {
         TextView title = text("SPOTTER", 44, 0xFF36F26B);
         title.setLetterSpacing(0.12f);
         col.addView(title);
-        col.addView(text("Shows you the best spots in Block Blast", 16, 0xFFC9D3FF));
+        col.addView(text("Best spots in Block Blast, or it plays for you", 16, 0xFFC9D3FF));
         status = text("", 15, 0xFFFFD84A);
         status.setPadding(0, (int) (14 * dp), 0, (int) (6 * dp));
         col.addView(status);
 
-        bOverlay = button("1.  Allow drawing over apps", 0xFF2B78E4);
-        bOverlay.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+        bRestricted = button("1.  Allow restricted settings", 0xFF2B78E4);
+        bRestricted.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            Toast.makeText(MainActivity.this, "Tap the 3 dots at the top right > Allow restricted settings", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         } });
-        col.addView(bOverlay);
-        bStart = button("2.  Start Spotter", 0xFF3BA62A);
-        bStart.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { start(); } });
-        col.addView(bStart);
+        col.addView(bRestricted);
+        bOn = button("2.  Turn Spotter on", 0xFF3BA62A);
+        bOn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            Toast.makeText(MainActivity.this, "Tap Spotter (under Downloaded apps) and turn it ON", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } });
+        col.addView(bOn);
+        bAuto = button("", 0xFFE0A21A);
+        bAuto.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            boolean on = !sp.getBoolean("auto", false);
+            sp.edit().putBoolean("auto", on).apply();
+            SpotterService s = SpotterService.running;
+            if (s != null) s.autoPlay = on;
+            refresh();
+        } });
+        col.addView(bAuto);
         bMode = button("", 0xFF8B44E6);
         bMode.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             sp.edit().putInt("mode", sp.getInt("mode", 0) == 0 ? 1 : 0).apply(); refresh();
         } });
         col.addView(bMode);
-        Button bFix = button("Reset the board box", 0xFF55638F);
-        bFix.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-            sp.edit().remove("bx").remove("by").remove("bs").remove("tx").remove("ty").remove("tw").remove("th").remove("emptyCol").remove("unit").apply();
-            Toast.makeText(MainActivity.this, "Spotter will look for the board again next start", Toast.LENGTH_LONG).show();
-        } });
-        col.addView(bFix);
         Button bUp = button("Check for updates", 0xFF55638F);
         bUp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { checkUpdate(true); } });
         col.addView(bUp);
 
         TextView how = text(
-                "HOW IT WORKS\n\n" +
-                "Press Start. Android asks what to share: pick \"Entire screen\" (or \"A single app\" and then Block Blast).\n\n" +
-                "Spotter opens Block Blast and draws on top of it:\n" +
-                "  - Numbers 1, 2, 3 on the board = where to put each piece, in that order\n" +
-                "  - The same number above a piece = which piece goes there\n" +
-                "  - Little arrows on the board edge = the lines that piece clears\n" +
+                "SETUP (one time)\n" +
+                "Step 1 opens Spotter's App info: tap the 3 dots at the top right > Allow restricted settings. If you don't see it, do step 2 first, tap Spotter once, then come back to step 1.\n" +
+                "Step 2 opens Accessibility: Downloaded apps > Spotter > ON.\n\n" +
+                "HOW IT WORKS\n" +
+                "Spotter only shows up when Block Blast is on the screen (full screen or split screen). Nothing to start.\n\n" +
+                "  - Green outline + arrow = the next move. Place it and the next one shows up\n" +
+                "  - Little arrows on the board edge = lines that move clears\n" +
                 "  - Red X above a piece = it doesn't fit anywhere\n" +
                 "  - Top banner: PERFECT / AMAZING / GREAT / GOOD = good, RISKY = careful, DANGER = you might lose\n\n" +
-                "Green floating button: tap it for the menu (hints on/off, SAFE or COMBO style, backup spots, fix the board box). Drag it to move it.\n\n" +
-                "If the boxes are off, open the menu and press \"Fix the board box by hand\".", 14, 0xFFD6DDFF);
+                "AUTO-PLAY\n" +
+                "Spotter drags the pieces by itself and keeps the screen awake. For split screen: open Block Blast + another app in split screen and drag the middle line so Block Blast is as small as you want. Spotter plays its half while you use the other half.\n" +
+                "The first few moves it learns how Block Blast lifts the pieces, so a piece can land a bit off at first.\n\n" +
+                "Green button (in Block Blast): tap for the menu. Auto-play, hints, all 3 moves, SAFE or COMBO style, backup spots, fix the board box.", 14, 0xFFD6DDFF);
         how.setGravity(Gravity.LEFT);
         how.setPadding((int) (14 * dp), (int) (14 * dp), (int) (14 * dp), (int) (14 * dp));
         GradientDrawable bg = new GradientDrawable(); bg.setColor(0x33000000); bg.setCornerRadius(16 * dp);
@@ -109,40 +116,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() { super.onResume(); refresh(); }
 
-    boolean canDraw() { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this); }
-
     void refresh() {
-        boolean ok = canDraw();
-        bOverlay.setText(ok ? "1.  Drawing over apps: ALLOWED" : "1.  Allow drawing over apps");
-        bOverlay.setAlpha(ok ? 0.55f : 1f);
-        boolean on = OverlayService.running != null;
-        bStart.setText(on ? "Stop Spotter" : "2.  Start Spotter");
+        boolean on = SpotterService.running != null;
+        bOn.setText(on ? "2.  Spotter is ON" : "2.  Turn Spotter on");
+        bOn.setAlpha(on ? 0.55f : 1f);
+        bRestricted.setAlpha(on ? 0.55f : 1f);
+        bAuto.setText(sp.getBoolean("auto", false) ? "Auto-play: ON (it plays by itself)" : "Auto-play: OFF (just hints)");
         bMode.setText(sp.getInt("mode", 0) == 0 ? "Style: SAFE (live longer)" : "Style: COMBO (more points)");
-        status.setText(!ok ? "Step 1 first: allow Spotter to draw over apps.\nIf it's greyed out: App info > 3 dots > Allow restricted settings."
-                : on ? "Spotter is ON. Go play!" : "Ready. Press Start.");
-    }
-
-    void start() {
-        if (OverlayService.running != null) { startService(new Intent(this, OverlayService.class).setAction("STOP")); bStart.postDelayed(new Runnable() { public void run() { refresh(); } }, 300); return; }
-        if (!canDraw()) { Toast.makeText(this, "Do step 1 first", Toast.LENGTH_SHORT).show(); return; }
-        MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE);
-    }
-
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        if (req != REQ_CAPTURE) return;
-        if (res != RESULT_OK || data == null) { Toast.makeText(this, "Spotter needs to see the screen to help", Toast.LENGTH_LONG).show(); return; }
-        Intent i = new Intent(this, OverlayService.class);
-        i.putExtra("code", res);
-        i.putExtra("data", data);
-        startService(i);
-        for (String pkg : GAME_PACKAGES) {
-            Intent g = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (g != null) { startActivity(g); return; }
-        }
-        Toast.makeText(this, "Spotter is on. Now open Block Blast", Toast.LENGTH_LONG).show();
-        moveTaskToBack(true);
+        status.setText(Build.VERSION.SDK_INT < 30 ? "This phone's Android is too old for this Spotter (needs Android 11 or newer)."
+                : on ? "Spotter is ON. Open Block Blast and it shows up by itself." : "Do step 1, then step 2. You only do this once.");
     }
 
     String versionName() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; } }

@@ -30,6 +30,46 @@ public final class Solver {
         for (int i = 0; i < t.length; i++) TEST[i] = placements(parse(t[i]));
     }
 
+    public static boolean LOOKAHEAD = true;
+    static final String[][] GAME_SHAPES = {{"#"},{"##"},{"###"},{"####"},{"#####"},{"##","##"},{"###","###","###"},{"###","###"},{"#.","##"},{"#..","#..","###"},{"#.","#.","##"},{"###",".#."},{"##.",".##"}};
+    static final int[] GAME_W = {4,8,9,7,5,9,4,6,8,6,8,6,5};
+    static List<int[][]> FUT; static double[] FUTW; static double FUTT;
+    static void initFuture() {
+        if (FUT != null) return;
+        FUT = new ArrayList<int[][]>(); List<Double> w = new ArrayList<Double>();
+        for (int i = 0; i < GAME_SHAPES.length; i++) {
+            List<String> seen = new ArrayList<String>(); List<int[][]> vs = new ArrayList<int[][]>();
+            int[][] c = parse(GAME_SHAPES[i]);
+            for (int m = 0; m < 2; m++) {
+                int[][] d = new int[c.length][];
+                for (int k = 0; k < c.length; k++) d[k] = new int[]{m == 1 ? -c[k][0] : c[k][0], c[k][1]};
+                for (int r = 0; r < 4; r++) {
+                    int[][] e = new int[d.length][];
+                    for (int k = 0; k < d.length; k++) e[k] = new int[]{-d[k][1], d[k][0]};
+                    d = norm(e);
+                    String key = Arrays.deepToString(d);
+                    if (!seen.contains(key)) { seen.add(key); vs.add(d); }
+                }
+            }
+            for (int[][] v : vs) { FUT.add(v); w.add(GAME_W[i] / (double) vs.size()); }
+        }
+        FUTW = new double[w.size()]; FUTT = 0;
+        for (int i = 0; i < FUTW.length; i++) { FUTW[i] = w.get(i); FUTT += FUTW[i]; }
+    }
+    static int[][] norm(int[][] c) {
+        int mx = 99, my = 99;
+        for (int[] q : c) { mx = Math.min(mx, q[0]); my = Math.min(my, q[1]); }
+        int[][] o = new int[c.length][];
+        for (int i = 0; i < c.length; i++) o[i] = new int[]{c[i][0] - mx, c[i][1] - my};
+        Arrays.sort(o, new Comparator<int[]>() { public int compare(int[] a, int[] b) { return a[1] != b[1] ? a[1] - b[1] : a[0] - b[0]; } });
+        return o;
+    }
+    static int[][] pickFuture(java.util.Random r) {
+        double x = r.nextDouble() * FUTT;
+        for (int i = 0; i < FUTW.length; i++) { x -= FUTW[i]; if (x <= 0) return FUT.get(i); }
+        return FUT.get(0);
+    }
+
     public static int[][] parse(String[] rows) {
         List<int[]> c = new ArrayList<int[]>();
         for (int y = 0; y < rows.length; y++)
@@ -134,7 +174,11 @@ public final class Solver {
     public static Plan solve(long board, int[][][] pieces, int mode) { return solve(board, pieces, mode, -1, 0); }
 
     /** Same, but skips plans whose first step is (exPiece, exMask): used to find a backup plan. */
-    public static Plan solve(long board, int[][][] pieces, int mode, int exPiece, long exMask) {
+    public static Plan solve(long board, int[][][] pieces, int mode, int exPiece, long exMask) { return solveInner(board, pieces, mode, exPiece, exMask, 1); }
+
+    static final Comparator<State> BY_SCORE = new Comparator<State>() { public int compare(State a, State b) { return Double.compare(b.quick, a.quick); } };
+
+    static Plan solveInner(long board, int[][][] pieces, int mode, int exPiece, long exMask, int depthLeft) {
         List<Integer> idx = new ArrayList<Integer>();
         final long[][] pl = new long[pieces.length][];
         for (int i = 0; i < pieces.length; i++) if (pieces[i] != null && pieces[i].length > 0) { idx.add(i); pl[i] = placements(pieces[i]); }
@@ -146,6 +190,7 @@ public final class Solver {
         List<int[]> orders = new ArrayList<int[]>();
         permute(idx, 0, orders);
         List<String> seen = new ArrayList<String>();
+        List<State> top = new ArrayList<State>();
         for (int[] ord : orders) {
             StringBuilder key = new StringBuilder();
             for (int o : ord) key.append(Arrays.toString(pl[o])).append('|');
@@ -186,10 +231,36 @@ public final class Solver {
             if (deadEnds.isEmpty()) deadEnds.addAll(cur);
             for (State st : deadEnds) {
                 double sc = full(st.b, st.lines, st.clearSteps, mode) + st.steps.length * 1000;
+                st.quick = sc;
+                top.add(st);
                 if (sc > best.score) {
                     best.score = sc; best.steps = st.steps; best.placed = st.steps.length;
                     best.totalLines = st.lines; best.finalBoard = st.b;
                 }
+            }
+            if (top.size() > 60) { java.util.Collections.sort(top, BY_SCORE); top = new ArrayList<State>(top.subList(0, 12)); }
+        }
+        // look ahead: imagine the next piece sets and keep the plan that survives the most of them
+        if (LOOKAHEAD && depthLeft > 0 && best.placed == best.pieces && best.pieces > 0 && top.size() > 1) {
+            initFuture();
+            java.util.Collections.sort(top, BY_SCORE);
+            java.util.Random rnd = new java.util.Random(board * 31 + 7);
+            int samples = 10;
+            int[][][][] sets = new int[samples][][][];
+            for (int i = 0; i < samples; i++) sets[i] = new int[][][]{pickFuture(rnd), pickFuture(rnd), pickFuture(rnd)};
+            double bestAdj = -1e18; List<Long> tried = new ArrayList<Long>();
+            for (State st : top) {
+                if (st.steps.length < best.pieces || tried.contains(st.b)) continue;
+                tried.add(st.b);
+                if (tried.size() > 6) break;
+                int ok = 0; double fut = 0;
+                for (int[][][] set : sets) {
+                    Plan q = solveInner(st.b, set, mode, -1, 0, 0);
+                    if (q.placed == 3) ok++;
+                    fut += q.placed == 3 ? Math.min(q.score - 3000, 400) : -600;
+                }
+                double adj = st.quick + ok * 60 + fut / samples * 0.5;
+                if (adj > bestAdj) { bestAdj = adj; best.steps = st.steps; best.totalLines = st.lines; best.finalBoard = st.b; best.score = st.quick; }
             }
         }
         best.holes = holes(best.finalBoard);
