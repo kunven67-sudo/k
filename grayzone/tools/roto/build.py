@@ -67,7 +67,20 @@ for k in range(n):
     if f_ in FORCE_DIR and not np.isnan(RB[k, 0]):
         cur = math.degrees(math.atan2(RM[k, 1] - RB[k, 1], RM[k, 0] - RB[k, 0]))
         if abs((cur - FORCE_DIR[f_] + 180) % 360 - 180) > 90: RB[k], RM[k] = RM[k].copy(), RB[k].copy(); RS[k] = -RS[k]
+RAW = ~np.isnan(RB[:, 0])
 A = fill(A); RB = fill(RB); RM = fill(RM)
+# in-between frames where the rifle turns a lot: hold the nearest real drawing (the clip does) instead of blending it flat
+for k in range(1, n - 1):
+    if RAW[k]: continue
+    lo_ = k - 1
+    while lo_ > 0 and not RAW[lo_]: lo_ -= 1
+    hi_ = k + 1
+    while hi_ < n - 1 and not RAW[hi_]: hi_ += 1
+    if not (RAW[lo_] and RAW[hi_]): continue
+    a0 = math.atan2(RM[lo_, 1] - RB[lo_, 1], RM[lo_, 0] - RB[lo_, 0]); a1 = math.atan2(RM[hi_, 1] - RB[hi_, 1], RM[hi_, 0] - RB[hi_, 0])
+    if abs(wrap(a1 - a0)) > math.radians(60):
+        src = hi_ if (hi_ - k) <= (k - lo_) else lo_
+        RB[k] = RB[src]; RM[k] = RM[src]; RS[k] = RS[src]
 for k in range(1, n):        # flash frames: hold the aim pose of the frame before (the recoil starts after the flash)
     if R[k].get('flash'): A[k] = A[k - 1]; RB[k] = RB[k - 1]; RM[k] = RM[k - 1]
 
@@ -103,7 +116,8 @@ def segd(p, a, b):
 NPIX = np.array([(r.get('rifle') or {}).get('n', 0) for r in R], dtype=float); nmed = float(np.median(NPIX[NPIX > 0]))
 def near_body(k):  # closest distance from the rifle line to any joint of his body
     return min(segd(A[k, j], RB[k], RM[k]) for j in range(len(JN)))
-bad = np.array([(not (39 <= idx[k] <= 49)) and (NPIX[k] > 2.3 * nmed or near_body(k) > 48 * K) for k in range(n)])
+TF = np.array([(r.get('rifle') or {}).get('tfit') is not None for r in R])
+bad = np.array([(not (39 <= idx[k] <= 49)) and (((NPIX[k] > 2.3 * nmed) and not TF[k]) or near_body(k) > 48 * K) for k in range(n)])
 rel = np.zeros((n, 4)); rel[:, 0:2] = RB - A[:, H1]; rel[:, 2:4] = RM - A[:, H1]
 good = np.nonzero(~bad)[0]
 for k in np.nonzero(bad)[0]:

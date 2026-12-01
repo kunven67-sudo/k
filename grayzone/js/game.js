@@ -472,7 +472,7 @@
         const span = WSPAN[this.weapon] || [-10, 30], k = wd.art || 1, cx = Math.cos(a) * this.f, sy = Math.sin(a);
         const t0 = { x: x + cx * span[0] * k, y: y + sy * span[0] * k }, t1 = { x: x + cx * span[1] * k, y: y + sy * span[1] * k };
         const hip = st.W.hip;
-        if (this.wPrev && G.save.settings.blur && Math.hypot(this.wPrev[0].x - t1.x, this.wPrev[0].y - t1.y) < 140) {
+        if (this.wPrev && G.save.settings.blur && (st.smearOn || st.smearRifle) && Math.hypot(this.wPrev[0].x - t1.x, this.wPrev[0].y - t1.y) < 300) {
           const dx = hip.x - this.wPrevHip.x, dy = hip.y - this.wPrevHip.y;   // only the swing itself smears, not his travel
           const p0 = { x: this.wPrev[0].x + dx, y: this.wPrev[0].y + dy }, p1 = { x: this.wPrev[1].x + dx, y: this.wPrev[1].y + dy };
           ctx.globalAlpha = 0.78; smearQuad(ctx, t1, t0, p0, p1, 5 * k, wd.kind === 'gun' ? '#4a4e3c' : '#8d8d8d', 10); ctx.globalAlpha = 1;
@@ -527,7 +527,7 @@
   const SMEAR_SEGS = [['hip', 'k1'], ['k1', 'f1'], ['hip', 'k2'], ['k2', 'f2'], ['neck', 'e1'], ['e1', 'h1'], ['neck', 'e2'], ['e2', 'h2'], ['hip', 'neck']];
   const WSPAN = { sniper: [-24, 77], shotgun: [-20, 59], smg: [-15, 34], pistol: [-4, 18], knife: [-5, 20], bat: [-8, 51], katana: [-9, 68] };
   function drawStickWithSmear(ctx, st, dt) {
-    if (G.save.settings.blur && st.prevW && dt > 0 && !st.noSmear) {
+    if (G.save.settings.blur && st.prevW && dt > 0 && st.smearOn && st.smearBody !== false) {
       const P0 = st.prevW, Wc = st.W, w = st.width * st.s, min = 13 * st.s;
       if (Math.hypot(P0.hip.x - Wc.hip.x, P0.hip.y - Wc.hip.y) > 70 || (P0.hip.x === 0 && P0.hip.y === 0)) { G.drawSkeleton(ctx, st.W, st.color, st.width, st.s, st.headless); return; }
       const dhx = Wc.hip.x - P0.hip.x, dhy = Wc.hip.y - P0.hip.y, P = {};
@@ -578,7 +578,7 @@
       // blood every hit
       const bl = o.kind === 'bullet' ? (o.big ? 26 : 10) : o.kind === 'kick' || o.kind === 'blast' ? 4 : (o.bleed ? 12 : 5);
       FX.blood(bx, by, o.dirx, o.kind === 'bullet' ? -0.1 : -0.5, bl, o.kind === 'bullet' ? 520 : 300, 0.6);
-      if (o.kind === 'bullet') { FX.mist(bx + o.dirx * 6, by, o.dirx, 0, o.big ? 1.1 : 0.55, o.big ? 5 : 2); A.play('splat', { vol: o.big ? 0.9 : 0.55, gap: 0.04 }); }
+      if (o.kind === 'bullet') { if (!o.big) FX.mist(bx + o.dirx * 6, by, o.dirx, 0, 0.55, 2); A.play('splat', { vol: o.big ? 0.9 : 0.55, gap: 0.04 }); }
       if (o.bleed) this.bleed = 2;
       if (this.hp <= 0) { this.die(o, head); return true; }
       if (this.state === 'down') { this.rag.impulse(o.dirx * (o.knock || 200) * 0.25, -(o.up || 60) * 0.6, bx, by); return false; }
@@ -654,7 +654,7 @@
       if (this.director && this.state !== 'doubled' && this.state !== 'flinch') {   // told what to do by the replay test
         this.x += this.vx * dt; st.x = this.x; st.y = this.y; st.f = this.f;
         if ((this.dClip || 'tstand') === 'tstand') st.playRoto('grayIdle'); else { st.play(this.dClip); if (this.dSpeed) st.speed = this.dSpeed; }
-        st.update(dt); st.solve(); return;
+        st.update(dt); if (this.dLean && !st.roto) { st.pose.ta += this.dLean; st.pose.hy += this.dLean * 12; } st.solve(); return;
       }
       const playerAlive = p && !p.dead && W.fight && W.fight.state === 'fight';
       const tx = p ? p.x : 0, dx = tx - this.x, adx = Math.abs(dx);
@@ -904,7 +904,7 @@
       const greed = 1 + 0.1 * lv('greed');
       let v = e.coins * greed * (1 + 0.1 * Math.min(this.combo - 1, 10)) * (head ? 1.5 : 1) * (o.exec ? 1.25 : 1);
       v = Math.max(1, Math.round(v));
-      spawnCoins(e.stick.W.hip.x, e.stick.W.hip.y - 10, v, e.boss);
+      W.spawnCoins(e.stick.W.hip.x, e.stick.W.hip.y - 10, v, e.boss);
       if (this.combo >= 3) W.comboPop = { n: this.combo, t: 0 };
       if (e.boss) { FX.shake(0.8); W.slow(0.2, 1.6); }
       else if (this.killed >= this.total) W.slow(0.25, 1.1);
@@ -1145,8 +1145,9 @@
     for (const b of W.bodies) b.draw(ctx);
     for (const pt of W.parts) pt.draw(ctx);
     // standing enemies, then the player (player on top)
-    for (const e of W.enemies) e.draw(ctx, p ? p.dtLast : 0.016);
+    for (const e of W.enemies) if (e.state !== 'held') e.draw(ctx, p ? p.dtLast : 0.016);
     if (p) p.draw(ctx);
+    for (const e of W.enemies) if (e.state === 'held') e.draw(ctx, p ? p.dtLast : 0.016);
     // coins
     for (const cn of W.coins) {
       const wdt = Math.abs(Math.cos(cn.spin)) * 4.6 + 0.8;

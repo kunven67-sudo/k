@@ -48,8 +48,8 @@
   def('sA3', 'stand', { hy: -48, ta: 0.17, f1x: -6, f1y: 0, f2x: 1, f2y: -28, h1x: 3, h1y: -62, h2x: 3, h2y: -64 });
   def('sA4', 'stand', { hy: -54, ta: 0.15, f1x: -27, f1y: -4, f2x: 23, f2y: -21, h1x: 16, h1y: -77, h2x: -13, h2y: -58 });
   mirrorRun('sA1', 'sB1'); mirrorRun('sA2', 'sB2'); mirrorRun('sA3', 'sB3'); mirrorRun('sA4', 'sB4');
-  def('doubled', 'stand', { hx: -6, hy: -41, ta: 1.5, hd: 2, f1x: 13, f1y: 0, f2x: -8, f2y: 0, h1x: 19, h1y: -20, h2x: 11, h2y: -18 });
-  def('doubled2', 'doubled', { hy: -42, ta: 1.44, h1y: -22, h2y: -20 });
+  def('doubled', 'stand', { hx: -7, hy: -38, ta: 1.62, hd: 3, f1x: 14, f1y: 0, f2x: -7, f2y: 0, h1x: 17, h1y: -14, h2x: 9, h2y: -12 });
+  def('doubled2', 'doubled', { hy: -39, ta: 1.56, h1y: -16, h2y: -14 });
   def('slump1', 'stand', { hx: -6, hy: -40, ta: -0.42, hd: -3, f1x: 16, f1y: 0, f2x: 6, f2y: 0, h1x: -6, h1y: -46, h2x: 4, h2y: -44 });
   def('slump2', 'stand', { hx: -10, hy: -20, ta: -0.55, hd: -3, f1x: 26, f1y: 0, f2x: 18, f2y: 0, h1x: -10, h1y: -24, h2x: 2, h2y: -24 });
   def('headSnap', 'stand', { hx: -3, hy: -48, ta: -0.42, hd: -4, f1x: 15, f1y: 0, f2x: -11, f2y: 0, h1x: -6, h1y: -72, h2x: -15, h2y: -76 });
@@ -118,7 +118,7 @@
     tstand: { len: 2.2, loop: true, keys: [[0, 'tstand', 'inout'], [1.1, 'tstand2', 'inout'], [2.2, 'tstand', 'inout']] },
     sprint: { len: 0.36, loop: true, keys: [[0, 'sA1'], [0.045, 'sA2'], [0.09, 'sA3'], [0.135, 'sA4'], [0.18, 'sB1'], [0.225, 'sB2'], [0.27, 'sB3'], [0.315, 'sB4'], [0.36, 'sA1']].map(k => [k[0], k[1], 'linear']) },
     doubled: { len: 1.2, loop: true, keys: [[0, 'doubled', 'inout'], [0.6, 'doubled2', 'inout'], [1.2, 'doubled', 'inout']] },
-    slump: { len: 1.0, keys: [[0, 'slump1', 'out'], [0.45, 'slump1', 'hold'], [1.0, 'slump2', 'inout']] },
+    slump: { len: 0.34, keys: [[0, 'slump1', 'out'], [0.1, 'slump1', 'hold'], [0.34, 'slump2', 'inout']] },
     headSnap: { len: 0.34, keys: [[0, 'headSnap', 'snap'], [0.1, 'headSnap', 'hold'], [0.34, 'guard', 'inout']] },
     hunch: { len: 0.9, loop: true, keys: [[0, 'hunchA1'], [0.11, 'hunchA2'], [0.22, 'hunchA3'], [0.34, 'hunchA4'], [0.45, 'hunchB1'], [0.56, 'hunchB2'], [0.67, 'hunchB3'], [0.79, 'hunchB4'], [0.9, 'hunchA1']].map(k => [k[0], k[1], 'inout']) },
     hunchIdle: { len: 1.6, loop: true, keys: [[0, 'hunchIdle', 'inout'], [0.8, 'hunchIdle2', 'inout'], [1.6, 'hunchIdle', 'inout']] },
@@ -226,6 +226,7 @@
       this.startXfade(o.blend != null ? o.blend : 0.05);
       this.roto = R; this.rotoName = name; this.rt = o.t || 0; this.rspeed = o.speed || 1; this.rotoHold = !!o.hold;
       this.clipName = 'roto:' + name; this.rootPrev = this.rootAt(this.rt);
+      this.updateRoto(0); this.acc = 0;   // show the first traced drawing right away
       return true;
     }
     stopRoto(blend = 0.08) { if (!this.roto) return; this.startXfade(blend); this.roto = null; this.rotoName = null; this.rw = null; this.clipName = ''; }

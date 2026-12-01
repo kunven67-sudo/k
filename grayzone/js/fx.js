@@ -3,7 +3,7 @@
 (function () {
   const { rand, clamp, lerp, pick } = G;
   const FX = G.fx = {
-    drops: [], mists: [], sparks: [], smokes: [], shells: [], streaks: [], flashes: [], rings: [], texts: [], pools: [], spurts: [], muzz: [], trails: [], shards: [], dots: [],
+    drops: [], mists: [], sparks: [], smokes: [], shells: [], streaks: [], flashes: [], rings: [], texts: [], pools: [], spurts: [], muzz: [], trails: [], shards: [], dots: [], mags: [],
     trauma: 0, hitstop: 0, darken: 0,
   };
   // ---- floor decal layer (blood that stays) ----
@@ -41,7 +41,7 @@
     for (let i = 0; i < 7; i++) {
       const x = w / 2 + rand(-14, 14), y = w / 2 + rand(-14, 14), r = rand(18, 34);
       const g = c.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(235,235,235,0.35)'); g.addColorStop(1, 'rgba(235,235,235,0)');
+      g.addColorStop(0, 'rgba(190,190,188,0.3)'); g.addColorStop(1, 'rgba(190,190,188,0)');
       c.fillStyle = g; c.fillRect(0, 0, w, w);
     }
   });
@@ -81,9 +81,12 @@
     for (let i = 0; i < n; i++) { const a = base + rand(-1.1, 1.1) - (Math.random() < 0.5 ? 0.6 : 0) * Math.sign(Math.cos(base) || 1) * 0; const v = rand(160, 460) * power;
       FX.shards.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - rand(60, 260), len: rand(8, 20) * power, w: rand(1.6, 3.4), t: 0, life: rand(0.14, 0.26) }); }
   };
+  FX.bigMist = (x, y, dirx, power = 1) => {
+    for (let i = 0; i < 6; i++) FX.mists.push({ x: x + dirx * rand(4, 22) + rand(-6, 6), y: y + rand(-16, 10), vx: dirx * rand(10, 45), vy: rand(-22, -4), r: rand(13, 20) * power, gr: rand(14, 24) * power, t: 0, life: rand(0.62, 0.86), a: rand(0.36, 0.5), tall: 1.55 });
+  };
   FX.burst = (x, y, dirx, diry, power = 1) => {
     FX.shardBurst(x, y, dirx, diry, power);
-    FX.mist(x, y, dirx, diry, 0.8 * power, Math.round(5 * power));
+    if (power >= 0.75) FX.bigMist(x, y, Math.sign(dirx) || 1, power); else FX.mist(x, y, dirx, diry, 0.8 * power, Math.round(5 * power));
     FX.blood(x, y, dirx, diry, 34 * power, 700 * power, 0.55);
     FX.blood(x, y, dirx, diry - 0.4, 12 * power, 350, 1.1);
   };
@@ -107,13 +110,15 @@
     FX.trails.push({ pts, t: 0, life: 1.35, delay: 0.07 });
   };
   FX.tracer = (x0, y0, x1, y1, enemy) => FX.streaks.push({ x0, y0, x1, y1, t: 0, life: 0.07, power: 0.18, tracer: true, enemy });
-  FX.bigFlash = (x, y, power = 1) => { FX.flashes.push({ x, y, t: 0, life: 0.1, r: 112 * (0.8 + power * 0.2), power, big: true, color: '255,246,214' }); FX.darken = Math.max(FX.darken, 0.8 * Math.min(1, 0.7 + power * 0.3)); FX.darkHold = 0.035; };
+  FX.bigFlash = (x, y, power = 1) => { FX.flashes.push({ x, y, t: 0, life: 0.1, r: 135 * (0.8 + power * 0.2), power, big: true, color: '255,246,214' }); FX.darken = Math.max(FX.darken, 0.8 * Math.min(1, 0.7 + power * 0.3)); FX.darkHold = 0.035; };
   FX.muzzle = (x, y, a, size = 1) => { FX.muzz.push({ x, y, a, t: 0, life: 0.05, size }); FX.flashes.push({ x, y, t: 0, life: 0.06, r: 60 * size, power: 0.55, small: true, color: '255,232,170' }); };
   FX.ring = (x, y, r1, life = 0.35) => FX.rings.push({ x, y, r1, t: 0, life });
   FX.text = (x, y, s, color = '#111', size = 15) => FX.texts.push({ x, y, s, color, size, t: 0, life: 0.9 });
+  FX.mag = (x, y, vx, vy) => { const m = { x, y, vx, vy, rot: 0, vr: 0, t: 0, flying: true, px: x, py: y }; FX.mags.push(m); return m; };
+  FX.magBounce = m => { m.flying = false; m.vx = -Math.sign(m.vx || 1) * 90; m.vy = -430; m.vr = 14; };
   FX.shake = amt => { FX.trauma = clamp(FX.trauma + amt * G.save.settings.shake, 0, 1); };
   FX.stop = sec => { FX.hitstop = Math.max(FX.hitstop, sec); };
-  FX.reset = () => { for (const k of ['drops', 'mists', 'sparks', 'smokes', 'shells', 'streaks', 'flashes', 'rings', 'texts', 'pools', 'spurts', 'muzz', 'trails', 'shards', 'dots']) FX[k] = []; FX.trauma = 0; FX.hitstop = 0; FX.darken = 0; };
+  FX.reset = () => { for (const k of ['drops', 'mists', 'sparks', 'smokes', 'shells', 'streaks', 'flashes', 'rings', 'texts', 'pools', 'spurts', 'muzz', 'trails', 'shards', 'dots', 'mags']) FX[k] = []; FX.trauma = 0; FX.hitstop = 0; FX.darken = 0; };
 
   // ---- update ----
   FX.update = (dt, rdt) => {
@@ -129,6 +134,13 @@
     if (FX.darkHold > 0) FX.darkHold -= rdt; else FX.darken = Math.max(0, FX.darken - rdt * 8);
     for (let i = FX.trails.length - 1; i >= 0; i--) { const tr = FX.trails[i]; tr.t += rdt; for (const p of tr.pts) p.y -= rdt * 4; if (tr.t > tr.life + tr.delay) FX.trails.splice(i, 1); }
     for (let i = FX.shards.length - 1; i >= 0; i--) { const s = FX.shards[i]; s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 900 * dt; if (s.t > s.life) FX.shards.splice(i, 1); }
+    for (let i = FX.mags.length - 1; i >= 0; i--) {
+      const m = FX.mags[i]; m.t += dt; m.px = m.x; m.py = m.y;
+      if (!m.flying) m.vy += 900 * dt;
+      m.x += m.vx * dt; m.y += m.vy * dt; m.rot += m.vr * dt;
+      if (m.y > -2 && !m.flying) { m.y = -2; m.vy *= -0.3; m.vx *= 0.5; m.vr *= 0.5; if (Math.abs(m.vy) < 30) { m.vy = 0; m.vx = 0; m.vr = 0; } }
+      if (m.t > 8) FX.mags.splice(i, 1);
+    }
     for (let i = FX.dots.length - 1; i >= 0; i--) { const s = FX.dots[i]; s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 500 * dt; if (s.t > s.life) FX.dots.splice(i, 1); }
     for (let i = FX.shells.length - 1; i >= 0; i--) {
       const s = FX.shells[i]; s.t += dt;
@@ -166,6 +178,11 @@
       const k = s.t / s.life, sp = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / sp, uy = s.vy / sp, L = s.len * (1 - k * 0.5), w = s.w * (1 - k * 0.4);
       ctx.fillStyle = '#5c0404'; ctx.beginPath(); ctx.moveTo(s.x + ux * L * 0.5, s.y + uy * L * 0.5); ctx.lineTo(s.x - ux * L * 0.5 - uy * (w + 0.6), s.y - uy * L * 0.5 + ux * (w + 0.6)); ctx.lineTo(s.x - ux * L * 0.5 + uy * (w + 0.6), s.y - uy * L * 0.5 - ux * (w + 0.6)); ctx.fill();
       ctx.fillStyle = '#b3120f'; ctx.beginPath(); ctx.moveTo(s.x + ux * L * 0.45, s.y + uy * L * 0.45); ctx.lineTo(s.x - ux * L * 0.4 - uy * w, s.y - uy * L * 0.4 + ux * w); ctx.lineTo(s.x - ux * L * 0.4 + uy * w, s.y - uy * L * 0.4 - ux * w); ctx.fill();
+    }
+    for (const m of FX.mags) {
+      const sp = Math.hypot(m.vx, m.vy);
+      if (m.flying && sp > 350) { ctx.strokeStyle = 'rgba(28,29,25,0.85)'; ctx.lineWidth = 3.2; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(m.x - m.vx * 0.05, m.y - m.vy * 0.05); ctx.lineTo(m.x, m.y); ctx.stroke(); }
+      else { ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.rot); ctx.fillStyle = '#1e1f1b'; ctx.fillRect(-2.2, -3.4, 4.4, 6.8); ctx.fillStyle = '#3a3c34'; ctx.fillRect(-2.2, -3.4, 4.4, 1.2); ctx.restore(); }
     }
     for (const d of FX.dots) { ctx.globalAlpha = 1 - d.t / d.life; ctx.fillStyle = '#ffd21f'; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 1.3, d.r, 0, 0, G.TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
