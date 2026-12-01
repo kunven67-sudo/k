@@ -3,7 +3,7 @@
 // All poses are LOCAL (facing right, feet origin at 0,0, y up is negative).
 (function () {
   const { clamp, lerp } = G;
-  const LEN = { torso: 33, neck: 1, head: 15, upper: 20, fore: 19, thigh: 25, shin: 25 };
+  const LEN = { torso: 33.4, neck: 1.6, head: 12.1, upper: 16.2, fore: 16.2, thigh: 27, shin: 27 };
   G.LEN = LEN;
   const FIELDS = ['hx', 'hy', 'ta', 'hd', 'f1x', 'f1y', 'f2x', 'f2y', 'h1x', 'h1y', 'h2x', 'h2y', 'w', 'sp'];
 
@@ -40,6 +40,27 @@
   def('walkA3', 'stand', { hy: -48, ta: 0.08, f1x: -2, f2x: 3, f2y: -10 });
   def('walkA4', 'stand', { hy: -49, ta: 0.08, f1x: -12, f1y: -1, f2x: 12, f2y: -4, h1x: 12, h1y: -52, h2x: -4, h2y: -50 });
   mirrorRun('walkA1', 'walkB1'); mirrorRun('walkA2', 'walkB2'); mirrorRun('walkA3', 'walkB3'); mirrorRun('walkA4', 'walkB4');
+  // gray guys from the clip: stand straight with short arms out, upright sprint, folded over in pain, head snap
+  def('tstand', 'stand', { hy: -49, ta: 0, hd: 0, f1x: 14, f1y: 0, f2x: -14, f2y: 0, h1x: 17, h1y: -84, h2x: -17, h2y: -84 });
+  def('tstand2', 'tstand', { hy: -48.5, h1y: -83, h2y: -83 });
+  def('sA1', 'stand', { hy: -46, ta: 0.17, f1x: 27, f1y: 0, f2x: -21, f2y: -15, h1x: -13, h1y: -58, h2x: 16, h2y: -77 });
+  def('sA2', 'stand', { hy: -42, ta: 0.2, f1x: 12, f1y: 0, f2x: -26, f2y: -22, h1x: -10, h1y: -60, h2x: 12, h2y: -73 });
+  def('sA3', 'stand', { hy: -48, ta: 0.17, f1x: -6, f1y: 0, f2x: 1, f2y: -28, h1x: 3, h1y: -62, h2x: 3, h2y: -64 });
+  def('sA4', 'stand', { hy: -54, ta: 0.15, f1x: -27, f1y: -4, f2x: 23, f2y: -21, h1x: 16, h1y: -77, h2x: -13, h2y: -58 });
+  mirrorRun('sA1', 'sB1'); mirrorRun('sA2', 'sB2'); mirrorRun('sA3', 'sB3'); mirrorRun('sA4', 'sB4');
+  def('doubled', 'stand', { hx: -6, hy: -41, ta: 1.5, hd: 2, f1x: 13, f1y: 0, f2x: -8, f2y: 0, h1x: 19, h1y: -20, h2x: 11, h2y: -18 });
+  def('doubled2', 'doubled', { hy: -42, ta: 1.44, h1y: -22, h2y: -20 });
+  def('slump1', 'stand', { hx: -6, hy: -40, ta: -0.42, hd: -3, f1x: 16, f1y: 0, f2x: 6, f2y: 0, h1x: -6, h1y: -46, h2x: 4, h2y: -44 });
+  def('slump2', 'stand', { hx: -10, hy: -20, ta: -0.55, hd: -3, f1x: 26, f1y: 0, f2x: 18, f2y: 0, h1x: -10, h1y: -24, h2x: 2, h2y: -24 });
+  def('headSnap', 'stand', { hx: -3, hy: -48, ta: -0.42, hd: -4, f1x: 15, f1y: 0, f2x: -11, f2y: 0, h1x: -6, h1y: -72, h2x: -15, h2y: -76 });
+  // the gray guys' creepy hunched walk from the clip
+  def('hunchA1', 'stand', { hy: -41, ta: 0.82, hd: 3, f1x: 17, f2x: -13, f2y: -2, h1x: 30, h1y: -42, h2x: 18, h2y: -38 });
+  def('hunchA2', 'hunchA1', { hy: -38, f1x: 7, f2x: -11, f2y: -9, h1x: 27, h1y: -40, h2x: 21, h2y: -40 });
+  def('hunchA3', 'hunchA1', { hy: -42, f1x: -3, f1y: 0, f2x: 4, f2y: -13, h1x: 24, h1y: -40, h2x: 24, h2y: -41 });
+  def('hunchA4', 'hunchA1', { hy: -43, f1x: -13, f1y: -1, f2x: 14, f2y: -5, h1x: 20, h1y: -41, h2x: 28, h2y: -42 });
+  mirrorRun('hunchA1', 'hunchB1'); mirrorRun('hunchA2', 'hunchB2'); mirrorRun('hunchA3', 'hunchB3'); mirrorRun('hunchA4', 'hunchB4');
+  def('hunchIdle', 'hunchA1', { hy: -42, ta: 0.7, f1x: 12, f1y: 0, f2x: -12, f2y: 0, h1x: 24, h1y: -44, h2x: 16, h2y: -42 });
+  def('hunchIdle2', 'hunchIdle', { hy: -41, ta: 0.75, h1y: -42, h2y: -40 });
   // air
   def('leap', 'stand', { hy: -54, ta: -0.06, f1x: 12, f1y: -16, f2x: -12, f2y: -5, h1x: 4, h1y: -104, h2x: 0, h2y: -116, w: -1.5 });
   def('tuck', 'stand', { hy: -50, ta: 0.22, f1x: 15, f1y: -24, f2x: -5, f2y: -21, h1x: 18, h1y: -78, h2x: 10, h2y: -82 });
@@ -94,6 +115,13 @@
     guard: { len: 1.1, loop: true, keys: [[0, 'guard', 'inout'], [0.55, 'guard2', 'inout'], [1.1, 'guard', 'inout']] },
     crouch: { len: 1.4, loop: true, keys: [[0, 'crouch', 'inout'], [0.7, 'crouchDeep', 'inout'], [1.4, 'crouch', 'inout']] },
     run: { len: 0.4, loop: true, keys: [[0, 'runA1'], [0.05, 'runA2'], [0.1, 'runA3'], [0.15, 'runA4'], [0.2, 'runB1'], [0.25, 'runB2'], [0.3, 'runB3'], [0.35, 'runB4'], [0.4, 'runA1']].map(k => [k[0], k[1], 'linear']), events: [[0.0, 'step'], [0.2, 'step']] },
+    tstand: { len: 2.2, loop: true, keys: [[0, 'tstand', 'inout'], [1.1, 'tstand2', 'inout'], [2.2, 'tstand', 'inout']] },
+    sprint: { len: 0.36, loop: true, keys: [[0, 'sA1'], [0.045, 'sA2'], [0.09, 'sA3'], [0.135, 'sA4'], [0.18, 'sB1'], [0.225, 'sB2'], [0.27, 'sB3'], [0.315, 'sB4'], [0.36, 'sA1']].map(k => [k[0], k[1], 'linear']) },
+    doubled: { len: 1.2, loop: true, keys: [[0, 'doubled', 'inout'], [0.6, 'doubled2', 'inout'], [1.2, 'doubled', 'inout']] },
+    slump: { len: 1.0, keys: [[0, 'slump1', 'out'], [0.45, 'slump1', 'hold'], [1.0, 'slump2', 'inout']] },
+    headSnap: { len: 0.34, keys: [[0, 'headSnap', 'snap'], [0.1, 'headSnap', 'hold'], [0.34, 'guard', 'inout']] },
+    hunch: { len: 0.9, loop: true, keys: [[0, 'hunchA1'], [0.11, 'hunchA2'], [0.22, 'hunchA3'], [0.34, 'hunchA4'], [0.45, 'hunchB1'], [0.56, 'hunchB2'], [0.67, 'hunchB3'], [0.79, 'hunchB4'], [0.9, 'hunchA1']].map(k => [k[0], k[1], 'inout']) },
+    hunchIdle: { len: 1.6, loop: true, keys: [[0, 'hunchIdle', 'inout'], [0.8, 'hunchIdle2', 'inout'], [1.6, 'hunchIdle', 'inout']] },
     walk: { len: 0.8, loop: true, keys: [[0, 'walkA1'], [0.1, 'walkA2'], [0.2, 'walkA3'], [0.3, 'walkA4'], [0.4, 'walkB1'], [0.5, 'walkB2'], [0.6, 'walkB3'], [0.7, 'walkB4'], [0.8, 'walkA1']].map(k => [k[0], k[1], 'inout']) },
     leap: { len: 0.5, keys: [[0, 'land', 'snap'], [0.08, 'leap', 'snap'], [0.38, 'leap', 'hold'], [0.5, 'fall', 'inout']] },
     tuck: { len: 0.2, keys: [[0, 'tuck', 'out'], [0.2, 'tuck', 'hold']] },
@@ -171,7 +199,7 @@
   class Stick {
     constructor(o = {}) {
       this.x = o.x || 0; this.y = o.y || 0; this.f = o.f || 1;
-      this.s = o.scale || 1; this.color = o.color || '#050505'; this.width = o.width || 10;
+      this.s = o.scale || 1; this.color = o.color || '#000000'; this.width = o.width || 7.7;
       this.pose = fill(P.stand); this.from = fill(P.stand); this.tmp = fill(P.stand);
       this.clip = C.idle; this.clipName = 'idle'; this.t = 0; this.speed = 1; this.blend = 1; this.blendDur = 0.06;
       this.events = []; this.over = null; // {h1x,h1y,h2x,h2y,w, wt}
@@ -182,6 +210,7 @@
     }
     play(name, o = {}) {
       const clip = C[name]; if (!clip) return;
+      if (this.roto) this.stopRoto(o.blend != null ? Math.max(o.blend, 0.06) : 0.08);
       if (this.clipName === name && !o.restart) { if (o.speed) this.speed = o.speed; return; }
       for (const f of FIELDS) this.from[f] = this.pose[f];
       this.clip = clip; this.clipName = name; this.t = o.t || 0; this.speed = o.speed || 1;
@@ -189,8 +218,54 @@
       // carry spin continuity: start new clip spin relative
       if (Math.abs(this.from.sp) > 0.01 && !(clip.keys[0][1].sp)) this.from.sp = 0;
     }
-    done() { return !this.clip.loop && this.t >= this.clip.len; }
+    done() { return this.roto ? this.rotoDone() : (!this.clip.loop && this.t >= this.clip.len); }
+    // ---- traced clips (G.ROTO): every frame = full joint set traced from the reference clip ----
+    playRoto(name, o = {}) {
+      const R = (G.ROTO && G.ROTO[name]) || (G.ROTO_EXTRA && G.ROTO_EXTRA[name]); if (!R) return false;
+      if (this.rotoName === name && !o.restart) return true;
+      this.startXfade(o.blend != null ? o.blend : 0.05);
+      this.roto = R; this.rotoName = name; this.rt = o.t || 0; this.rspeed = o.speed || 1; this.rotoHold = !!o.hold;
+      this.clipName = 'roto:' + name; this.rootPrev = this.rootAt(this.rt);
+      return true;
+    }
+    stopRoto(blend = 0.08) { if (!this.roto) return; this.startXfade(blend); this.roto = null; this.rotoName = null; this.rw = null; this.clipName = ''; }
+    rotoDone() { const R = this.roto; return !R.loop && this.rt >= (R.frames.length - 1) / R.fps; }
+    rootAt(t) { const R = this.roto, n = R.frames.length, fi = G.clamp(t * R.fps, 0, n - 1), i0 = Math.floor(fi), i1 = Math.min(n - 1, i0 + 1), u = fi - i0; return R.frames[i0].rx + (R.frames[i1].rx - R.frames[i0].rx) * u; }
+    startXfade(dur) { const F = {}; for (const j of JN) F[j] = { x: this.L[j].x, y: this.L[j].y }; this.xf = { F, t: 0, dur }; }
+    updateRoto(dt) {
+      const R = this.roto, prev = this.rt, n = R.frames.length, len = (n - 1) / R.fps;
+      this.rt += dt * this.rspeed;
+      if (R.loop) { if (this.rt > len) this.rt -= len; } else this.rt = Math.min(this.rt, len);
+      if (R.events) for (const ev of R.events) if (prev <= ev[0] && this.rt > ev[0]) this.events.push(ev[1]);
+      const fi = this.rt * R.fps, i0 = Math.min(n - 1, Math.floor(fi)), i1 = Math.min(n - 1, i0 + 1), u = fi - i0;
+      const A = R.frames[i0], B = R.frames[i1];
+      this.RL = this.RL || {};
+      for (const j of JN) { const a = A.J[j], b = B.J[j]; this.RL[j] = { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u }; }
+      if (A.w && B.w) {
+        let da = B.w[2] - A.w[2]; while (da > Math.PI) da -= G.TAU; while (da < -Math.PI) da += G.TAU;
+        this.rw = { x: A.w[0] + (B.w[0] - A.w[0]) * u, y: A.w[1] + (B.w[1] - A.w[1]) * u, a: A.w[2] + da * u, flip: (u < 0.5 ? A : B).w[3], len: A.w[4] + (B.w[4] - A.w[4]) * u };
+      } else { const w = (u < 0.5 ? A : B).w; this.rw = w ? { x: w[0], y: w[1], a: w[2], flip: w[3], len: w[4] } : null; }
+      // aiming inside a traced pose: arms re-solved so the rifle points where the owner wants (sumo aim, upside-down shot, shield aim)
+      const ra = this.rotoAim;
+      if (ra && ra.wt > 0.001) {
+        const N = this.RL.neck, k = Math.min(1, ra.wt), sp = { x: ra.gx + Math.cos(ra.a) * ra.sx - Math.sin(ra.a) * ra.sy, y: ra.gy + Math.sin(ra.a) * ra.sx + Math.cos(ra.a) * ra.sy };
+        const r1 = ik(N.x, N.y, ra.gx, ra.gy, LEN.upper, LEN.fore, 1), r2 = ik(N.x, N.y, sp.x, sp.y, LEN.upper, LEN.fore, 1);
+        const mix = (j, x, y) => { this.RL[j].x += (x - this.RL[j].x) * k; this.RL[j].y += (y - this.RL[j].y) * k; };
+        mix('e1', r1.jx, r1.jy); mix('h1', r1.ex, r1.ey); mix('e2', r2.jx, r2.jy); mix('h2', r2.ex, r2.ey);
+        if (this.rw && k > 0.5) this.rw = { x: ra.gx, y: ra.gy, a: ra.a, flip: 0, len: ra.len || this.rw.len };
+        else if (!this.rw) this.rw = { x: ra.gx, y: ra.gy, a: ra.a, flip: 0, len: ra.len || 113 };
+      }
+      // root motion (x travel baked into the clip) -> returned so the owner can move the body
+      const r = this.rootAt(this.rt), d = r - this.rootPrev; this.rootPrev = r; return d;
+    }
     update(dt) {
+      if (G.save && G.save.settings.handDrawn !== false && !this.noStep) {   // clip-style timing: a new drawing every 1/20 s
+        this.acc = (this.acc || 0) + dt;
+        if (this.acc < 0.05 - 1e-6) { this.rootDelta = 0; this.held = true; return; }
+        dt = this.acc; this.acc = 0; this.held = false;
+      }
+      if (this.xf) { this.xf.t += dt; if (this.xf.t >= this.xf.dur) this.xf = null; }
+      if (this.roto) { this.rootDelta = this.updateRoto(dt); return; }
       const prevT = this.t;
       this.t += dt * this.speed;
       const clip = this.clip;
@@ -217,12 +292,17 @@
     takeEvents() { const e = this.events; this.events = []; return e; }
     // shoulder position in local space for the current pose (used to aim)
     shoulderLocal() {
+      if (this.roto && this.RL) return { x: this.RL.neck.x * this.s, y: this.RL.neck.y * this.s };
       const p = this.pose, s = this.s;
-      return { x: p.hx * s + Math.sin(p.ta) * LEN.torso * s, y: p.hy * s - Math.cos(p.ta) * LEN.torso * s };
+      return { x: p.hx * s + Math.sin(p.ta) * LEN.torso * s, y: (p.hy - 4) * s - Math.cos(p.ta) * LEN.torso * s };
     }
     solve() {
-      const p = this.pose, s = this.s, L = this.L;
-      const hx = p.hx * s, hy = p.hy * s, dx = Math.sin(p.ta), dy = -Math.cos(p.ta);
+      if (this.roto && this.RL) { const s = this.s; for (const j of JN) { this.L[j].x = this.RL[j].x * s; this.L[j].y = this.RL[j].y * s; } this.finishSolve(); return; }
+      this.solveIK(); this.finishSolve();
+    }
+    solveIK() {
+      const p = this.pose, s = this.s, L = this.L, LIFT = 4;   // legs measured 4 units longer than the poses were drawn for
+      const hx = p.hx * s, hy = (p.hy - LIFT) * s, dx = Math.sin(p.ta), dy = -Math.cos(p.ta);
       L.hip.x = hx; L.hip.y = hy;
       L.neck.x = hx + dx * LEN.torso * s; L.neck.y = hy + dy * LEN.torso * s;
       L.head.x = L.neck.x + dx * (LEN.neck + LEN.head) * s + p.hd * s; L.head.y = L.neck.y + dy * (LEN.neck + LEN.head) * s;
@@ -230,15 +310,19 @@
       L.k1.x = r.jx; L.k1.y = r.jy; L.f1.x = r.ex; L.f1.y = r.ey;
       r = ik(hx, hy, p.f2x * s, p.f2y * s, LEN.thigh * s, LEN.shin * s, -1);
       L.k2.x = r.jx; L.k2.y = r.jy; L.f2.x = r.ex; L.f2.y = r.ey;
-      r = ik(L.neck.x, L.neck.y, p.h1x * s, p.h1y * s, LEN.upper * s, LEN.fore * s, 1);
+      r = ik(L.neck.x, L.neck.y, p.h1x * s, (p.h1y - (this.over && this.over.wt > 0.5 && this.over.h1x != null ? 0 : LIFT)) * s, LEN.upper * s, LEN.fore * s, 1);
       L.e1.x = r.jx; L.e1.y = r.jy; L.h1.x = r.ex; L.h1.y = r.ey;
-      r = ik(L.neck.x, L.neck.y, p.h2x * s, p.h2y * s, LEN.upper * s, LEN.fore * s, 1);
+      r = ik(L.neck.x, L.neck.y, p.h2x * s, (p.h2y - (this.over && this.over.wt > 0.5 && this.over.h2x != null ? 0 : LIFT)) * s, LEN.upper * s, LEN.fore * s, 1);
       L.e2.x = r.jx; L.e2.y = r.jy; L.h2.x = r.ex; L.h2.y = r.ey;
       // spin (flips / rolls) around the body's middle
       if (Math.abs(p.sp % G.TAU) > 0.001) {
         const cx = hx, cy = hy - 14 * s, c = Math.cos(p.sp), sn = Math.sin(p.sp);
         for (const j of JN) { const q = L[j], x = q.x - cx, y = q.y - cy; q.x = cx + x * c - y * sn; q.y = cy + x * sn + y * c; }
       }
+    }
+    finishSolve() {
+      const L = this.L;
+      if (this.xf && this.xf.dur > 0) { const k = G.easeOut(this.xf.t / this.xf.dur); for (const j of JN) { const F = this.xf.F[j]; L[j].x = F.x + (L[j].x - F.x) * k; L[j].y = F.y + (L[j].y - F.y) * k; } }
       // to world
       if (!this.prevW) this.prevW = {};
       for (const j of JN) {
@@ -259,12 +343,25 @@
     }
   }
   G.Stick = Stick;
+  // gray guy's idle stance measured straight from the clip (frame 1): straight body, short straight arms out at the shoulders
+  G.ROTO_EXTRA = {
+    grayIdle: { fps: 15, loop: true, frames: [0, 1].map(k => ({ rx: 0, w: null, J: {
+      head: [4.26, -99.6 + k * 0.4], neck: [3.83, -85.1 + k * 0.4], hip: [3.83, -53.6 + k * 0.2],
+      e1: [11.5, -85.1 + k * 0.4], h1: [18.7, -84.8 + k * 0.6], e2: [-2.55, -85.1 + k * 0.4], h2: [-9.36, -84.8 + k * 0.6],
+      k1: [8.5, -26.8], f1: [12.8, 0], k2: [-4.26, -26.8], f2: [-12.8, 0] } })) },
+  };
 
   // draw a skeleton given world joints (shared by sticks and ragdolls)
   G.drawSkeleton = function (ctx, W, color, width, s, headless, cut) {
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width * s; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath();
-    const seg = (a, b, c) => { ctx.moveTo(W[a].x, W[a].y); ctx.lineTo(W[b].x, W[b].y); if (c) ctx.lineTo(W[c].x, W[c].y); };
+    // limbs bend smoothly through the knee / elbow (curve, not a sharp corner) like the clip
+    const seg = (a, b, c) => {
+      const A = W[a], B = W[b]; ctx.moveTo(A.x, A.y);
+      if (!c) { ctx.lineTo(B.x, B.y); return; }
+      const C = W[c], mx = (A.x + C.x) / 2, my = (A.y + C.y) / 2;
+      ctx.quadraticCurveTo(B.x + (B.x - mx) * 0.62, B.y + (B.y - my) * 0.62, C.x, C.y);
+    };
     // legs
     if (!(cut && cut.l1)) seg('hip', 'k1', 'f1'); if (!(cut && cut.l2)) seg('hip', 'k2', 'f2');
     // torso
@@ -363,13 +460,25 @@
             a.x += dx * diff * wa; a.y += dy * diff * wa; b.x -= dx * diff * wb; b.y -= dy * diff * wb;
           }
         }
+        // lying on the floor: limbs slowly relax straight so bodies end up flat like the clip (no knees-up sitting)
+        const P = this.pts;
+        if (P.hip.y > -16 * this.s && P.neck.y > -20 * this.s) {
+          for (const [root, mid, end, len] of [['hip', 'k1', 'f1', LEN.thigh + LEN.shin], ['hip', 'k2', 'f2', LEN.thigh + LEN.shin], ['neck', 'e1', 'h1', (LEN.upper + LEN.fore) * 0.9], ['neck', 'e2', 'h2', (LEN.upper + LEN.fore) * 0.9]]) {
+            if (this.cut[root === 'hip' ? (end === 'f1' ? 'l1' : 'l2') : (end === 'h1' ? 'a1' : 'a2')]) continue;
+            const R0 = P[root], E = P[end], M = P[mid], dx = E.x - R0.x, dy = E.y - R0.y, d = Math.hypot(dx, dy) || 1, want = len * this.s * 0.97;
+            if (d < want) { const k = (want - d) * 0.035; E.x += dx / d * k; E.y += dy / d * k * 0.3; }
+            M.x += ((R0.x + E.x) / 2 - M.x) * 0.02; M.y += ((R0.y + E.y) / 2 - M.y) * 0.02;
+          }
+        }
         if (motion < 0.35 * JN.length * this.s) this.sleep += h; else this.sleep = 0;
       }
       if (this.sleep > 0.6) this.asleep = true;
     }
     draw(ctx) {
       if (this.fade < 1) ctx.globalAlpha = this.fade;
+      if (this.dz) { ctx.save(); ctx.translate(0, this.dz); }
       G.drawSkeleton(ctx, this.W, this.color, this.width, this.s, this.headless, this.cut);
+      if (this.dz) ctx.restore();
       ctx.globalAlpha = 1;
     }
     bounds() { let a = 1e9, b = -1e9; for (const j of JN) { const p = this.pts[j]; if (p.x < a) a = p.x; if (p.x > b) b = p.x; } return [a, b]; }

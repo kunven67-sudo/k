@@ -69,7 +69,7 @@
     chest() { return { x: this.stick.W.neck.x * 0.6 + this.stick.W.hip.x * 0.4, y: this.stick.W.neck.y * 0.6 + this.stick.W.hip.y * 0.4 }; }
     switchTo(id) {
       if (!G.save.owned[id] || id === this.weapon || this.state === 'grab' && !G.WEAPONS[id]) return;
-      this.weapon = id; this.reloadT = 0; this.fireCd = Math.max(this.fireCd, 0.18); G.save.equipped = id;
+      this.weapon = id; this.reloadT = 0; this.fireCd = Math.max(this.fireCd, 0.18); G.save.equipped = id; this.switchT = 0;
       if (G.WEAPONS[id].kind === 'gun' && this.ammo[id] == null) this.ammo[id] = this.w.mag;
       A.play('switch', { vol: 0.5 });
     }
@@ -104,8 +104,9 @@
 
     update(dt) {
       const st = this.stick, w = this.w, ctrl = W.fight && W.fight.state === 'fight';
+      if (this.replay) { st.x = this.x; st.y = this.y; st.f = this.f; const d = st.update(dt); if (st.roto && st.rootDelta) this.x += this.f * st.rootDelta * st.s; st.solve(); return; }
       if (this.dead) return;
-      this.stateT += dt; this.fireCd -= dt; this.invuln -= dt; this.hurtT += dt; this.sinceHurt += dt; this.rollCd -= dt; this.comboT -= dt; this.leapT += dt; this.lastShot += dt;
+      this.switchT = (this.switchT == null ? 0 : this.switchT) + dt; this.stateT += dt; this.fireCd -= dt; this.invuln -= dt; this.hurtT += dt; this.sinceHurt += dt; this.rollCd -= dt; this.comboT -= dt; this.leapT += dt; this.lastShot += dt;
       this.recoil = G.damp(this.recoil, 0, 14, dt);
       if (lv('recovery') && this.sinceHurt > 3) this.hp = Math.min(this.maxHp, this.hp + 0.7 * lv('recovery') * dt);
       // aim
@@ -218,6 +219,7 @@
       // ---- arms: hold the gun at the mouse (keyed body + aimed arms) ----
       st.x = this.x; st.y = this.y;
       this.computeAim(dt);
+      st.noStep = (this.state === 'normal' || this.state === 'grab') && this.isGun() && !st.roto;   // aiming stays smooth; moves use the clip's drawing rate
       st.update(dt);
       if (!this.isGun() && (this.weapon === 'bat' || this.weapon === 'katana')) { // two hands on the handle
         const p = st.pose; p.h2x = p.h1x + Math.cos(p.w) * 7; p.h2y = p.h1y + Math.sin(p.w) * 7;
@@ -310,7 +312,7 @@
       const dx = Math.cos(m.a), dy = Math.sin(m.a);
       if (wd.sniper) {
         // the clip's shot: giant flash + long light streak + room goes dark
-        FX.bigFlash(m.x, m.y, braced ? 1.25 : 0.85);
+        FX.bigFlash(m.x + dx * 22, m.y + dy * 22, braced ? 1.25 : 0.85); FX.muzzle(m.x, m.y, m.a, braced ? 2.2 : 1.8);
         FX.streak(m.x, m.y, m.x + dx * 2400, m.y + dy * 2400, braced ? 1.25 : 0.85);
         FX.smoke(m.x, m.y, dx * 200, dy * 200, 5, 1.3);
         FX.shake(braced ? 0.6 : 0.42); FX.stop(braced ? 0.06 : 0.035); W.cam.punch = braced ? 0.05 : 0.03;
@@ -464,11 +466,31 @@
     }
     drawWeapon(ctx) {
       const st = this.stick, wd = G.WEAPONS[this.weapon];
-      if (this.weapon === 'fists') return;
+      if (this.weapon === 'fists') { this.wPrev = null; return; }
       const p = st.pose;
+      const smearW = (x, y, a) => { // ragged olive smear when the weapon whips around
+        const span = WSPAN[this.weapon] || [-10, 30], k = wd.art || 1, cx = Math.cos(a) * this.f, sy = Math.sin(a);
+        const t0 = { x: x + cx * span[0] * k, y: y + sy * span[0] * k }, t1 = { x: x + cx * span[1] * k, y: y + sy * span[1] * k };
+        const hip = st.W.hip;
+        if (this.wPrev && G.save.settings.blur && Math.hypot(this.wPrev[0].x - t1.x, this.wPrev[0].y - t1.y) < 140) {
+          const dx = hip.x - this.wPrevHip.x, dy = hip.y - this.wPrevHip.y;   // only the swing itself smears, not his travel
+          const p0 = { x: this.wPrev[0].x + dx, y: this.wPrev[0].y + dy }, p1 = { x: this.wPrev[1].x + dx, y: this.wPrev[1].y + dy };
+          ctx.globalAlpha = 0.78; smearQuad(ctx, t1, t0, p0, p1, 5 * k, wd.kind === 'gun' ? '#4a4e3c' : '#8d8d8d', 10); ctx.globalAlpha = 1;
+        }
+        this.wPrev = [t1, t0]; this.wPrevHip = { x: hip.x, y: hip.y };
+      };
+      if (st.roto && st.rw && this.weapon === 'sniper') {   // traced from the clip: grip, angle, scope side, length
+        const rw = st.rw, gx = this.x + this.f * rw.x * st.s, gy = this.y + rw.y * st.s;
+        if (!this.rifleFree) { smearW(gx, gy, rw.a); G.drawWeapon(ctx, this.weapon, gx, gy, rw.a, this.f, (rw.len / 101.9) / (wd.art || 1), 0, !!rw.flip); }
+        return;
+      }
       if (wd.kind === 'gun' && st.over && st.over.wt > 0.5) {
         const g = this.gunLocal; if (!g) return;
-        G.drawWeapon(ctx, this.weapon, this.x + this.f * g.x, this.y + g.y, this.gunA, this.f, 1);
+        let a = this.gunA;
+        if (this.weapon === 'sniper' && this.reloadT > 0) { const k = 1 - this.reloadT / (this.reloadTotal || 1); if (k < 0.55) a += G.easeInOut(k / 0.55) * G.TAU; } // rifle twirl
+        const gx = this.x + this.f * g.x, gy = this.y + g.y;
+        smearW(gx, gy, a);
+        G.drawWeapon(ctx, this.weapon, gx, gy, a, this.f, 1);
       } else {
         const h = st.W.h1, e = st.W.e1;
         let a;
@@ -476,20 +498,44 @@
           a = p.w + p.sp;
           if (st.clipName === 'roll' || st.clipName === 'flip') a = Math.atan2((h.y - e.y), (h.x - e.x) * this.f);
         } else a = p.w + p.sp;
+        smearW(h.x, h.y, a);
         G.drawWeapon(ctx, this.weapon, h.x, h.y, a, this.f, 1);
       }
     }
   }
   G.Player = Player;
 
+  // SMEAR FRAMES (the clip's signature): a fast limb leaves a ragged swept shape behind it
+  function smearQuad(ctx, a1, b1, a0, b0, width, color, minMove) {
+    const ma = Math.hypot(a1.x - a0.x, a1.y - a0.y), mb = Math.hypot(b1.x - b0.x, b1.y - b0.y);
+    if (Math.max(ma, mb) < minMove) return;
+    const ex = 2.1, N = 7;
+    const ta = { x: a1.x + (a0.x - a1.x) * ex, y: a1.y + (a0.y - a1.y) * ex }, tb = { x: b1.x + (b0.x - b1.x) * ex, y: b1.y + (b0.y - b1.y) * ex };
+    const nx = -(b1.y - a1.y), ny = b1.x - a1.x, nl = Math.hypot(nx, ny) || 1, hw = width * 0.5;
+    ctx.fillStyle = color; ctx.beginPath();
+    ctx.moveTo(a1.x + nx / nl * hw, a1.y + ny / nl * hw); ctx.lineTo(b1.x + nx / nl * hw, b1.y + ny / nl * hw);
+    ctx.lineTo(b1.x - nx / nl * hw, b1.y - ny / nl * hw);
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, cx = b1.x + (a1.x - b1.x) * t, cy = b1.y + (a1.y - b1.y) * t;
+      const px = tb.x + (ta.x - tb.x) * t, py = tb.y + (ta.y - tb.y) * t;
+      const j = i % 2 ? rand(0.25, 0.6) : rand(0.75, 1.05);
+      ctx.lineTo(cx + (px - cx) * j, cy + (py - cy) * j);
+    }
+    ctx.lineTo(a1.x - nx / nl * hw, a1.y - ny / nl * hw); ctx.closePath(); ctx.fill();
+  }
+  G.smearQuad = smearQuad;
+  const SMEAR_SEGS = [['hip', 'k1'], ['k1', 'f1'], ['hip', 'k2'], ['k2', 'f2'], ['neck', 'e1'], ['e1', 'h1'], ['neck', 'e2'], ['e2', 'h2'], ['hip', 'neck']];
+  const WSPAN = { sniper: [-24, 77], shotgun: [-20, 59], smg: [-15, 34], pistol: [-4, 18], knife: [-5, 20], bat: [-8, 51], katana: [-9, 68] };
   function drawStickWithSmear(ctx, st, dt) {
-    if (G.save.settings.blur && st.prevW && dt > 0) {
-      const v = st.maxJointSpeed(dt);
-      if (v > 650) {
-        ctx.globalAlpha = clamp((v - 650) / 1600, 0.08, 0.32);
-        G.drawSkeleton(ctx, st.prevW, st.color, st.width * 0.9, st.s, st.headless);
-        ctx.globalAlpha = 1;
-      }
+    if (G.save.settings.blur && st.prevW && dt > 0 && !st.noSmear) {
+      const P0 = st.prevW, Wc = st.W, w = st.width * st.s, min = 13 * st.s;
+      if (Math.hypot(P0.hip.x - Wc.hip.x, P0.hip.y - Wc.hip.y) > 70 || (P0.hip.x === 0 && P0.hip.y === 0)) { G.drawSkeleton(ctx, st.W, st.color, st.width, st.s, st.headless); return; }
+      const dhx = Wc.hip.x - P0.hip.x, dhy = Wc.hip.y - P0.hip.y, P = {};
+      for (const j in P0) P[j] = { x: P0[j].x + dhx, y: P0[j].y + dhy };   // remove the body's own travel
+      ctx.globalAlpha = 0.88;
+      for (const [a, b] of SMEAR_SEGS) smearQuad(ctx, Wc[a], Wc[b], P[a], P[b], w, st.color, min);
+      if (!st.headless) { const h = Wc.head, ph = P.head; if (Math.hypot(h.x - ph.x, h.y - ph.y) > min) { const r = G.LEN.head * st.s; smearQuad(ctx, { x: h.x, y: h.y - r * 0.7 }, { x: h.x, y: h.y + r * 0.7 }, { x: ph.x, y: ph.y - r * 0.7 }, { x: ph.x, y: ph.y + r * 0.7 }, r * 1.2, st.color, min); } }
+      ctx.globalAlpha = 1;
     }
     G.drawSkeleton(ctx, st.W, st.color, st.width, st.s, st.headless);
   }
@@ -498,7 +544,7 @@
   function bodyLand(rag, impact) {
     A.play('fall', { vol: clamp(impact / 10, 0.3, 1), pan: (rag.x - W.cam.x) / 700 });
     FX.smoke(rag.x, -3, 0, -20, 2, 0.8);
-    if (rag.dead) FX.pool(rag.x, rand(10, 17) * rag.s);
+    if (rag.dead) FX.pool(rag.x, rand(10, 17) * rag.s, rag.dz || 0);
   }
 
   // ======================= ENEMIES =======================
@@ -517,7 +563,10 @@
       this.getT = 0; this.laser = 0;
     }
     alive() { return this.state !== 'dead'; }
-    standing() { return ['chase', 'attack', 'flinch', 'aim'].includes(this.state); }
+    standing() { return ['chase', 'attack', 'flinch', 'aim', 'doubled'].includes(this.state); }
+    // clip reactions: head snaps back / folds over in pain (stunned, can't attack)
+    snapHead(dirx) { if (!this.standing()) return; this.state = 'flinch'; this.stateT = 0; this.f = -dirx; this.stick.play('headSnap', { restart: true }); this.vx += dirx * 90; }
+    foldOver(dirx, dur = 1.6) { if (!this.standing() || this.boss) { this.flinch(dirx); return; } this.state = 'doubled'; this.stateT = 0; this.stunT = dur; this.f = -dirx; this.stick.play('doubled', { restart: true, blend: 0.08 }); this.vx += dirx * 70; }
     flinch(dirx) { if (!this.standing()) return; this.state = 'flinch'; this.stateT = 0; this.stick.play('flinch', { restart: true }); this.vx += dirx * 140; }
     hurt(dmg, o) {
       if (this.state === 'dead') return false;
@@ -536,13 +585,16 @@
       if (this.state === 'held') return false;
       if (o.knockdown && !this.boss) this.knockdown(o);
       else if (o.knockdown && this.boss) { this.vx += o.dirx * 220; if (this.standing()) this.flinch(o.dirx); }
+      else if (o.react === 'head') this.snapHead(o.dirx);
+      else if (o.react === 'stomach') this.foldOver(o.dirx);
+      else if (this.state === 'doubled') { this.vx += o.dirx * 60; }
       else if (!(this.boss && this.state === 'attack')) { this.flinch(o.dirx); this.vx += o.dirx * (o.knock || 100) * 0.35 / this.s; }
       return false;
     }
     knockdown(o) {
       if (W.player && W.player.grabbed === this) W.player.releaseGrab();
       this.state = 'down'; this.stateT = 0;
-      this.rag = new G.Ragdoll(this.stick, { dead: false, onLand: bodyLand });
+      this.rag = new G.Ragdoll(this.stick, { dead: false, onLand: bodyLand }); this.rag.dz = this.dz || 0;
       const kn = (o.knock || 600) * 0.5 / Math.sqrt(this.s);
       this.rag.impulse(o.dirx * kn, -(o.up != null ? o.up : 260) * 0.8 - kn * 0.25, o.x, o.y, 0.8);
     }
@@ -551,7 +603,7 @@
       if (p && p.grabbed === this) p.grabbed = null;
       const wasDown = this.state === 'down';
       this.state = 'dead';
-      const rag = wasDown ? this.rag : new G.Ragdoll(this.stick, { onLand: bodyLand });
+      const rag = wasDown ? this.rag : new G.Ragdoll(this.stick, { onLand: bodyLand }); rag.dz = this.dz || 0;
       rag.dead = true; rag.landed = wasDown ? rag.landed : false;
       const knock = (o.knock || 400) * 0.45 / Math.sqrt(this.s);
       rag.impulse(o.dirx * knock, -(o.up != null ? o.up : 120) - knock * 0.18, o.x, o.y, 0.8);
@@ -599,6 +651,11 @@
       if (this.state === 'held') {
         st.x = this.x; st.y = this.y; st.f = this.f; st.update(dt); st.solve(); return;
       }
+      if (this.director && this.state !== 'doubled' && this.state !== 'flinch') {   // told what to do by the replay test
+        this.x += this.vx * dt; st.x = this.x; st.y = this.y; st.f = this.f;
+        if ((this.dClip || 'tstand') === 'tstand') st.playRoto('grayIdle'); else { st.play(this.dClip); if (this.dSpeed) st.speed = this.dSpeed; }
+        st.update(dt); st.solve(); return;
+      }
       const playerAlive = p && !p.dead && W.fight && W.fight.state === 'fight';
       const tx = p ? p.x : 0, dx = tx - this.x, adx = Math.abs(dx);
       // face the player
@@ -631,7 +688,10 @@
         if (def.attack === 'eKick' && this.stateT > 0.17 && this.stateT < 0.2 && this.dashT <= 0) { this.dashT = 0.26; this.vy = -380; }
       } else if (this.state === 'flinch') {
         this.vx = G.damp(this.vx, 0, 6, dt);
-        if (st.done() || this.stateT > 0.3) { this.state = 'chase'; this.atkCd = Math.max(this.atkCd, 0.25); }
+        if (st.done() || this.stateT > (st.clipName === 'headSnap' ? 0.34 : 0.3)) { this.state = 'chase'; this.atkCd = Math.max(this.atkCd, 0.25); }
+      } else if (this.state === 'doubled') {
+        this.vx = G.damp(this.vx, 0, 6, dt); st.play('doubled');
+        if (this.stateT > this.stunT) { this.state = 'chase'; this.atkCd = Math.max(this.atkCd, 0.4); }
       } else if (this.state === 'aim') {
         this.vx = G.damp(this.vx, 0, 10, dt);
         this.aimT -= dt; this.laser = def.sniper ? clamp(1 - this.aimT / 1.3, 0, 1) : 0;
@@ -652,8 +712,8 @@
       // animation
       if (this.state === 'chase') {
         if (!this.onGround()) st.play('tuck');
-        else if (Math.abs(this.vx) > 30) { const back = sign(this.vx) !== this.f; if (Math.abs(this.vx) > 140) { st.play('run'); st.speed = Math.abs(this.vx) / 280 * (back ? -1 : 1); } else { st.play('walk'); st.speed = Math.abs(this.vx) / 110 * (back ? -1 : 1); } }
-        else st.play(def.gun ? 'idle' : 'guard');
+        else if (Math.abs(this.vx) > 30) { const back = sign(this.vx) !== this.f; st.play('sprint'); st.speed = Math.max(0.45, Math.abs(this.vx) / 300) * (back ? -1 : 1); }
+        else if (!def.gun && adx > 120) st.playRoto('grayIdle'); else st.play(def.gun ? 'idle' : 'guard');
       } else if (this.state === 'aim') st.play(def.gun && def.weapon !== 'pistol' ? 'idle' : 'aim1');
       st.x = this.x; st.y = this.y; st.f = this.f;
       // two handed guns aim like the player
@@ -714,6 +774,9 @@
       this.stick.x = this.x; this.stick.f = this.f; this.stick.play('crouch', { restart: true, blend: 0 }); this.stick.update(0); this.stick.solve();
     }
     draw(ctx, dt) {
+      if (this.dz) { ctx.save(); ctx.translate(0, this.dz); this.draw2(ctx, dt); ctx.restore(); } else this.draw2(ctx, dt);
+    }
+    draw2(ctx, dt) {
       const st = this.stick;
       if (this.state === 'dead') return;
       if (this.state === 'down') { this.rag.draw(ctx); return; }
@@ -1018,7 +1081,7 @@
     a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, w, h);
     a.setTransform(s / q, 0, 0, s / q, c.ox / q, c.oy / q);
     a.strokeStyle = '#000'; a.fillStyle = '#000'; a.lineCap = 'round'; a.lineJoin = 'round';
-    const pr = (P) => ({ x: P.x + P.y * 0.18, y: 4 - P.y * 0.3 });
+    let DZ = 0; const pr = (P) => ({ x: P.x + P.y * 0.18, y: 4 + DZ - P.y * 0.3 });
     const sk = (J, width, sc, headless) => {
       const Q = {}; for (const j of G.JN) Q[j] = pr(J[j]);
       a.lineWidth = width * 1.5 * sc; a.beginPath();
@@ -1026,9 +1089,11 @@
       a.moveTo(Q.hip.x, Q.hip.y); a.lineTo(Q.neck.x, Q.neck.y); a.stroke();
       if (!headless) { a.beginPath(); a.ellipse(Q.head.x, Q.head.y, G.LEN.head * sc * 1.2, G.LEN.head * sc * 0.75, 0, 0, G.TAU); a.fill(); }
     };
-    for (const bd of W.bodies) { a.globalAlpha = bd.fade; sk(bd.pts, bd.width, bd.s, bd.headless); }
+    for (const bd of W.bodies) { a.globalAlpha = bd.fade; DZ = bd.dz || 0; sk(bd.pts, bd.width, bd.s, bd.headless); }
+    DZ = 0;
     a.globalAlpha = 1;
-    for (const e of W.enemies) { if (e.state === 'down') sk(e.rag.pts, e.stick.width, e.s); else sk(e.stick.W, e.stick.width, e.s, e.stick.headless); }
+    for (const e of W.enemies) { DZ = e.dz || 0; if (e.state === 'down') sk(e.rag.pts, e.stick.width, e.s); else sk(e.stick.W, e.stick.width, e.s, e.stick.headless); }
+    DZ = 0;
     if (W.player && !W.player.dead) sk(W.player.stick.W, W.player.stick.width, 1);
     for (const pt of W.parts) { a.beginPath(); a.ellipse(pt.x, 3, pt.r * 1.2, pt.r * 0.5, 0, 0, G.TAU); a.fill(); }
     b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, w, h); b.filter = 'blur(2.5px)'; b.drawImage(shA, 0, 0); b.filter = 'none';
@@ -1036,6 +1101,7 @@
   }
 
   W.updateCam = rdt => {
+    if (W.camLock) { W.cam.x = W.camLock.x; W.cam.y = W.camLock.y; W.cam.punch = 0; return; }
     const c = W.cam, p = W.player;
     c.y = G.damp(c.y || 0, p && !p.dead ? Math.min(0, p.y * 0.6) : 0, 6, rdt);
     let tx = 0;
@@ -1051,7 +1117,7 @@
   };
 
   // ---------------- render ----------------
-  W.VIEW_H = 285;
+  W.VIEW_H = 245;
   W.render = (ctx, cw, ch, bg) => {
     const c = W.cam;
     c.s0 = ch / W.VIEW_H; const s = c.s0 * (1 + c.punch); c.s = s;
@@ -1070,11 +1136,12 @@
     drawShadows(ctx, cw, ch, s, c);
     const shadow = (x, w, h, a) => { ctx.globalAlpha = a; ctx.drawImage(FX.shadowSprite, x - w / 2, -h / 2 + 1.5, w, h); };
     const stickShadow = (x, y, sc) => { const k = clamp(1 + y / 200, 0, 1); if (k > 0) shadow(x, 46 * sc, 9 * sc, 0.9 * k); };
-    for (const e of W.enemies) if (e.state !== 'down') stickShadow(e.x, e.y, e.s);
+    for (const e of W.enemies) if (e.state !== 'down') { ctx.save(); ctx.translate(0, e.dz || 0); stickShadow(e.x, e.y, e.s); ctx.restore(); }
     if (p && !p.dead) stickShadow(p.x, p.y, 1);
     ctx.globalAlpha = 1;
     FX.drawUnder(ctx);
     for (const pr of W.props) G.drawWeapon(ctx, pr.id, pr.x, pr.y, pr.rot, pr.f, 1);
+    FX.drawGlow(ctx, view);
     for (const b of W.bodies) b.draw(ctx);
     for (const pt of W.parts) pt.draw(ctx);
     // standing enemies, then the player (player on top)
@@ -1094,6 +1161,7 @@
       ctx.strokeStyle = b.big ? 'rgba(255,240,220,0.95)' : 'rgba(255,214,160,0.95)'; ctx.lineWidth = b.big ? 2.6 : 1.8;
       ctx.beginPath(); ctx.moveTo(b.x - b.vx * L, b.y - b.vy * L); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
+    FX.drawTrails(ctx);
     FX.drawOver(ctx);
     FX.drawLight(ctx, view);
     ctx.setTransform(1, 0, 0, 1, 0, 0);

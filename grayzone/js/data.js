@@ -10,7 +10,7 @@
     pistol: { name: 'Pistol', kind: 'gun', price: 420, dmg: 30, rate: 0.15, mag: 12, reload: 1.0, spread: 0.018, knock: 300, pierce: 0, semi: true, desc: 'Quick and accurate. 12 rounds.', sound: 'pistol', hold: [26, 2], sup: [0, 0.5], muz: [18, -3.2], recoil: 5, art: 1.4 },
     smg: { name: 'SMG', kind: 'gun', price: 1150, dmg: 15, rate: 0.072, mag: 32, reload: 1.35, spread: 0.06, knock: 150, pierce: 0, desc: 'Hold the button. Bullet hose.', sound: 'smg', hold: [14, 5], sup: [12, 1], muz: [33.5, -1.9], recoil: 3, art: 1.3 },
     shotgun: { name: 'Shotgun', kind: 'gun', price: 1650, dmg: 17, pellets: 8, rate: 0.72, mag: 6, reload: 1.8, spread: 0.17, knock: 330, pierce: 0, semi: true, desc: 'Eight pellets. Point blank blows them away.', sound: 'shotgun', hold: [10, -1], sup: [18, 1], muz: [59, -2.2], recoil: 11, art: 1.3 },
-    sniper: { name: 'Sniper Rifle', kind: 'gun', price: 0, dmg: 100, rate: 0.95, mag: 5, reload: 1.9, spread: 0.004, knock: 980, pierce: 2, semi: true, sniper: true, desc: 'Crouch (S) and fire for the big braced shot.', sound: 'sniper', hold: [8, -2.5], sup: [16, 0], muz: [71, -1.6], recoil: 14, art: 1.45 },
+    sniper: { name: 'Sniper Rifle', kind: 'gun', price: 0, dmg: 100, rate: 0.95, mag: 5, reload: 1.9, spread: 0.004, knock: 980, pierce: 2, semi: true, sniper: true, desc: 'Crouch (S) and fire for the big braced shot.', sound: 'sniper', hold: [8, 1.2], sup: [16, 0], muz: [77, -1.9], recoil: 14, art: 1.45 },
   };
   // melee art sizes; gun hold/sup/muz are in art units -> convert to body units
   Object.assign(G.WEAPONS.knife, { art: 1.4 }); Object.assign(G.WEAPONS.bat, { art: 1.3 }); Object.assign(G.WEAPONS.katana, { art: 1.3 });

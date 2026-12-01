@@ -62,7 +62,7 @@
     const rdt = Math.min(0.05, Math.max(0.0001, ms / 1000));
     fps = fps * 0.9 + (1000 / Math.max(1, ms)) * 0.1;
     try {
-      if (!UI.paused) W.update(rdt);
+      if (!UI.paused && !G.manual) W.update(rdt);
       W.render(ctx, cw, ch, bg);
       UI.drawHUD(ctx, cw, ch, rdt, fps);
       UI.drawCursor(ctx, cw, ch);
@@ -73,6 +73,10 @@
   }
   if (document.fonts && document.fonts.load) { document.fonts.load('40px Bebas'); document.fonts.load('16px InterV'); }
   G.audio.init(); // decode sounds right away (plays once the window gets its first input)
+  // test hooks: step the game by hand (1/30 s like the reference clip) and draw right away
+  G.stepSim = dt => W.update(dt);
+  G.renderNow = () => { W.render(ctx, cw, ch, bg); UI.drawHUD(ctx, cw, ch, 1 / 30, 30); UI.drawCursor(ctx, cw, ch); };
+  G.canvas = canvas;
   UI.showMenu();
   requestAnimationFrame(frame);
   window.addEventListener('beforeunload', () => G.writeSave());

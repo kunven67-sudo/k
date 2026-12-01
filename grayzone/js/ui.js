@@ -154,7 +154,9 @@
 
   // ======================= HUD (canvas) =======================
   let hpShown = 100, hpLag = 100;
+  const clamp01 = v => Math.max(0, Math.min(1, v));
   UI.drawHUD = (ctx, cw, ch, rdt, fps) => {
+    if (G.hideHUD) return;
     const u = ch / 1080, p = W.player, f = W.fight, s = S();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // vignettes
@@ -228,12 +230,14 @@
     ctx.fillText(wd.name.toUpperCase(), cw - 44 * u, ch - (wd.kind === 'gun' ? 128 : 56) * u);
     // owned weapons strip
     const owned = G.ownedWeapons(); ctx.font = `${17 * u}px Bebas, Impact, sans-serif`;
+    ctx.globalAlpha = clamp01(2.6 - (p.switchT || 0));
     let xx = cw - 44 * u;
     for (let i = owned.length - 1; i >= 0; i--) {
       const id = owned[i], label = (i + 1) + ' ' + G.WEAPONS[id].name.toUpperCase();
       ctx.fillStyle = id === p.weapon ? '#111' : 'rgba(0,0,0,0.38)';
       ctx.fillText(label, xx, ch - (wd.kind === 'gun' ? 168 : 96) * u); xx -= ctx.measureText(label).width + 18 * u;
     }
+    ctx.globalAlpha = 1;
     // combo
     if (f && f.combo >= 2 && f.comboT > 0) {
       const k = W.comboPop ? 1 + 0.25 * Math.max(0, 1 - W.comboPop.t * 5) : 1;
@@ -275,6 +279,7 @@
   }
   // crosshair (screen space)
   UI.drawCursor = (ctx, cw, ch) => {
+    if (G.hideHUD) return;
     const p = W.player; if (W.mode !== 'fight' || !p || p.dead || UI.screen !== null) return;
     const u = ch / 1080, x = G.input.mx * (cw / innerWidth), y = G.input.my * (ch / innerHeight);
     const wd = G.WEAPONS[p.weapon], sniper = wd.sniper;

@@ -3,7 +3,7 @@
 (function () {
   const { rand, clamp, lerp, pick } = G;
   const FX = G.fx = {
-    drops: [], mists: [], sparks: [], smokes: [], shells: [], streaks: [], flashes: [], rings: [], texts: [], pools: [], spurts: [], muzz: [],
+    drops: [], mists: [], sparks: [], smokes: [], shells: [], streaks: [], flashes: [], rings: [], texts: [], pools: [], spurts: [], muzz: [], trails: [], shards: [], dots: [],
     trauma: 0, hitstop: 0, darken: 0,
   };
   // ---- floor decal layer (blood that stays) ----
@@ -25,7 +25,7 @@
   };
   FX.smear = (x0, x1, d, alpha = 0.5) => { const n = Math.ceil(Math.abs(x1 - x0) / 4); for (let i = 0; i <= n; i++) FX.stamp(lerp(x0, x1, i / Math.max(1, n)), d + rand(-0.6, 0.6), rand(1.5, 3.5), alpha * rand(0.5, 1)); };
   FX.drawDecals = ctx => { ctx.drawImage(FX.decal, DX0, DY0, DW, DH); };
-  FX.pool = (x, max) => { FX.pools.push({ x, d: rand(1, 5), r: 2, max: max * G.save.settings.blood, t: 0 }); };
+  FX.pool = (x, max, dz = 0) => { FX.pools.push({ x, d: dz + rand(1, 5), r: 2, max: max * G.save.settings.blood, t: 0 }); };
 
   // ---- sprites ----
   const mk = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); return c; };
@@ -72,11 +72,17 @@
   FX.mist = (x, y, dirx, diry, size = 1, n = 4) => {
     for (let i = 0; i < n; i++) {
       const sp = rand(40, 260) * size;
-      FX.mists.push({ x: x + rand(-6, 6), y: y + rand(-6, 6), vx: dirx * sp + rand(-30, 30), vy: diry * sp + rand(-40, 20), r: rand(12, 24) * size, gr: rand(26, 58) * size, t: 0, life: rand(0.32, 0.6) * (0.8 + size * 0.2), a: rand(0.6, 0.95) });
+      FX.mists.push({ x: x + rand(-6, 6), y: y + rand(-10, 6), vx: dirx * sp * 0.5 + rand(-15, 15), vy: diry * sp * 0.3 + rand(-30, 0), r: rand(10, 17) * size, gr: rand(12, 24) * size, t: 0, life: rand(0.38, 0.62) * (0.8 + size * 0.2), a: rand(0.28, 0.42), tall: 1.45 });
     }
   };
   // red burst out of the back (point blank / sniper exit wound)
+  FX.shardBurst = (x, y, dirx, diry, power = 1) => {
+    const base = Math.atan2(diry, dirx), n = Math.round(9 * power * G.save.settings.blood);
+    for (let i = 0; i < n; i++) { const a = base + rand(-1.1, 1.1) - (Math.random() < 0.5 ? 0.6 : 0) * Math.sign(Math.cos(base) || 1) * 0; const v = rand(160, 460) * power;
+      FX.shards.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - rand(60, 260), len: rand(8, 20) * power, w: rand(1.6, 3.4), t: 0, life: rand(0.14, 0.26) }); }
+  };
   FX.burst = (x, y, dirx, diry, power = 1) => {
+    FX.shardBurst(x, y, dirx, diry, power);
     FX.mist(x, y, dirx, diry, 0.8 * power, Math.round(5 * power));
     FX.blood(x, y, dirx, diry, 34 * power, 700 * power, 0.55);
     FX.blood(x, y, dirx, diry - 0.4, 12 * power, 350, 1.1);
@@ -87,19 +93,27 @@
       const a = (dir > 0 ? 0 : Math.PI) + rand(-1.25, 1.25) - 0.25;
       FX.sparks.push({ x, y, a, len: rand(8, 17), d0: rand(3, 7), t: 0, life: rand(0.09, 0.16), color, w: rand(1.6, 2.6) });
     }
-    FX.flashes.push({ x, y, t: 0, life: 0.07, r: 16, power: 0.5, small: true, color: '255,240,190' });
+    if (color === '#ffd21f') for (let i = 0; i < 3; i++) { const a = (dir > 0 ? 0 : Math.PI) + rand(-1.2, 0.6); const v = rand(90, 220); FX.dots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, r: rand(1.2, 2.2), t: 0, life: rand(0.18, 0.3) }); }
+    FX.flashes.push({ x, y, t: 0, life: 0.05, r: 12, power: 0.4, small: true, color: '255,240,190' });
   };
   FX.smoke = (x, y, vx, vy, n = 3, size = 1) => { for (let i = 0; i < n; i++) FX.smokes.push({ x, y, vx: vx * rand(0.3, 1) + rand(-20, 20), vy: vy * rand(0.3, 1) + rand(-30, 0), r: rand(8, 16) * size, gr: rand(30, 60) * size, t: 0, life: rand(0.6, 1.2), a: rand(0.35, 0.6) }); };
   FX.shell = (x, y, dir, big) => { FX.shells.push({ x, y, vx: -dir * rand(60, 160), vy: rand(-320, -200), rot: 0, vr: rand(-30, 30), big, t: 0, bounced: 0 }); if (FX.shells.length > 60) FX.shells.shift(); };
-  FX.streak = (x0, y0, x1, y1, power = 1) => FX.streaks.push({ x0, y0, x1, y1, t: 0, life: 0.32 + 0.2 * power, power });
+  FX.streak = (x0, y0, x1, y1, power = 1) => {
+    FX.streaks.push({ x0, y0, x1, y1, t: 0, life: 0.13, power });
+    // the beam leaves a light gray wavy smoke trail that hangs ~1.3 s (frames 67-80 of the clip)
+    const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.ceil(L / 14)), pts = [];
+    const nx = -(y1 - y0) / (L || 1), ny = (x1 - x0) / (L || 1);
+    let w = 0; for (let i = 0; i <= n; i++) { w += rand(-0.9, 0.9); w *= 0.8; const t = i / n; pts.push({ x: x0 + (x1 - x0) * t + nx * w, y: y0 + (y1 - y0) * t + ny * w, ph: rand(0, 6) }); }
+    FX.trails.push({ pts, t: 0, life: 1.35, delay: 0.07 });
+  };
   FX.tracer = (x0, y0, x1, y1, enemy) => FX.streaks.push({ x0, y0, x1, y1, t: 0, life: 0.07, power: 0.18, tracer: true, enemy });
-  FX.bigFlash = (x, y, power = 1) => { FX.flashes.push({ x, y, t: 0, life: 0.34 * (0.6 + power * 0.4), r: 520 * power, power, big: true, color: '255,247,222' }); FX.darken = Math.max(FX.darken, 0.62 * Math.min(1, power)); };
+  FX.bigFlash = (x, y, power = 1) => { FX.flashes.push({ x, y, t: 0, life: 0.1, r: 112 * (0.8 + power * 0.2), power, big: true, color: '255,246,214' }); FX.darken = Math.max(FX.darken, 0.8 * Math.min(1, 0.7 + power * 0.3)); FX.darkHold = 0.035; };
   FX.muzzle = (x, y, a, size = 1) => { FX.muzz.push({ x, y, a, t: 0, life: 0.05, size }); FX.flashes.push({ x, y, t: 0, life: 0.06, r: 60 * size, power: 0.55, small: true, color: '255,232,170' }); };
   FX.ring = (x, y, r1, life = 0.35) => FX.rings.push({ x, y, r1, t: 0, life });
   FX.text = (x, y, s, color = '#111', size = 15) => FX.texts.push({ x, y, s, color, size, t: 0, life: 0.9 });
   FX.shake = amt => { FX.trauma = clamp(FX.trauma + amt * G.save.settings.shake, 0, 1); };
   FX.stop = sec => { FX.hitstop = Math.max(FX.hitstop, sec); };
-  FX.reset = () => { for (const k of ['drops', 'mists', 'sparks', 'smokes', 'shells', 'streaks', 'flashes', 'rings', 'texts', 'pools', 'spurts', 'muzz']) FX[k] = []; FX.trauma = 0; FX.hitstop = 0; FX.darken = 0; };
+  FX.reset = () => { for (const k of ['drops', 'mists', 'sparks', 'smokes', 'shells', 'streaks', 'flashes', 'rings', 'texts', 'pools', 'spurts', 'muzz', 'trails', 'shards', 'dots']) FX[k] = []; FX.trauma = 0; FX.hitstop = 0; FX.darken = 0; };
 
   // ---- update ----
   FX.update = (dt, rdt) => {
@@ -112,7 +126,10 @@
     for (let i = FX.smokes.length - 1; i >= 0; i--) { const m = FX.smokes[i]; m.t += dt; m.x += m.vx * dt; m.y += m.vy * dt; m.vx *= Math.pow(0.1, dt); m.vy = m.vy * Math.pow(0.2, dt) - 20 * dt; m.r += m.gr * dt; if (m.t > m.life) FX.smokes.splice(i, 1); }
     for (const arr of [FX.sparks, FX.streaks, FX.rings, FX.texts, FX.muzz]) for (let i = arr.length - 1; i >= 0; i--) { arr[i].t += dt; if (arr[i].t > arr[i].life) arr.splice(i, 1); }
     for (let i = FX.flashes.length - 1; i >= 0; i--) { FX.flashes[i].t += rdt; if (FX.flashes[i].t > FX.flashes[i].life) FX.flashes.splice(i, 1); }
-    FX.darken = Math.max(0, FX.darken - rdt * 1.6);
+    if (FX.darkHold > 0) FX.darkHold -= rdt; else FX.darken = Math.max(0, FX.darken - rdt * 8);
+    for (let i = FX.trails.length - 1; i >= 0; i--) { const tr = FX.trails[i]; tr.t += rdt; for (const p of tr.pts) p.y -= rdt * 4; if (tr.t > tr.life + tr.delay) FX.trails.splice(i, 1); }
+    for (let i = FX.shards.length - 1; i >= 0; i--) { const s = FX.shards[i]; s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 900 * dt; if (s.t > s.life) FX.shards.splice(i, 1); }
+    for (let i = FX.dots.length - 1; i >= 0; i--) { const s = FX.dots[i]; s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 500 * dt; if (s.t > s.life) FX.dots.splice(i, 1); }
     for (let i = FX.shells.length - 1; i >= 0; i--) {
       const s = FX.shells[i]; s.t += dt;
       if (s.vy !== 0 || s.y < -1) { s.vy += g * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += s.vr * dt; }
@@ -143,7 +160,14 @@
     ctx.strokeStyle = '#8e0a0a'; ctx.lineCap = 'round';
     for (const p of FX.drops) { ctx.lineWidth = p.r * 0.75; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.007, p.y - p.vy * 0.007); ctx.stroke(); }
     for (const m of FX.smokes) { ctx.globalAlpha = m.a * (1 - m.t / m.life); ctx.drawImage(FX.smokeSprite, m.x - m.r, m.y - m.r, m.r * 2, m.r * 2); }
-    for (const m of FX.mists) { const k = m.t / m.life; ctx.globalAlpha = m.a * (1 - k * k); ctx.drawImage(FX.mistSprite, m.x - m.r, m.y - m.r, m.r * 2, m.r * 2); }
+    for (const m of FX.mists) { const k = m.t / m.life, t = m.tall || 1; ctx.globalAlpha = m.a * (1 - k * k); ctx.drawImage(FX.mistSprite, m.x - m.r, m.y - m.r * t, m.r * 2, m.r * 2 * t); }
+    ctx.globalAlpha = 1;
+    for (const s of FX.shards) { // sharp red splash shards with a dark edge
+      const k = s.t / s.life, sp = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / sp, uy = s.vy / sp, L = s.len * (1 - k * 0.5), w = s.w * (1 - k * 0.4);
+      ctx.fillStyle = '#5c0404'; ctx.beginPath(); ctx.moveTo(s.x + ux * L * 0.5, s.y + uy * L * 0.5); ctx.lineTo(s.x - ux * L * 0.5 - uy * (w + 0.6), s.y - uy * L * 0.5 + ux * (w + 0.6)); ctx.lineTo(s.x - ux * L * 0.5 + uy * (w + 0.6), s.y - uy * L * 0.5 - ux * (w + 0.6)); ctx.fill();
+      ctx.fillStyle = '#b3120f'; ctx.beginPath(); ctx.moveTo(s.x + ux * L * 0.45, s.y + uy * L * 0.45); ctx.lineTo(s.x - ux * L * 0.4 - uy * w, s.y - uy * L * 0.4 + ux * w); ctx.lineTo(s.x - ux * L * 0.4 + uy * w, s.y - uy * L * 0.4 - ux * w); ctx.fill();
+    }
+    for (const d of FX.dots) { ctx.globalAlpha = 1 - d.t / d.life; ctx.fillStyle = '#ffd21f'; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 1.3, d.r, 0, 0, G.TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
     for (const r of FX.rings) {
       const k = r.t / r.life; ctx.strokeStyle = `rgba(240,240,240,${0.7 * (1 - k)})`; ctx.lineWidth = 6 * (1 - k) + 1;
@@ -169,10 +193,43 @@
     ctx.globalAlpha = 1;
   };
   // light: darkening + glows + beams, drawn after the world (still world space)
-  FX.drawLight = (ctx, view) => {
-    if (FX.darken > 0.01) {
-      ctx.fillStyle = `rgba(8,8,10,${FX.darken})`; ctx.fillRect(view.x0, view.y0, view.w, view.h);
+  FX.drawTrails = ctx => { // light gray wavy smoke trail left by the sniper beam
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const tr of FX.trails) {
+      if (tr.t < tr.delay) continue;
+      const k = (tr.t - tr.delay) / tr.life, a = 0.55 * (1 - k) * Math.min(1, (tr.t - tr.delay) / 0.05);
+      ctx.strokeStyle = `rgba(178,178,176,${a})`; ctx.lineWidth = 2.6 + k * 2.2;
+      ctx.beginPath(); tr.pts.forEach((p, i) => { const wob = Math.sin(p.ph + tr.t * 3) * k * 2.5; i ? ctx.lineTo(p.x, p.y + wob) : ctx.moveTo(p.x, p.y + wob); }); ctx.stroke();
+      ctx.strokeStyle = `rgba(205,205,203,${a * 0.7})`; ctx.lineWidth = 1.1;
+      ctx.beginPath(); tr.pts.forEach((p, i) => { const wob = Math.sin(p.ph + tr.t * 3) * k * 2.5; i ? ctx.lineTo(p.x, p.y + wob - 0.6) : ctx.moveTo(p.x, p.y + wob - 0.6); }); ctx.stroke();
     }
+  };
+  // the clip's shot light: cream glow BEHIND the characters (he stays solid black in it) ...
+  FX.drawGlow = (ctx, view) => {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const f of FX.flashes) {
+      if (!f.big) continue;
+      const k = f.t / f.life, a = Math.pow(1 - k, 1.4), r = f.r;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+      g.addColorStop(0, `rgba(${f.color},${0.78 * a})`); g.addColorStop(0.22, `rgba(${f.color},${0.55 * a})`);
+      g.addColorStop(0.55, `rgba(${f.color},${0.22 * a})`); g.addColorStop(1, `rgba(${f.color},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, G.TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  };
+  // ... and the room going dark AWAY from the muzzle (drawn over everything, clear around the flash)
+  FX.drawDark = (ctx, view) => {
+    if (FX.darken <= 0.01) return;
+    const big = FX.flashes.find(f => f.big);
+    if (big) {
+      const g = ctx.createRadialGradient(big.x, big.y, big.r * 0.35, big.x, big.y, big.r * 1.9);
+      g.addColorStop(0, 'rgba(8,8,10,0)'); g.addColorStop(1, `rgba(8,8,10,${FX.darken})`);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = `rgba(8,8,10,${FX.darken})`;
+    ctx.fillRect(view.x0, view.y0, view.w, view.h);
+  };
+  FX.drawLight = (ctx, view) => {
+    FX.drawDark(ctx, view);
     ctx.globalCompositeOperation = 'lighter';
     for (const s of FX.streaks) {
       const k = s.t / s.life;
@@ -180,26 +237,25 @@
         ctx.strokeStyle = s.enemy ? `rgba(255,190,140,${0.8 * (1 - k)})` : `rgba(255,240,200,${0.85 * (1 - k)})`; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.moveTo(lerp(s.x0, s.x1, k * 0.6), lerp(s.y0, s.y1, k * 0.6)); ctx.lineTo(s.x1, s.y1); ctx.stroke(); continue;
       }
-      const a = (1 - k) * (1 - k);
-      const w = (1 - k * 0.7) * s.power;
+      const a = (1 - k) * (1 - k), w = (1 - k * 0.7) * s.power;
       const ang = Math.atan2(s.y1 - s.y0, s.x1 - s.x0), len = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
       ctx.save(); ctx.translate(s.x0, s.y0); ctx.rotate(ang);
-      ctx.globalAlpha = a; ctx.drawImage(FX.beamSprite, 0, -30 * w, len, 60 * w);
+      ctx.globalAlpha = a; ctx.drawImage(FX.beamSprite, 0, -6 * w, len, 12 * w);
       ctx.globalAlpha = 1; ctx.restore();
-      ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,255,250,${a})`; ctx.lineWidth = 2.6 * w; ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1); ctx.stroke();
+      ctx.lineCap = 'round'; ctx.strokeStyle = `rgba(255,255,250,${a})`; ctx.lineWidth = 1.5 * w; ctx.beginPath(); ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1); ctx.stroke();
     }
     for (const f of FX.flashes) {
-      const k = f.t / f.life, a = f.big ? Math.pow(1 - k, 1.6) : (1 - k);
-      const r = f.r * (f.big ? (0.75 + 0.35 * G.easeOut(k)) : 1);
-      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
-      g.addColorStop(0, `rgba(${f.color},${a})`); g.addColorStop(f.big ? 0.08 : 0.25, `rgba(${f.color},${0.85 * a})`);
-      g.addColorStop(f.big ? 0.32 : 0.6, `rgba(${f.color},${0.32 * a * f.power})`); g.addColorStop(1, `rgba(${f.color},0)`);
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, G.TAU); ctx.fill();
-      if (f.big) { // horizontal lens streak
-        const lg = ctx.createLinearGradient(f.x - r * 1.4, 0, f.x + r * 1.4, 0);
-        lg.addColorStop(0, 'rgba(255,240,210,0)'); lg.addColorStop(0.5, `rgba(255,244,220,${0.5 * a})`); lg.addColorStop(1, 'rgba(255,240,210,0)');
-        ctx.fillStyle = lg; ctx.fillRect(f.x - r * 1.4, f.y - 3, r * 2.8, 6);
+      if (f.big) { // hot white core right at the muzzle (on top of everything)
+        const k = f.t / f.life, a = Math.pow(1 - k, 1.6), r = 22 * (0.8 + 0.2 * f.power);
+        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+        g.addColorStop(0, `rgba(255,255,250,${a})`); g.addColorStop(0.4, `rgba(255,248,226,${0.7 * a})`); g.addColorStop(1, 'rgba(255,240,210,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, G.TAU); ctx.fill(); continue;
       }
+      const k = f.t / f.life, a = 1 - k, r = f.r;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+      g.addColorStop(0, `rgba(${f.color},${a})`); g.addColorStop(0.25, `rgba(${f.color},${0.85 * a})`);
+      g.addColorStop(0.6, `rgba(${f.color},${0.32 * a * f.power})`); g.addColorStop(1, `rgba(${f.color},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, G.TAU); ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
   };
