@@ -63,8 +63,14 @@ public class Main extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        // Look like normal Firefox on Android so Google lets you sign in.
-        s.setUserAgentString("Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0");
+        // Look like normal Chrome on Android: take the real engine's user agent and drop the app-only parts.
+        String ua = s.getUserAgentString().replace("; wv)", ")").replaceAll("Version/[0-9.]+ ", "");
+        s.setUserAgentString(ua);
+        // Stop the hidden "X-Requested-With: app.tubekey" tag that tells Google this is an app.
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+                androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, new java.util.HashSet<String>());
+        } catch (Throwable t) { }
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
