@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.grassland" android:versionCode="5" android:versionName="3.3.0">
+    package="app.grassland" android:versionCode="6" android:versionName="3.3.1">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="24" />
     <application android:label="@string/app_name" android:icon="@drawable/icon" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:hardwareAccelerated="true">
         <activity android:name=".Main" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation">
