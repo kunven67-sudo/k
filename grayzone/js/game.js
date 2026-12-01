@@ -561,6 +561,7 @@
       this.keepDist = def.gun ? rand(170, def.sniper ? 420 : 300) : 0; this.wobble = rand(0, 10);
       this.stick.x = this.x; this.stick.f = this.f; this.stick.solve(); this.prevSolve = true;
       this.getT = 0; this.laser = 0;
+      this.dz = boss ? 2 : rand(-2, 10);   // gray guys stand at slightly different depths, like the clip
     }
     alive() { return this.state !== 'dead'; }
     standing() { return ['chase', 'attack', 'flinch', 'aim', 'doubled'].includes(this.state); }
@@ -1142,10 +1143,10 @@
     FX.drawUnder(ctx);
     for (const pr of W.props) G.drawWeapon(ctx, pr.id, pr.x, pr.y, pr.rot, pr.f, 1);
     FX.drawGlow(ctx, view);
-    for (const b of W.bodies) b.draw(ctx);
+    for (const b of [...W.bodies].sort((a, c) => (a.dz || 0) - (c.dz || 0))) b.draw(ctx);
     for (const pt of W.parts) pt.draw(ctx);
     // standing enemies, then the player (player on top)
-    for (const e of W.enemies) if (e.state !== 'held') e.draw(ctx, p ? p.dtLast : 0.016);
+    for (const e of [...W.enemies].sort((a, c) => (a.dz || 0) - (c.dz || 0))) if (e.state !== 'held') e.draw(ctx, p ? p.dtLast : 0.016);
     if (p) p.draw(ctx);
     for (const e of W.enemies) if (e.state === 'held') e.draw(ctx, p ? p.dtLast : 0.016);
     // coins

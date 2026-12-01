@@ -411,7 +411,7 @@
     get x() { return this.pts.hip.x; }
     // push the whole body; (x,y) = impact point, falloff makes parts near the hit fly more
     impulse(vx, vy, x, y, spread = 1) {
-      this.asleep = false; this.sleep = 0;
+      this.asleep = false; this.sleep = 0; this.flat = null; this.age = Math.min(this.age, 0.5);
       const dt = this.h || 1 / 120; // verlet velocity is per substep
       for (const j of JN) {
         const p = this.pts[j];
@@ -428,8 +428,29 @@
       const map = { head: 'head', a1: 'e1', a2: 'e2', l1: 'k1', l2: 'k2' };
       return this.pts[map[tag]];
     }
+    flatLayout() {
+      const P = this.pts, s = this.s, hx = P.hip.x, dir = Math.sign(P.neck.x - P.hip.x) || (Math.random() < 0.5 ? -1 : 1);
+      const v = Math.floor(Math.random() * 3), y = -3.5 * s, X = d => hx + dir * d * s;
+      // three lying shapes like the clip's bodies: knee up + arm over the head / both knees bent / arm across the chest
+      const L = [
+        { k1: [X(-24), -6], f1: [X(-50), -3.5], k2: [X(-17), -16], f2: [X(-39), -3.5], e1: [X(43), -15], h1: [X(58), -8], e2: [X(22), -9], h2: [X(9), -5] },
+        { k1: [X(-18), -14], f1: [X(-41), -3.5], k2: [X(-21), -11], f2: [X(-46), -3.5], e1: [X(26), -12], h1: [X(14), -18], e2: [X(35), -4], h2: [X(48), -4] },
+        { k1: [X(-25), -4], f1: [X(-51), -3.5], k2: [X(-24), -9], f2: [X(-49), -3.5], e1: [X(25), -13], h1: [X(14), -16], e2: [X(46), -12], h2: [X(60), -17] },
+      ][v];
+      const T = { hip: [hx, y], neck: [X(33), y], head: [X(46.5), -10.3 * s] };
+      for (const j in L) T[j] = [L[j][0], L[j][1] * s];
+      for (const k in this.cut) { if (k === 'head') delete T.head; }
+      return T;
+    }
     update(dt) {
       this.age += dt;
+      if (this.flat) {   // easing into the flat lying pose
+        const k = 1 - Math.exp(-5 * dt); let far = 0;
+        for (const j in this.flat) { const p = this.pts[j], t = this.flat[j]; p.x += (t[0] - p.x) * k; p.y += (t[1] - p.y) * k; p.px = p.x; p.py = p.y; far = Math.max(far, Math.abs(t[0] - p.x) + Math.abs(t[1] - p.y)); }
+        if (far < 0.4) this.asleep = true;
+        return;
+      }
+      if (this.dead && this.age > 0.9 && (this.sleep > 0.2 || this.age > 2.4) && this.pts.hip.y > -30 * this.s) { this.flat = this.flatLayout(); this.asleep = false; return; }
       if (this.asleep) return;
       const g = 1900, sub = 2, h = dt / sub; if (h > 0) this.h = h;
       for (let s = 0; s < sub; s++) {
@@ -471,7 +492,8 @@
             M.x += ((R0.x + E.x) / 2 - M.x) * 0.02; M.y += ((R0.y + E.y) / 2 - M.y) * 0.02;
           }
         }
-        if (motion < 0.35 * JN.length * this.s) this.sleep += h; else this.sleep = 0;
+        const sitting = false;
+        if (motion < 0.35 * JN.length * this.s && !sitting) this.sleep += h; else this.sleep = 0;
       }
       if (this.sleep > 0.6) this.asleep = true;
     }

@@ -152,10 +152,13 @@ def clip(k0, k1, mirror=False, root=True, events=None, loop=False):
     """frames k0..k1 (30 fps clip indices) -> local joint frames at 15 fps"""
     ks = [k for k in range(n) if k0 <= idx[k] <= k1]
     if not ks: return None
-    hip0 = (A[ks[0], JN.index('hip'), 0] - CX) / K
+    # body travel = centre of all joints (the hip alone is jittery on a stick figure), smoothed over 5 frames
+    cen = np.array([(A[k, :, 0].mean() - CX) / K for k in range(n)])
+    sm = np.array([cen[max(0, k - 2):k + 3].mean() for k in range(n)])
+    hip0 = sm[ks[0]]
     frames = []
     for k in ks:
-        hipx = (A[k, JN.index('hip'), 0] - CX) / K
+        hipx = sm[k]
         rx = (hipx - hip0) if root else 0.0
         base = (hip0 + rx) if root else 0.0
         J = {}
@@ -181,6 +184,9 @@ SEGS = [
     ('vSmack', 228, 238, False, [(230, 'hit')]), ('vShove', 238, 258, False, [(250, 'release')]),
     ('vCool', 258, 276, False, []), ('vWave', 276, 286, False, []), ('vDuckThrow', 286, 298, True, [(288, 'throw')]),
 ]
+# single held poses (straight from one clip frame) for moves that wait for input: aim, hang, shield, cool
+for name, f_, mir in [('pSumo', 62, False), ('pHang', 136, False), ('pShield', 204, False), ('pCool', 272, False), ('pCrane', 148, False)]:
+    c = clip(f_, f_, mirror=mir); c['loop'] = True; data[name] = c
 for name, a_, b_, mir, evs in SEGS:
     c = clip(a_, b_, mirror=mir)
     if not c: continue
