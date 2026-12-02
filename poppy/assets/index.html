@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Poppy Playtime - Chapter 1</title>
+<style>
+@font-face{font-family:x;src:local('Arial Black')}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:'Trebuchet MS',Arial,sans-serif;color:#fff}
+#game canvas{display:block}
+.layer{position:fixed;inset:0;display:none}
+#hud{pointer-events:none}
+#cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 3px #000}
+#obj{position:absolute;left:22px;top:18px;font-size:17px;text-shadow:0 2px 4px #000;max-width:46vw}
+#obj b{color:#ffd24a;letter-spacing:1px;font-size:13px;display:block}
+#hint{position:absolute;left:50%;top:58%;transform:translateX(-50%);font-size:18px;text-shadow:0 2px 4px #000;white-space:nowrap}
+#sub{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);font-size:20px;text-align:center;max-width:80vw;text-shadow:0 2px 5px #000;background:rgba(0,0,0,.45);padding:6px 14px;border-radius:6px;display:none}
+#fade{position:fixed;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .8s}
+#menu{display:block;background:linear-gradient(90deg,rgba(0,0,0,.82),rgba(0,0,0,.15) 60%,rgba(0,0,0,0))}
+#logo{position:absolute;left:6vw;top:9vh;line-height:.92}
+#logo .p1{font:900 9vh 'Arial Black',Impact,sans-serif;color:#e8262b;text-shadow:0 .5vh 0 #7a0a10,0 0 4vh rgba(232,38,43,.4);letter-spacing:.3vh}
+#logo .p2{font:900 9vh 'Arial Black',Impact,sans-serif;color:#2b6fe0;text-shadow:0 .5vh 0 #0d2d6e;letter-spacing:.3vh}
+#logo .ch{font:700 2.6vh 'Trebuchet MS';color:#f3e2b0;margin-top:2vh;letter-spacing:.5vh}
+#mbtns{position:absolute;left:6vw;top:50vh;display:flex;flex-direction:column;gap:1.4vh}
+.mb{font:700 3.6vh 'Trebuchet MS';color:#e9e2d0;background:none;border:none;text-align:left;padding:.6vh 1.2vw;cursor:pointer;border-left:.5vh solid transparent;text-shadow:0 2px 6px #000}
+.mb:hover,.mb.sel{color:#fff;border-left-color:#e8262b;background:linear-gradient(90deg,rgba(232,38,43,.25),transparent)}
+.panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,10,14,.94);border:2px solid #3a3a48;border-radius:10px;padding:3vh 3vw;min-width:44vw;max-height:80vh;overflow:auto;font-size:2.4vh}
+.panel h2{margin:0 0 2vh;color:#ffd24a;font:900 4vh 'Arial Black',Impact}
+.row{display:flex;justify-content:space-between;align-items:center;margin:1.4vh 0;gap:2vw}
+.panel input[type=range]{width:22vw}
+#letter{background:rgba(0,0,0,.85)}
+#paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1deg);width:min(70vw,560px);background:#efe6cf;color:#2a2116;padding:4vh 4vw;font:2.6vh 'Courier New',monospace;box-shadow:0 1vh 4vh #000;line-height:1.5}
+#paper .tap{margin-top:3vh;text-align:center;color:#7a5a2a;font-size:2vh}
+#touch{display:none;pointer-events:none}
+.tb{position:absolute;pointer-events:auto;border-radius:50%;background:rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;font:700 2.6vh Arial;color:#fff;text-shadow:0 1px 2px #000}
+.tb.on{background:rgba(255,255,255,.3)}
+#bBlue{right:25vh;bottom:25vh;width:20vh;height:20vh;border-color:#3d8bff;color:#bcd6ff}
+#bRed{right:4vh;bottom:37vh;width:20vh;height:20vh;border-color:#ff4a4a;color:#ffc0c0}
+#bUse{right:5vh;bottom:13vh;width:17vh;height:17vh}
+#bJump{right:26vh;bottom:3vh;width:17vh;height:17vh}
+#bRun{left:5vh;bottom:44vh;width:16vh;height:16vh}
+#bPause{right:3vh;top:3vh;width:11vh;height:11vh;border-radius:2vh}
+#stick{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);display:none}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.5)}
+#dead{background:radial-gradient(#3a0000,#000)}
+#dead .t{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font:900 9vh 'Arial Black',Impact;color:#c00}
+#dead .s{position:absolute;left:50%;top:58%;transform:translateX(-50%);font-size:2.6vh;color:#ddd}
+#endc{background:#000}
+#endc .t{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:700 4vh 'Courier New';color:#ddd;text-align:center}
+#load{display:block;background:#000}
+#load .t{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:700 3vh 'Trebuchet MS';color:#ccc}
+#bar{position:absolute;left:30%;width:40%;top:56%;height:6px;background:#222;border-radius:3px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:#e8262b}
+#rot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000;color:#ddd;font:700 22px Arial;z-index:9;text-align:center}
+@media (orientation:portrait) and (max-width:900px){#rot{display:flex}}
+</style></head><body>
+<div id="game"></div>
+<div id="hud" class="layer"><div id="cross"></div><div id="obj"></div><div id="hint"></div><div id="sub"></div></div>
+<div id="touch" class="layer"><div id="stick"><div id="knob"></div></div>
+<div class="tb" id="bBlue" data-k="blue">BLUE</div><div class="tb" id="bRed" data-k="red">RED</div><div class="tb" id="bUse" data-k="use">USE</div><div class="tb" id="bJump" data-k="jump">JUMP</div><div class="tb" id="bRun" data-k="run">RUN</div><div class="tb" id="bPause" data-k="pause">II</div></div>
+<div id="menu" class="layer"><div id="logo"><div class="p1">POPPY</div><div class="p2">PLAYTIME</div><div class="ch">CHAPTER 1: A TIGHT SQUEEZE</div></div>
+<div id="mbtns"></div><div id="mpanel"></div></div>
+<div id="letter" class="layer"><div id="paper"></div></div>
+<div id="dead" class="layer"><div class="t">YOU DIED</div><div class="s">Tap to try again</div></div>
+<div id="endc" class="layer"><div class="t" id="endt"></div></div>
+<div id="load" class="layer"><div class="t">Loading Playtime Co...</div><div id="bar"><i></i></div></div>
+<div id="fade"></div>
+<div id="rot">Turn your phone sideways to play</div>
+<script src="main.js"></script>
+</body></html>
