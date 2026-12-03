@@ -332,7 +332,7 @@
         P.lx = off.map(o => P.x + (o + INITIAL_OFFSET) / sc);
         O.sc = 0.4 * amp; O.x = 48 + cut - 30; O.y = 24 * 0.3;
       }
-      NS = makeNS(this.song.noteStyle);
+      NS = makeNS((G.Custom && G.Custom.skin(this.song.noteStyle)) || this.song.noteStyle);
       // (a mod's own rating / combo / countdown pictures: asked for now, so they're ready before the song)
       for (const r of ['sick', 'good', 'bad', 'shit']) { const j = NS.judge(r); if (j) G.A.image(j.path); }
       for (let d = 0; d < 10; d++) { const j = NS.digit(d); if (j) G.A.image(j.path); }
@@ -749,6 +749,7 @@
       if (r === 'bad' || r === 'shit') { if (this.combo >= 10 && G.settings.comboPopups !== false) this.popCombo(0); this.combo = 0; }
       else { this.combo++; this.maxCombo = Math.max(this.maxCombo, this.combo); }
       if (r === 'sick' || r === 'killer') this.splash(n.lane);
+      if (G.Custom) G.Custom.hitSound(r);
       // (a mod's own HUD can show the rating + combo its way)
       if (G.settings.comboPopups !== false && !(this.sfx && this.sfx.popups && this.sfx.popups(this, r === 'killer' ? 'sick' : r, this.combo))) { this.popRating(r === 'killer' ? 'sick' : r); if (this.combo >= 10) this.popCombo(this.combo); }
       if (this.sfx && this.sfx.playerHit) this.sfx.playerHit(this, n, r);
@@ -845,6 +846,7 @@
       else { sp.x = S.x + so[0]; sp.y = S.y - INITIAL_OFFSET + so[1]; }
       sp.offset.x = sp.width * 0.3; sp.offset.y = sp.height * 0.3;
       sp.alpha = N.splashAlpha; sp.blend = N.splashBlend;
+      if (G.Custom && !ns) G.Custom.splashLook(sp, lane);
       this.splashes.push(sp);
     },
     kindStyle(K) { return K._ns || (K._ns = makeNS(K.style)); },
@@ -860,6 +862,7 @@
     },
     // -------------------------------------------------- popups (rating + combo digits, on the HUD camera)
     popRating(r) {
+      if (G.Custom && G.Custom.rating(this, r, NS)) return;
       const jp = NS.judge(r), img = jp && G.A.image(jp.path); if (!img) return;
       const s = new G.Sprite(0, 0).loadImage(img); s.scale.x = s.scale.y = jp.scale; s.updateHitbox();
       s.x = G.W * 0.474 - s.width / 2; s.y = G.H * 0.45 - 60 - s.height / 2;
@@ -867,6 +870,7 @@
       this.popups.push(s);
     },
     popCombo(combo) {
+      if (G.Custom && G.Custom.combo(this, combo, NS)) return;
       const digits = []; let c = combo;
       while (c !== 0) { digits.push(c % 10); c = Math.floor(c / 10); }
       while (digits.length < 3) digits.push(0);
@@ -1276,13 +1280,15 @@
       for (const L of this.lines) {
         if (L.x < -1000) continue;
         const lc = L.cam || hud, ys = L.ys || 1;
-        for (const s of L.strums) s.draw(ctx, lc);
+        const mine = L === this.lines[1] && G.Custom;
+        for (const s of L.strums) { if (mine) { const cf = G.Custom.noteFilter(s.dir); if (cf || s._ctint) { s.tint = cf; s._ctint = !!cf; } } s.draw(ctx, lc); }
         // hold trails (behind the note heads, over the strums)
         lc.apply(ctx);
         for (const n of this.notes) {
           if (n.line !== this.lines.indexOf(L) || n.len <= 0 || n.done && !n.holding) continue;
           if (n.missed && !n.dropped && this.songPos > n.holdEnd) continue;
-          this.drawHold(ctx, L, n, holdImg);
+          if (mine) G.imgFilter = G.Custom.noteFilter(n.lane);
+          this.drawHold(ctx, L, n, holdImg); G.imgFilter = null;
         }
         // note heads (they follow their strum: modcharts move, spin + fade the strums)
         const li = this.lines.indexOf(L);
@@ -1301,7 +1307,8 @@
           if (S.angle) { const c = f.fw * ns / 2; ctx.translate(c, c); ctx.rotate(S.angle * Math.PI / 180); ctx.translate(-c, -c); }
           ctx.scale(ns, ns);
           ctx.globalAlpha *= (n.missed ? 0.3 : n.kind === 'talk' ? 0.5 : 1) * S.alpha;
-          G.Sparrow.draw(ctx, notesSheet, f); ctx.restore();
+          if (mine) G.imgFilter = G.Custom.noteFilter(n.lane);
+          G.Sparrow.draw(ctx, notesSheet, f); G.imgFilter = null; ctx.restore();
         }
         for (const cv of this.covers) if (cv.line === li) {
           const S = L.strums[cv.lane];

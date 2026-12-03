@@ -73,7 +73,7 @@ G.audio = (function () {
     if (!path.includes('/')) path = SFX[path] || path;
     G.A.audio(path).then(buf => {
       if (!buf) return;
-      const src = mkSrc(); src.buffer = buf;
+      const src = mkSrc(); src.buffer = buf; if (o.rate) src.playbackRate.value = o.rate;
       const g = ctx.createGain(); g.gain.value = o.vol == null ? 1 : o.vol;
       src.connect(g); g.connect(bus.sfx); src.start();
     });

@@ -391,7 +391,12 @@ def write_index(out_dir):
         pid = m.group(1)
         hb = os.path.getsize(os.path.join(out_dir, f))
         bb = sum(os.path.getsize(os.path.join(out_dir, g)) for g in os.listdir(out_dir) if re.match(re.escape(pid) + r'\.body\d*\.js$', g))
-        index.append(dict(PACK_INFO.get(pid, {'name': pid}), id=pid, headMB=round(hb / 1048576, 1), bodyMB=round(bb / 1048576, 1)))
+        info = dict(PACK_INFO.get(pid, {'name': pid}))
+        try:   # (a pack that names + credits itself carries it in its first line)
+            tag = json.loads(re.match(r'/\*FNF-PACK (\{.*\})\*/', open(os.path.join(out_dir, f)).readline()).group(1))
+            if 'credit' in tag and pid not in PACK_INFO: info.update(name=tag['name'], credit=tag['credit'])
+        except Exception: pass
+        index.append(dict(info, id=pid, headMB=round(hb / 1048576, 1), bodyMB=round(bb / 1048576, 1)))
     with open(os.path.join(out_dir, 'index.js'), 'w') as f:
         f.write('/* FNF 2 mod packs in this folder */\nFNF_PACK_INDEX(' + json.dumps(index, indent=1) + ');\n')
     print('index:', [e['id'] for e in index])
@@ -438,6 +443,8 @@ def make_pack(pid, root, out_dir, jobs):
         m = re.match(r'preload/data/levels/([^/]+)\.json$', rel)
         if m: weeks.append(m.group(1))
     info = dict(PACK_INFO.get(pid, {'name': pid}), id=pid)
+    # (a pack can name + credit itself: pack-info.json in its folder)
+    if os.path.exists(os.path.join(root, 'pack-info.json')): info.update(json.load(open(os.path.join(root, 'pack-info.json'))), id=pid)
     # the body in parts of at most ~90 MB each (GitHub takes no single file over 100 MB): <id>.body.js, <id>.body2.js...
     parts, cur, size = [], {}, 0
     for k, v in body.items():
@@ -447,7 +454,7 @@ def make_pack(pid, root, out_dir, jobs):
     meta = dict(info, weeks=weeks, body=sizes, previews=previews, bodyParts=len(parts))
     hb, bb = sum(len(v) for v in head.values()), sum(len(v) for v in body.values())
     os.makedirs(out_dir, exist_ok=True)
-    tag = lambda part, **x: '/*FNF-PACK ' + json.dumps(dict(id=pid, name=info['name'], part=part, **x)) + '*/\n'
+    tag = lambda part, **x: '/*FNF-PACK ' + json.dumps(dict(id=pid, name=info['name'], part=part, **({'credit': info['credit']} if pid not in PACK_INFO and 'credit' in info else {}), **x)) + '*/\n'
     note = "/* PRIVATE BUILD: art + music belong to their makers (see the credits). Not for public distribution. */\n"
     with open(os.path.join(out_dir, pid + '.head.js'), 'w') as f:
         f.write(tag('head', parts=len(parts)) + note + 'FNF_PACK(' + json.dumps(meta, separators=(',', ':')) + ',' + json.dumps(head, separators=(',', ':')) + ');\n')

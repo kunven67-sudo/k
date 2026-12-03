@@ -59,6 +59,7 @@
     ['Ghost Tapping', 'bool', () => S().ghostTapping, v => S().ghostTapping = v, 'Pressing a key when there is no note does not count as a miss.'],
     ['Modcharts', 'bool', () => S().modcharts !== false, v => S().modcharts = v, 'Songs can move, swap + spin your arrows and add trick notes. Off = just the song.'],
     ['Flashing Lights', 'bool', () => S().flashing, v => S().flashing = v, 'When disabled, flashing effects are dampened.'],
+    ['Trip Effects', 'enum', () => S().tripFx || 'strong', v => S().tripFx = v, 'Songs that warp the screen (wavy picture, colors shifting, seeing double). STRONG = all of it, LIGHT = softer, OFF = none.', ['strong', 'light', 'off']],
     ['Camera Zooms', 'bool', () => S().camZoom, v => S().camZoom = v, 'When enabled, the camera bounces on the beat during songs.'],
     ['Note Splashes', 'bool', () => S().noteSplashes, v => S().noteSplashes = v, 'Show a splash when you hit a SICK note.'],
     ['Combo Popups', 'bool', () => S().comboPopups !== false, v => S().comboPopups = v, 'Show SICK!! / GOOD and combo numbers when you hit notes.'],
