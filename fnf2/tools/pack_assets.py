@@ -454,7 +454,11 @@ def make_pack(pid, root, out_dir, jobs):
     meta = dict(info, weeks=weeks, body=sizes, previews=previews, bodyParts=len(parts))
     hb, bb = sum(len(v) for v in head.values()), sum(len(v) for v in body.values())
     os.makedirs(out_dir, exist_ok=True)
-    tag = lambda part, **x: '/*FNF-PACK ' + json.dumps(dict(id=pid, name=info['name'], part=part, **({'credit': info['credit']} if pid not in PACK_INFO and 'credit' in info else {}), **x)) + '*/\n'
+    # (phones read only the first 600 bytes to know what a file is: a long credit stays out of the tag, it's in FNF_PACK)
+    def tag(part, **x):
+        cr = {'credit': info['credit']} if pid not in PACK_INFO and 'credit' in info else {}
+        t = '/*FNF-PACK ' + json.dumps(dict(id=pid, name=info['name'], part=part, **cr, **x)) + '*/\n'
+        return t if len(t.encode()) < 560 else '/*FNF-PACK ' + json.dumps(dict(id=pid, name=info['name'], part=part, **x)) + '*/\n'
     note = "/* PRIVATE BUILD: art + music belong to their makers (see the credits). Not for public distribution. */\n"
     with open(os.path.join(out_dir, pid + '.head.js'), 'w') as f:
         f.write(tag('head', parts=len(parts)) + note + 'FNF_PACK(' + json.dumps(meta, separators=(',', ':')) + ',' + json.dumps(head, separators=(',', ':')) + ');\n')
