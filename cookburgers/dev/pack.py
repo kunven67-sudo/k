@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Packs dev/game.html + js files + three bundle + font + sounds into one file: ../assets/index.html"""
+import base64, json, os
+here = os.path.dirname(os.path.abspath(__file__))
+src = open(os.path.join(here, 'game.html'), encoding='utf-8').read()
+three = open(os.path.join(here, 'three-bundle.js'), encoding='utf-8').read()
+font = base64.b64encode(open(os.path.join(here, 'font.woff2'), 'rb').read()).decode()
+js = '\n'.join(open(os.path.join(here, f), encoding='utf-8').read() for f in ['data.js', 'models.js', 'world.js', 'audio.js', 'game.js', 'duel.js', 'ui.js'])
+snd = {}
+for f in sorted(os.listdir(os.path.join(here, 'snd'))):
+    if f.endswith('.mp3'):
+        snd[f[:-4]] = 'data:audio/mpeg;base64,' + base64.b64encode(open(os.path.join(here, 'snd', f), 'rb').read()).decode()
+src = src.replace('url(/*FONT*/font.woff2)', 'url(data:font/woff2;base64,' + font + ')')
+assert '<!--ASSETS-->' in src and '/*JS*/' in src
+src = src.replace('<!--ASSETS-->', '<script>' + three + '</script>\n<script>window.SND=' + json.dumps(snd) + ';</script>')
+src = src.replace('/*JS*/', js)
+out = os.path.join(here, '..', 'assets', 'index.html')
+os.makedirs(os.path.dirname(out), exist_ok=True)
+open(out, 'w', encoding='utf-8').write(src)
+print('packed', round(len(src) / 1e6, 2), 'MB')
