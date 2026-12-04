@@ -10,7 +10,7 @@
 //   pill      a chart event (value = ms) = the notes stop, he turns away + sinks, real pill sounds, then the trip grows
 //   pillows   a note kind you must NOT hit: each hit = sleepier (darker + blurrier); too many = you fall asleep;
 //             it wears off slowly
-//   gameOver  'shoot' = he reloads, aims at you, fires, then your bones (a rare 'banana' one instead, once a pop up);
+//   gameOver  'shoot' = he reloads, aims at you, fires, then your bones (a rare other one instead: a picture, a hit, a pop up the first time);
 //             'sheet' = the player's own whole death animation from a sheet, on the stage, the stage going dark
 (function () {
   const cache = {};
@@ -145,11 +145,11 @@
             },
           };
         }
-        if (C.gameOver && C.gameOver.banana && Math.random() < (C.gameOver.banana.chance || 0.01)) S.banana = true;
+        if (C.gameOver && C.gameOver.rare && Math.random() < (C.gameOver.rare.chance || 0.01)) S.rare = true;
       },
       reset(P) { const S = P.ofx; if (!S) return; S.sleepy = 0; S.trip = S.tripTo = (C.trip || [0, 0])[0]; S.pill = null; },
       prepare(P, tex) {
-        for (const p of [C.gameOver && C.gameOver.banana && C.gameOver.banana.img, C.gameOver && C.gameOver.sheet && C.gameOver.sheet + '.png']) { const i = img(p); if (i) tex.add(i); }
+        for (const p of [C.gameOver && C.gameOver.rare && C.gameOver.rare.img, C.gameOver && C.gameOver.sheet && C.gameOver.sheet + '.png']) { const i = img(p); if (i) tex.add(i); }
       },
       update(P, dt) {
         const S = P.ofx; if (!S) return; S.t += dt;
@@ -306,21 +306,21 @@
     } finally { G.screenOff.x += G.CUT / 2; }
   }
   function ShootDeath(P, D) {
-    const bf = P.bf, dad = P.dad, banana = P.ofx && P.ofx.banana && D.banana;
+    const bf = P.bf, dad = P.dad, rare = P.ofx && P.ofx.rare && D.rare;
     const fire = D.fireAt || 1.0;
     const M = {
       t: 0, finished: false, phase: 'aim', shot: false, pop: 0,
-      bimg: banana ? img(D.banana.img) : null,
+      bimg: rare ? img(D.rare.img) : null,
       play(name) {
         if (name === 'deathLoop') bf.playAnim('deathLoop', true);
         if (name === 'deathConfirm') bf.playAnim('deathConfirm', true);
       },
       update(dt) {
         M.t += dt;
-        if (M.t > 0.05 && !M.reloaded && !banana) { M.reloaded = true; dad.playAnim(D.reloadAnim || 'singDOWN', true); dad.holdTimer = -9; }
+        if (M.t > 0.05 && !M.reloaded && !rare) { M.reloaded = true; dad.playAnim(D.reloadAnim || 'singDOWN', true); dad.holdTimer = -9; }
         if (M.t > fire && !M.shot) {
           M.shot = true;
-          if (banana) { sfx(D.banana.sfx, { vol: 1 }); const s = save(); if (!s.banana) { s.banana = true; M.pop = 2.4; G.saveData(); } }
+          if (rare) { sfx(D.rare.sfx, { vol: 1 }); const s = save(); if (!s[D.rare.flag || 'rare']) { s[D.rare.flag || 'rare'] = true; M.pop = 2.4; G.saveData(); } }
           else { dad.playAnim(D.aimAnim || 'singRIGHT', true); sfx(D.shot, { vol: 1 }); M.flash = 1; }
           P.cam.shake(0.012, 0.25);
         }
@@ -337,12 +337,12 @@
       draw(ctx) {
         if (ctx.globalCompositeOperation === 'lighter') { world(ctx, P, 0, [bf]); return; }   // (the retry glow: BF only)
         const dk = M.died ? Math.min(1, (M.t - fire - 0.12) / 0.6) : 0.25;
-        if (banana) dad.visible = false;
+        if (rare) dad.visible = false;
         world(ctx, P, 0);
         dad.visible = true;
-        if (banana && M.bimg) {
+        if (rare && M.bimg) {
           G.screenOff.x -= G.CUT / 2; P.cam.apply(ctx, 1, 1);
-          const h = (D.banana.h || 470), w = M.bimg.width * h / M.bimg.height, sw = M.shot ? Math.sin(Math.min(1, (M.t - fire) * 6) * Math.PI) * 0.35 : Math.sin(M.t * 4) * 0.04;
+          const h = (D.rare.h || 470), w = M.bimg.width * h / M.bimg.height, sw = M.shot ? Math.sin(Math.min(1, (M.t - fire) * 6) * Math.PI) * 0.35 : Math.sin(M.t * 4) * 0.04;
           const bx = dad.x + dad.width / 2, by = dad.y + dad.height;
           ctx.save(); ctx.translate(bx, by); ctx.rotate(sw); ctx.drawImage(G.srcImg(M.bimg), -w / 2, -h, w, h); ctx.restore();
           G.screenOff.x += G.CUT / 2;
@@ -352,8 +352,8 @@
         if (M.flash > 0 && flashOn()) { ctx.save(); ctx.globalAlpha = M.flash * 0.7; ctx.fillStyle = '#fff2d0'; ctx.fillRect(-G.CUT, 0, G.W + G.CUT * 2, G.H); ctx.restore(); }
         if (M.pop > 0) {
           const k = Math.min(1, (2.4 - M.pop) * 6), s = 1 + 0.25 * (1 - k);
-          G.vcr(ctx, D.banana.text || 'BANANA!', G.W / 2, G.H * 0.3, { size: Math.round(96 * s), align: 'center', outline: 6, color: '#ffe23a', alpha: Math.min(1, M.pop * 2) });
-          if (D.banana.sub) G.vcr(ctx, D.banana.sub, G.W / 2, G.H * 0.3 + 90, { size: 26, align: 'center', outline: 3, alpha: Math.min(1, M.pop * 2) });
+          G.vcr(ctx, D.rare.text || 'BANANA!', G.W / 2, G.H * 0.3, { size: Math.round(96 * s), align: 'center', outline: 6, color: '#ffe23a', alpha: Math.min(1, M.pop * 2) });
+          if (D.rare.sub) G.vcr(ctx, D.rare.sub, G.W / 2, G.H * 0.3 + 90, { size: 26, align: 'center', outline: 3, alpha: Math.min(1, M.pop * 2) });
         }
       },
     };
