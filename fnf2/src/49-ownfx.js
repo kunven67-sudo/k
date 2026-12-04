@@ -308,10 +308,21 @@
   function ShootDeath(P, D) {
     const bf = P.bf, dad = P.dad, rare = P.ofx && P.ofx.rare && D.rare;
     const fire = D.fireAt || 1.0;
+    // D.sheet: BF's own shot + fall + lying bones (fall, lie, bones), feet on BF's feet
+    let s = null;
+    if (D.sheet && !rare) {
+      s = new G.Sprite(0, 0).loadSparrow(D.sheet);
+      s.addAnim('fall', 'fall', 24, false); s.addAnim('lie', 'lie', 24, true); s.addAnim('bones', 'bones', 24, true);
+      s.origin.x = s.origin.y = 0;
+      const box = G.visBox ? G.visBox(bf) : null;
+      const fx = box ? box.cx : bf.x + bf.width / 2, fy = box ? box.bottom : bf.y + bf.height;
+      s.x = fx - (D.anchor ? D.anchor[0] : s.frameW / 2); s.y = fy - (D.anchor ? D.anchor[1] : s.frameH);
+    }
     const M = {
       t: 0, finished: false, phase: 'aim', shot: false, pop: 0,
       bimg: rare ? img(D.rare.img) : null,
       play(name) {
+        if (s) return;
         if (name === 'deathLoop') bf.playAnim('deathLoop', true);
         if (name === 'deathConfirm') bf.playAnim('deathConfirm', true);
       },
@@ -324,18 +335,39 @@
           else { dad.playAnim(D.aimAnim || 'singRIGHT', true); sfx(D.shot, { vol: 1 }); M.flash = 1; }
           P.cam.shake(0.012, 0.25);
         }
-        if (M.shot && !M.died && M.t > fire + 0.12) { M.died = true; sfx('death'); bf.playAnim('firstDeath', true); }
-        if (M.died && !M.finished && bf.finished) M.finished = true;
+        if (s) {
+          if (M.shot && !M.hit && M.t > fire + 0.04) { M.hit = true; M.state = 'fall'; s.play('fall', true); }
+          if (M.state === 'fall' && s.finished) { M.state = 'lie'; M.lieAt = M.t; s.play('lie', true); P.cam.shake(0.012, 0.18); sfx(D.thud, { vol: 0.9 }); }
+          if (M.state === 'lie' && M.t - M.lieAt > (D.lie || 1.1)) { M.state = 'bones'; M.died = true; M.boneAt = M.t; s.play('bones', true); M.flash = 1; sfx('death'); M.finished = true; }
+          s.update(dt);
+        } else {
+          if (M.shot && !M.died && M.t > fire + 0.12) { M.died = true; sfx('death'); bf.playAnim('firstDeath', true); }
+          if (M.died && !M.finished && bf.finished) M.finished = true;
+        }
         dad.update(dt); bf.update(dt);
         M.flash = Math.max(0, (M.flash || 0) - dt * 5); M.pop = Math.max(0, M.pop - dt);
       },
       camUpdate(P2) {
         const go = P2.gameOver;
+        if (s && M.state) { const k = M.state === 'fall' ? 0 : 1; go.zoom1 = (P2.stageZoom || 1) * (1.05 + 0.3 * k); P2.cam.follow(s.x + s.frameW * (D.focus ? D.focus[0] : 0.45), s.y + s.frameH * (D.focus ? D.focus[1] : 0.7)); return; }
         if (!M.died) { P2.cam.follow((bf.camFocus.x + dad.camFocus.x) / 2, (bf.camFocus.y + dad.camFocus.y) / 2); go.zoom1 = (P2.stageZoom || 1) * 0.95; }
         else { P2.cam.follow(go.target.x, go.target.y); go.zoom1 = (P2.stageZoom || 1) * ((bf.deathData || {}).cameraZoom || 1); }
       },
       draw(ctx) {
-        if (ctx.globalCompositeOperation === 'lighter') { world(ctx, P, 0, [bf]); return; }   // (the retry glow: BF only)
+        if (ctx.globalCompositeOperation === 'lighter') {   // (the retry glow: BF only)
+          if (s) { G.screenOff.x -= G.CUT / 2; s.draw(ctx, P.cam); G.screenOff.x += G.CUT / 2; } else world(ctx, P, 0, [bf]);
+          return;
+        }
+        if (s && M.state) {
+          bf.visible = false; world(ctx, P, 0); bf.visible = true;
+          const dk = M.boneAt ? Math.min(D.dark || 0.8, (M.t - M.boneAt) * 0.9) : 0;
+          G.setScreenT(ctx);
+          if (dk > 0) { ctx.save(); ctx.globalAlpha = dk; ctx.fillStyle = '#000'; ctx.fillRect(-G.CUT, 0, G.W + G.CUT * 2, G.H); ctx.restore(); }
+          G.screenOff.x -= G.CUT / 2; s.draw(ctx, P.cam); G.screenOff.x += G.CUT / 2;
+          G.setScreenT(ctx);
+          if (M.flash > 0 && flashOn()) { ctx.save(); ctx.globalAlpha = M.flash * (M.boneAt ? 0.9 : 0.7); ctx.fillStyle = M.boneAt ? '#fff' : '#fff2d0'; ctx.fillRect(-G.CUT, 0, G.W + G.CUT * 2, G.H); ctx.restore(); }
+          return;
+        }
         const dk = M.died ? Math.min(1, (M.t - fire - 0.12) / 0.6) : 0.25;
         if (rare) dad.visible = false;
         world(ctx, P, 0);
