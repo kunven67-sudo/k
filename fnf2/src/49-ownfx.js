@@ -79,18 +79,21 @@
       ctx.save(); ctx.globalAlpha = fade;
       for (const id in T.speakers) {
         const sp = T.speakers[id], ps = pics[id], act = who === id, mine = pill && id === lines[S.li][0];
-        const im = (kind === 'loud' && act && ps.open) || (act && S.mouth && ps.open) || (mine && ps.hurt) || ps.closed;
+        const show = mine && T.pillShow;
+        const im = (show && ps.open) || (kind === 'loud' && act && ps.open) || (act && S.mouth && ps.open) || (mine && ps.hurt) || ps.closed;
         if (!im) continue;
         const s = sp.h / im.height * (1 + (S.pop[id] || 0) * 0.06), w = im.width * s, h = im.height * s;
         let x = sp.left ? sp.x : G.W - w - sp.x, y = sp.bottom - h;
         const sh = (sp.shake || [0])[L] || 0; if (sh) { x += rnd(sh * (act ? 1.5 : 1)); y += rnd(sh * (act ? 1.5 : 1)); }
-        if (mine) { y += 40 * pk; x += rnd(1.5); }
+        if (mine && !show) { y += 40 * pk; x += rnd(1.5); }
+        if (show) y += pillBob(S.pillT, T.pillShow);
         ctx.save();
-        if (mine) { ctx.translate(x + w / 2, 0); ctx.scale(-1, 1); ctx.translate(-(x + w / 2), 0); }
+        if (mine && !show) { ctx.translate(x + w / 2, 0); ctx.scale(-1, 1); ctx.translate(-(x + w / 2), 0); }
         ctx.drawImage(G.srcImg(im), x, y, w, h);
         ctx.restore();
+        if (show) { const m = sp.mouth || [0.57, 0.59]; pourAt(ctx, S.pillT, x + w * (sp.left ? m[0] : 1 - m[0]), y + h * m[1], T.pillShow); }
         // (the one not talking sits in the dark: its own black shape over it, no filters)
-        const dark = mine ? 0.4 : act ? 0 : 0.55;
+        const dark = show ? 0 : mine ? 0.4 : act ? 0 : 0.55;
         if (dark) { ctx.save(); ctx.globalAlpha = fade * dark; shade(ctx, im, x, y, w, h, mine); ctx.restore(); }
       }
       if (!pill && who && S.endT < 0) {
@@ -171,7 +174,12 @@
         }
         if (S.sleepy > 0 && C.pillows) { S.sleepT += dt; if (S.sleepT > (C.pillows.decay || 12)) { S.sleepy--; S.sleepT = 0; } }
         S.light = Math.max(0, S.light - dt * 6);
-        const pl = S.pill; if (pl) { pl.t += dt; if (pl.t > pl.d) { S.pill = null; S.tripTo = (C.trip || [0, 0])[1]; } }
+        const pl = S.pill; if (pl) {
+          pl.t += dt;
+          const W = C.pill.show;
+          if (W && P.dad && pl.t > W.hold[0] && pl.t < W.hold[1]) { if (P.dad.animName !== (W.anim || 'singUP')) P.dad.playAnim(W.anim || 'singUP', true); P.dad.holdTimer = 0; }
+          if (pl.t > pl.d) { S.pill = null; S.tripTo = (C.trip || [0, 0])[1]; }
+        }
       },
       event(P, e, v) {
         const S = P.ofx; if (!S) return;
@@ -196,7 +204,8 @@
         if (S && d && !P.gameOver) {
           const sh = (C.shake || 0) * (1 + S.trip * 0.5);
           if (sh) { ox = rnd(sh); oy = rnd(sh); }
-          if (S.pill) { const k = Math.min(1, S.pill.t * 3) * Math.min(1, Math.max(0, (S.pill.d - S.pill.t) * 3)); oy += (C.pill.sink || 40) * k; flip = k > 0.5; }
+          if (S.pill && !C.pill.show) { const k = Math.min(1, S.pill.t * 3) * Math.min(1, Math.max(0, (S.pill.d - S.pill.t) * 3)); oy += (C.pill.sink || 40) * k; flip = k > 0.5; }
+          if (S.pill && C.pill.show) oy += pillBob(S.pill.t, C.pill.show);
           d.x += ox; d.y += oy; if (flip) d.flipX = !d.flipX;
         }
         try { draw(P.cam); } finally { if (S && d && !P.gameOver) { d.x -= ox; d.y -= oy; if (flip) d.flipX = !d.flipX; } }
@@ -209,6 +218,7 @@
           for (const dr of S.drops) { const x = d.x + hx + dr.x, y = d.y + hy + dr.y; ctx.globalAlpha = Math.min(1, (1.1 - dr.t) * 3); ctx.beginPath(); ctx.ellipse(x, y, 4, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
           ctx.restore();
         }
+        if (S.pill && C.pill.show && !P.gameOver) drawPill(ctx, P, S.pill, C.pill.show);
         // shots: sparks + a hot flash where it hit
         if (S.shots.length) {
           cam.apply(ctx, 1, 1); ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -281,6 +291,45 @@
     g.addColorStop(0, 'rgba(5,8,20,0)'); g.addColorStop(1, 'rgba(5,8,20,' + (0.35 + 0.5 * k) + ')');
     ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = 'rgba(5,8,20,' + (0.18 * k) + ')'; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // ================================================================ the pill moment, shown: a bottle at his face, pills poured into his open mouth
+  // W = { bottle, pill, mouth: [x, y] on him (in his mouth-open pose), hold: [from, to] s, pour: [from, to] s, gulp: s, n: pills }
+  function pillBob(t, W) { const g = t - (W.gulp || 2.7); return g > 0 && g < 0.35 ? Math.sin(g / 0.35 * Math.PI) * 14 : 0; }
+  function drawPill(ctx, P, pl, W) {
+    const d = P.dad; if (!d) return;
+    P.cam.apply(ctx, 1, 1);
+    pourAt(ctx, pl.t, d.x + W.mouth[0], d.y + W.mouth[1], W);
+  }
+  // (also the talk scene's pill line: the same bottle over his talking picture's open mouth, in screen space)
+  function pourAt(ctx, t, mx, my, W) {
+    const b = img(W.bottle), pi = img(W.pill);
+    if (!b) return;
+    const [p0, p1] = W.pour, out = (W.gulp || 2.7) + 0.25;
+    const bh = W.bottleH || 150, bw = b.width * bh / b.height;
+    // bottle: pops up beside his mouth, tips over it while pouring, then drops away
+    const appear = Math.min(1, t / 0.25), tip = Math.min(1, Math.max(0, (t - p0 + 0.35) / 0.35)), fall = Math.max(0, t - out);
+    const bx = mx + (W.side || 70) - 20 * tip, by = my - (W.lift || 130) + 20 * tip + 900 * fall * fall;
+    const ang = -((W.tilt || 2.3) * tip) * (W.dir || 1) + fall * 6;
+    ctx.save();
+    if (t < out + 1.2) {
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(ang); const sc = 0.4 + 0.6 * appear + 0.12 * Math.sin(appear * Math.PI);
+      ctx.scale(sc, sc); ctx.globalAlpha = Math.min(1, 3 - fall * 3); ctx.drawImage(G.srcImg(b), -bw / 2, -bh / 2, bw, bh); ctx.restore();
+    }
+    // pills: out of the bottle's mouth, an arc down into his
+    if (pi) {
+      const n = W.n || 7, ph = W.pillH || 26, pw = pi.width * ph / pi.height;
+      const ox = bx + Math.sin(ang) * bh / 2, oy = by - Math.cos(ang) * bh / 2;
+      for (let k = 0; k < n; k++) {
+        const s0 = p0 + (p1 - p0) * k / n, u = (t - s0) / 0.42;
+        if (u < 0 || u > 1) continue;
+        const x = ox + (mx - ox) * u + 10 * Math.sin(k * 2.1), y = oy + (my - oy) * u * u - 18 * Math.sin(u * Math.PI) * (0.6 + 0.4 * (k % 2));
+        ctx.save(); ctx.translate(x, y); ctx.rotate(k * 1.3 + u * 7); const sh = u > 0.85 ? (1 - u) / 0.15 : 1; ctx.scale(sh, sh);
+        ctx.drawImage(G.srcImg(pi), -pw / 2, -ph / 2, pw, ph); ctx.restore();
+      }
+    }
+    if (W.debug) { ctx.fillStyle = '#0f0'; ctx.fillRect(mx - 4, my - 4, 8, 8); }
     ctx.restore();
   }
 
