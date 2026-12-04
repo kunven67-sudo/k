@@ -45,7 +45,10 @@ function initUI(){
   $('#recipes').addEventListener('click', e => { const c = e.target.closest('[data-r]'); if (c) openPanel('recipe', c.dataset.r); });
   // start screen
   if (S.name){ $('#nameIn').value = S.name; }
-  $('#play').addEventListener('click', () => { const n = $('#nameIn').value.trim().replace(/[^A-Za-z0-9_ ]/g, '').slice(0, 16); if (n.length < 3){ $('#nameErr').textContent = 'Pick a username (3 to 16 letters or numbers)'; return; } S.name = n; save(); audioInit(); playMusic('music_home'); sfx('bell2', .7); $('#start').classList.add('gone'); setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); }, 500); });
+  let started = false; const goPlay = () => { if (started) return; const n = $('#nameIn').value.trim().replace(/[^A-Za-z0-9_ \[\]\-.]/g, '').slice(0, 16); if (n.length < 3){ $('#nameErr').textContent = 'Pick a username (3 to 16 letters or numbers)'; return; } started = true; $('#nameIn').blur(); S.name = n; save(); audioInit(); playMusic('music_home'); sfx('bell2', .7); $('#start').classList.add('gone'); setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); }, 500); };
+  // pointerdown fires before the phone keyboard closes and moves the button, so the tap never misses
+  $('#play').addEventListener('pointerdown', e => { e.preventDefault(); goPlay(); }); $('#play').addEventListener('click', goPlay);
+  $('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('#nameIn').blur(); goPlay(); } });
   $('#ver').textContent = 'v' + VERSION;
   updateHud();
 }

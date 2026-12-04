@@ -1,6 +1,12 @@
 // ================= COOK BURGERS: game data =================
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const UPDATES = [
+  {v:'0.1.1', date:'2026-12-04', items:[
+    'PLAY button works on every phone now (the keyboard closing made the tap miss)',
+    'Usernames can use [ ] - and . now, like [DEV]Sizzle',
+    'Press Enter on the keyboard to start too',
+    'No more old Android warning when the app opens',
+  ]},
   {v:'0.1.0', date:'2026-12-04', items:[
     'First test build of COOK BURGERS',
     'Your base: pot, dice table and burger shelf',
