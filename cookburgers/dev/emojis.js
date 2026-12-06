@@ -44,5 +44,6 @@ const EMOJI_IMG = {}, EMOJI_URL = {};
       x.beginPath(); x.ellipse(48, 28, 18, 11, .4, 0, 7); x.fill(); x.stroke(); x.beginPath(); x.ellipse(80, 28, 18, 11, -.4, 0, 7); x.fill(); x.stroke(); },
     flake: x => { x.strokeStyle = OL; x.lineWidth = 14; const arms = () => { for (let i=0;i<6;i++){ x.save(); x.translate(64, 64); x.rotate(i*Math.PI/3); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -48); x.moveTo(-14, -30); x.lineTo(0, -18); x.lineTo(14, -30); x.stroke(); x.restore(); } }; arms(); x.strokeStyle = '#bff6ff'; x.lineWidth = 7; arms(); },
   };
-  for (const e of EMOJIS){ EMOJI_IMG[e.id] = mk(D[e.id]); EMOJI_URL[e.id] = EMOJI_IMG[e.id].toDataURL(); }
+  const all = () => { for (const e of EMOJIS){ EMOJI_IMG[e.id] = mk(D[e.id]); EMOJI_URL[e.id] = EMOJI_IMG[e.id].toDataURL(); } };
+  all(); if (document.fonts && document.fonts.load) document.fonts.load('46px LO').then(all).catch(() => {});
 })();

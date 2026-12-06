@@ -146,8 +146,9 @@ function movePlayer(dt, bounds, groundAt){
   p.pos.x += p.vel.x*dt; p.pos.z += p.vel.z*dt;
   const mv = Math.hypot(IN.x, IN.z) > .15 && sp;
   // SECRET: run, jump, then pull back the other way while in the air = MOONWALK when you land
-  if (p.y > p.ground + .05 && mv){ const dot = IN.x*Math.sin(p.face) + IN.z*Math.cos(p.face); if (dot < -.6) p.moonAir += dt; }
-  if (mv && !(p.moon > 0)){ const want = Math.atan2(IN.x, IN.z); p.face = lerpAng(p.face, want, Math.min(1, dt*14)); }
+  const air = p.y > p.ground + .05 || p.vy > 0;
+  if (air && mv){ const dot = IN.x*Math.sin(p.face) + IN.z*Math.cos(p.face); if (dot < -.4) p.moonAir += dt; }
+  if (mv && !(p.moon > 0) && !air){ const want = Math.atan2(IN.x, IN.z); p.face = lerpAng(p.face, want, Math.min(1, dt*14)); }
   if (p.moon > 0){ p.moon -= dt; if (mv){ const want = Math.atan2(IN.x, IN.z) + Math.PI; p.face = lerpAng(p.face, want, Math.min(1, dt*14)); } }
   if (p.jet && IN.fly && p.fuel > 0){ p.vy = Math.min(p.vy + 60*dt, 7); p.fuel -= dt; W.jetOn = 1; } else W.jetOn = 0;
   p.vy -= 30*dt; p.y += p.vy*dt;
@@ -260,6 +261,7 @@ function updateRunners(dt){
     const bb = r.children[0]; bb.position.y = .5 + hop*(u.tired > 0 ? .1 : .38); const sq = 1 - (1 - hop)*.22; bb.scale.set(.85*(2 - sq), .85*sq*1.05, .85*(2 - sq));
     u.legs.forEach((l, k) => { l.rotation.x = Math.sin(u.t*hf + k*Math.PI)*.7; });
     u.holder.position.y = 2.25 + hop*.38 + Math.sin(u.t*3)*.08; u.icon.rotation.y += dt*2;
+    u.holder.quaternion.copy(r.quaternion).invert().multiply(W.cam.quaternion); // bubble + icon always face you
     const isNeed = need.has(u.ing) || u.ing === 'core';
     u.glow.material.opacity += ((isNeed ? .55 : 0) - u.glow.material.opacity) * Math.min(1, dt*5); u.ring.material.opacity = isNeed ? .6 + Math.sin(u.t*6)*.3 : 0;
     if (isNeed && d < bd){ bd = d; best = r; }
@@ -470,7 +472,7 @@ function frame(now){
   if (W.mode === 'home'){ movePlayer(dt, homeBounds, homeGround); const b = W.bases[0];
     const onZ = Math.hypot(W.pl.pos.x - (b.x - 3.4), W.pl.pos.z - (b.z + 7.4)) < 1.4, onO = Math.hypot(W.pl.pos.x - (b.x + 3.4), W.pl.pos.z - (b.z + 7.4)) < 1.4;
     if (onZ || onO){ if (!W.onPortal){ W.onPortal = 1; if (onZ && tutAllow('portal')) openPanel('map'); if (onO && tutAllow('online')) openPanel('servers'); } } else W.onPortal = 0;
-    if (Math.hypot(IN.x, IN.z) > .2) tutEvent('moved'); }
+    if (Math.hypot(IN.x, IN.z) > .2){ TU.moved += dt; if (TU.moved > .8) tutEvent('moved'); } }
   else if (W.mode === 'zone'){ movePlayer(dt, zoneBounds); updateRunners(dt); if (Math.hypot(W.pl.pos.x - ZONE_POS.x, W.pl.pos.z - (ZONE_POS.z + 19)) < 1.3){ if (!W.onPortal){ W.onPortal = 1; if (tutAllow('home')) goHome(); } } else W.onPortal = 0; }
   else if (W.mode === 'plaza' && typeof updatePlaza === 'function') updatePlaza(dt);
   else if (W.mode === 'duel' && typeof updateOnlineDuel === 'function') updateOnlineDuel(dt);

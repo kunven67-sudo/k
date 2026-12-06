@@ -159,6 +159,7 @@ li{margin:5px 0}
 
 #event{position:fixed;top:calc(env(safe-area-inset-top) + 52px);left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;pointer-events:none;padding:3px 10px}
 #weather{top:calc(env(safe-area-inset-top) + 84px)!important}
+body.evon #recipes{top:calc(env(safe-area-inset-top) + 86px)}
 #bag{cursor:pointer;pointer-events:auto}
 #bag.full{background:linear-gradient(#ff6a6a,#c02a3a);animation:pulse .5s infinite alternate}
 #top .pill{pointer-events:auto}
@@ -182,7 +183,7 @@ li{margin:5px 0}
 .cnt{color:#ff8a1a}
 .bbtns{display:grid;grid-template-columns:1fr 1fr;gap:4px;flex:none;width:156px}
 .btn.sm{font-size:11px!important;padding:6px 4px!important;min-width:0!important}
-#tut{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 92px);transform:translateX(-50%);width:min(92%,440px);background:rgba(255,246,224,.97);border:4px solid #1a0b2b;border-radius:18px;padding:8px 12px;color:#2a1440;z-index:42;text-align:center;box-shadow:0 5px 0 #1a0b2b}
+#tut{position:fixed;left:calc(50% - 28px);top:calc(env(safe-area-inset-top) + 92px);transform:translateX(-50%);width:min(calc(100% - 76px),440px);background:rgba(255,246,224,.97);border:4px solid #1a0b2b;border-radius:18px;padding:8px 12px;color:#2a1440;z-index:42;text-align:center;box-shadow:0 5px 0 #1a0b2b}
 #tut.shake{animation:shake .4s}
 @keyframes shake{20%,60%{transform:translateX(calc(-50% - 10px))}40%,80%{transform:translateX(calc(-50% + 10px))}}
 .tstep{font-size:13px;color:#ffb81f}

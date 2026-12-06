@@ -27,7 +27,7 @@ function tutWalls(){ const st = tutStep(); if (st && ['move','roll','boil','wait
 function tutEvent(ev){
   const st = tutStep(); if (!st) return;
   const go = () => { S.tut++; save(); tutShow(); sfx('bell2', .6); };
-  if (st.id === 'move' && ev === 'moved'){ TU.moved += 1/60; if (TU.moved > 1.2) go(); }
+  if (st.id === 'move' && ev === 'moved') go();
   else if (st.id === 'roll' && ev === 'rolled') go();
   else if (st.id === 'portal' && ev === 'zone') go();
   else if (st.id === 'catch' && ev === 'caught' && canCook('classic')) go();
@@ -44,7 +44,7 @@ function tutFinish(gift=true){
 }
 function tutSkip(){ tutFinish(false); toast('Tutorial skipped. Replay it any time in MORE > SETTINGS'); }
 function tutShow(){
-  let e = TU.el; const st = tutStep();
+  let e = TU.el; const st = tutStep(); W.onPortal = 0;
   document.body.classList.toggle('tuton', !!st);
   if (!st){ if (e) e.style.display = 'none'; if (TU.finger) TU.finger.style.display = 'none'; if (TU.ring) TU.ring.visible = false; if (TU.edge) TU.edge.style.display = 'none'; return; }
   if (!e){ e = TU.el = document.createElement('div'); e.id = 'tut'; document.body.appendChild(e);

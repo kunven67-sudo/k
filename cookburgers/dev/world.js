@@ -208,7 +208,7 @@ function potMesh(potId){
   const P = POTS.find(p => p.id === potId);
   const g = new THREE.Group();
   const col = potId === 'rusty' ? 0x5a4a44 : P.col;
-  const body = ms(lathe([[0,0],[.7,0],[1.15,.25],[1.32,.7],[1.22,1.12],[1.36,1.2],[1.4,1.32],[1.15,1.3],[1.06,1.15],[0,1.15]], 32), potId === 'rainp' ? tm(0xffffff, {map:bunTex('rainbow'), metalness:.4, roughness:.3}) : potId === 'rusty' ? realMat('rusty_metal_02', 0xb08a7a, 1, {metalness:.45, roughness:.75}) : tm(col, {metalness:.8, roughness:.28, emissive:new THREE.Color(P.col).multiplyScalar(.08)}));
+  const body = ms(lathe([[0,0],[.7,0],[1.15,.25],[1.32,.7],[1.22,1.12],[1.36,1.2],[1.4,1.32],[1.15,1.3],[1.06,1.15],[0,1.15]], 32), potId === 'rainp' ? tm(0xffffff, {map:bunTex('rainbow'), metalness:.4, roughness:.3}) : potId === 'rusty' ? realMat('rusty_metal_02', 0x8a6a5a, 1, {metalness:.5, roughness:.7}) : tm(col, {metalness:.8, roughness:.28, emissive:new THREE.Color(P.col).multiplyScalar(.08)}));
   g.add(body);
   if (potId === 'rusty') for (let i=0;i<6;i++){ const r = new THREE.Mesh(G.sph, tm(0x9a5a2a)); r.scale.set(.18,.12,.05); const a = i*1.1; r.position.set(Math.cos(a)*1.27, .5 + (i%3)*.2, Math.sin(a)*1.27); r.lookAt(0, r.position.y, 0); g.add(r); }
   const band = ms(new THREE.TorusGeometry(1.3,.06,8,32), tm(0x2a2a34, {metalness:.7, roughness:.4})); band.rotation.x = Math.PI/2; band.position.y = .7; band.scale.setScalar(1.01); g.add(band);
