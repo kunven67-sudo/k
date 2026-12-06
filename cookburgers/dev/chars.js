@@ -10,7 +10,7 @@ const CH = {src:{}, clips:{}, scale:1, ready:false};
 function b64buf(s){ const b = atob(s), u = new Uint8Array(b.length); for (let i=0;i<b.length;i++) u[i] = b.charCodeAt(i); return u.buffer; }
 function loadChars(){
   return Promise.all(BODIES.map(B2 => new Promise((res, rej) => {
-    new GLTFLoader().parse(b64buf(window.GLB[B2.file]), '', g => {
+    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(b64buf(window.GLB[B2.file]), '', g => {
       CH.src[B2.id] = g.scene; g.animations.forEach(a => CH.clips[a.name] = a);
       if (B2.id === 'casual'){ g.scene.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g.scene, true); CH.scale = 2.25 / (bb.max.y - bb.min.y); CH.h = bb.max.y - bb.min.y; }
       res();
