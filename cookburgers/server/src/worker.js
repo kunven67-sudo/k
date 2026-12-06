@@ -1,246 +1,349 @@
 // ================= COOK BURGERS game server =================
-// Hub  = names, server list, Index counts, leaderboard (one for the whole game)
-// Room = one trading plaza server (max 10 players)
-// Duel = one private 2 player duel server
+// Hub  = the whole game: names, who is online (friends), requests by username, trades, admin powers, Index counts, leaderboard
+// Room = one trading plaza server (max 10 players): positions, emotes, bases, presents
+// Duel = one private 2 player duel (+ up to 20 watchers)
 import {DurableObject} from 'cloudflare:workers';
 
-const MAX_ROOM = 10;
+const MAX_ROOM = 10, MAX_WATCH = 20;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store'}});
 const cors = () => new Response(null, {headers: {'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST', 'access-control-allow-headers': 'content-type'}});
 const clean = n => String(n || '').trim().replace(/[^A-Za-z0-9_ \[\]\-.]/g, '').slice(0, 16);
-const hub = env => env.HUB.get(env.HUB.idFromName('hub'));
+const low = n => clean(n).toLowerCase();
+const hubOf = env => env.HUB.get(env.HUB.idFromName('hub'));
+const toHub = (env, path, body) => hubOf(env).fetch('https://hub' + path, {method: 'POST', body: JSON.stringify(body)}).then(r => r.json()).catch(() => ({ok: false, err: 'Server error'}));
+const item = it => it && it.id ? {id: String(it.id).slice(0, 20), lv: Math.max(1, Math.min(5, it.lv | 0 || 1)), mut: it.mut ? String(it.mut).slice(0, 12) : null, k: it.k, layers: it.layers | 0 || undefined, stage: it.stage | 0 || undefined} : null;
+const OWNER_BURGER = 'ownerb'; // only the owner has it. Never traded, bet or given
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname;
     if (req.method === 'OPTIONS') return cors();
+    if (p === '/ws/hub') return hubOf(env).fetch(req);
     if (p === '/ws/plaza') { const id = (url.searchParams.get('room') || '1').replace(/\D/g, '').slice(0, 6) || '1'; return env.ROOM.get(env.ROOM.idFromName('plaza-' + id)).fetch(req); }
     if (p === '/ws/duel') { const id = (url.searchParams.get('id') || '').replace(/[^a-z0-9]/g, '').slice(0, 24); if (!id) return json({err: 'no id'}, 400); return env.DUEL.get(env.DUEL.idFromName('duel-' + id)).fetch(req); }
-    if (p.startsWith('/api/')) return hub(env).fetch(req);
-    if (p === '/' || p === '') return env.ASSETS.fetch(new Request(new URL('/index.html', url), req));
+    if (p.startsWith('/api/')) return hubOf(env).fetch(req);
     return env.ASSETS.fetch(req);
   },
 };
 
 // ---------------------------------------------------------------- HUB
 export class Hub extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.env = env; this.ready = this.load(); this.rooms = {}; }
-  async load() {
-    this.names = (await this.ctx.storage.get('names')) || {};        // lower name -> token
-    this.players = (await this.ctx.storage.get('players')) || {};    // token -> {n, time, rich, dw, et, shelf:[[id,mut]], seen}
-    this.counts = null;
+  constructor(ctx, env) {
+    super(ctx, env); this.env = env; this.rooms = {};
+    // phones send "ping" every 20s: answered without waking the server up (saves the free plan)
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    ctx.blockConcurrencyWhile(async () => {
+      this.names = (await ctx.storage.get('names')) || {};
+      this.roles = (await ctx.storage.get('roles')) || {};      // low name -> 'admin' | 'mod'
+      this.bans = (await ctx.storage.get('bans')) || {};        // token -> until (0 = forever)
+      this.state = (await ctx.storage.get('state')) || {abuse: null, notice: null};
+      this.trades = (await ctx.storage.get('trades')) || {};
+      this.live = (await ctx.storage.get('live')) || {};        // duelId -> {a, b, w, watch, t}
+      this.pl = null;
+    });
   }
   ownerName() { return clean(this.env.OWNER_NAME || ''); }
-  isOwnerName(n) { const o = this.ownerName(); return o && n.toLowerCase() === o.toLowerCase(); }
-  save() { this.ctx.storage.put('names', this.names); this.ctx.storage.put('players', this.players); }
-  recount() {
-    const c = {_muts: {}};
-    for (const t in this.players) for (const [id, mut] of (this.players[t].shelf || [])) {
-      const e = c[id] || (c[id] = {all: 0, muts: {}}); e.all++; const m = mut || '_none'; e.muts[m] = (e.muts[m] || 0) + 1; if (mut) c._muts[mut] = (c._muts[mut] || 0) + 1;
-    }
-    this.counts = c; return c;
+  isOwnerName(n) { const o = this.ownerName(); return !!o && low(n) === o.toLowerCase(); }
+  async players() { if (!this.pl) { this.pl = {}; const m = await this.ctx.storage.list({prefix: 'p:'}); for (const [k, v] of m) this.pl[k.slice(2)] = v; } return this.pl; }
+  async player(tok) { const P = await this.players(); return P[tok]; }
+  savePlayer(tok, v) { this.pl[tok] = v; this.ctx.storage.put('p:' + tok, v); }
+  rank(name, owner) { return owner ? 'owner' : this.roles[low(name)] || null; }
+  // ---- who is online ----
+  socks() { return this.ctx.getWebSockets().map(ws => ({ws, a: ws.deserializeAttachment() || {}})).filter(s => s.a.name); }
+  find(name) { const n = low(name); return this.socks().filter(s => low(s.a.name) === n); }
+  tell(s, o) { try { s.ws.send(JSON.stringify(o)); } catch (e) {} }
+  tellName(name, o) { const l = this.find(name); l.forEach(s => this.tell(s, o)); return l.length > 0; }
+  shoutAll(o) { const m = JSON.stringify(o); for (const s of this.socks()) try { s.ws.send(m); } catch (e) {} }
+  setA(ws, patch) { const a = Object.assign(ws.deserializeAttachment() || {}, patch); ws.serializeAttachment(a); return a; }
+  async claim(name, tok, devCode) {
+    name = clean(name); tok = String(tok || '').slice(0, 40);
+    if (name.length < 3 || tok.length < 16) return {ok: false, err: 'Bad name'};
+    const ban = this.bans[tok]; if (ban !== undefined && (ban === 0 || ban > Date.now())) return {ok: false, err: ban === 0 ? 'You are banned from Cook Burgers.' : 'You are banned for ' + Math.ceil((ban - Date.now()) / 60000) + ' more minutes.', banned: true};
+    const owner = !!(this.isOwnerName(name) && this.env.OWNER_CODE && devCode === this.env.OWNER_CODE);
+    if (this.isOwnerName(name) && !owner) return {ok: false, err: 'That name belongs to the game owner. Pick another one!'};
+    if (/^\[(dev|admin|mod|owner)\]/i.test(name) && !owner && !this.roles[low(name)]) return {ok: false, err: 'Only the owner can use [DEV] or admin names (rule 2)'};
+    const l = low(name), has = this.names[l];
+    if (has && has !== tok) return {ok: false, err: 'That name is taken. Pick another one!'};
+    for (const k in this.names) if (this.names[k] === tok && k !== l) delete this.names[k];
+    this.names[l] = tok; this.ctx.storage.put('names', this.names);
+    const P = await this.players(); const pl = P[tok] || {n: name, time: 0, rich: 0, dw: 0, et: 0, shelf: [], warns: 0, gifts: []}; pl.n = name; pl.owner = owner; pl.seen = Date.now(); this.savePlayer(tok, pl);
+    return {ok: true, owner, rank: this.rank(name, owner), ownerName: this.ownerName() || null, warns: pl.warns || 0};
   }
   async fetch(req) {
-    await this.ready;
     const url = new URL(req.url), p = url.pathname;
+    if (p === '/ws/hub') {
+      if (req.headers.get('Upgrade') !== 'websocket') return json({err: 'websocket only'}, 400);
+      const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1]); return new Response(null, {status: 101, webSocket: pair[0]});
+    }
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-    // claim a username (and check the owner code)
-    if (p === '/api/hello') {
-      const name = clean(body.name), tok = String(body.token || '').slice(0, 40);
-      if (name.length < 3 || tok.length < 16) return json({ok: false, err: 'Bad name'});
-      const owner = !!(this.isOwnerName(name) && this.env.OWNER_CODE && body.devCode === this.env.OWNER_CODE);
-      if (this.isOwnerName(name) && !owner) return json({ok: false, err: 'That name belongs to the game owner. Pick another one!'});
-      if (/^\[dev\]/i.test(name) && !owner) return json({ok: false, err: 'Only the owner can use [DEV] names'});
-      const low = name.toLowerCase(), has = this.names[low];
-      if (has && has !== tok) return json({ok: false, err: 'That name is taken. Pick another one!'});
-      for (const k in this.names) if (this.names[k] === tok && k !== low) delete this.names[k]; // free your old name
-      this.names[low] = tok;
-      const pl = this.players[tok] || (this.players[tok] = {n: name, time: 0, rich: 0, dw: 0, et: 0, shelf: []}); pl.n = name; pl.owner = owner; pl.seen = Date.now();
-      this.save();
-      return json({ok: true, owner, ownerName: this.ownerName() || null});
-    }
-    // stats + shelf for the leaderboard and the Index counts
+    if (p === '/api/hello') return json(await this.claim(body.name, body.token, body.devCode));
     if (p === '/api/report') {
-      const tok = String(body.token || ''), pl = this.players[tok]; if (!pl) return json({ok: false});
-      pl.time = Math.max(0, +body.time || 0); pl.rich = Math.max(0, +body.rich || 0); pl.dw = Math.max(0, +body.dw || 0); pl.et = Math.max(0, +body.et || 0); pl.seen = Date.now();
+      const tok = String(body.token || ''), pl = await this.player(tok); if (!pl) return json({ok: false});
+      pl.time = Math.max(0, +body.time || 0); pl.rich = Math.max(0, +body.rich || 0); pl.dw = Math.max(0, +body.dw || 0); pl.et = Math.max(0, +body.et || 0); pl.seen = Date.now(); pl.title = String(body.title || '').slice(0, 30);
       if (Array.isArray(body.shelf)) pl.shelf = body.shelf.slice(0, 40).map(x => [String(x[0]).slice(0, 20), x[1] ? String(x[1]).slice(0, 12) : null]);
-      this.counts = null; this.save(); return json({ok: true});
+      this.savePlayer(tok, pl); this.counts = null; return json({ok: true});
     }
-    if (p === '/api/index') return json(this.counts || this.recount());
-    if (p === '/api/board') {
-      const list = Object.values(this.players).filter(x => !x.owner);
-      const top = k => list.filter(x => x[k] > 0).sort((a, b) => b[k] - a[k]).slice(0, 50).map(x => ({n: x.n, v: x[k]}));
-      return json({time: top('time'), rich: top('rich'), duels: top('dw'), eternal: top('et')});
-    }
-    // server list: rooms tell the hub how many people are inside
+    if (p === '/api/index') { if (!this.counts) { const c = {_muts: {}}; for (const v of Object.values(await this.players())) for (const [id, mut] of (v.shelf || [])) { const e = c[id] || (c[id] = {all: 0, muts: {}}); e.all++; const m = mut || '_none'; e.muts[m] = (e.muts[m] || 0) + 1; if (mut) c._muts[mut] = (c._muts[mut] || 0) + 1; } this.counts = c; } return json(this.counts); }
+    if (p === '/api/board') { const list = Object.values(await this.players()).filter(x => !x.owner); const top = k => list.filter(x => x[k] > 0).sort((a, b) => b[k] - a[k]).slice(0, 50).map(x => ({n: x.n, v: x[k], title: x.title}));
+      return json({time: top('time'), rich: top('rich'), duels: top('dw'), eternal: top('et')}); }
     if (p === '/api/roomcount') { this.rooms[body.id] = {n: body.n | 0, t: Date.now()}; return json({ok: true}); }
     if (p === '/api/servers') {
-      const now = Date.now(); const list = [];
+      const now = Date.now(), list = [];
       for (const id in this.rooms) { const r = this.rooms[id]; if (now - r.t > 120000) r.n = 0; list.push({id, n: r.n}); }
       for (let i = 1; i <= 3; i++) if (!list.find(r => r.id === String(i))) list.push({id: String(i), n: 0});
       list.sort((a, b) => +a.id - +b.id);
-      // always one server with room for you
       if (list.every(r => r.n >= MAX_ROOM)) list.push({id: String(Math.max(...list.map(r => +r.id)) + 1), n: 0});
-      return json({max: MAX_ROOM, servers: list.filter((r, i) => i < 3 || r.n > 0 || i === list.length - 1)});
+      return json({max: MAX_ROOM, servers: list.filter((r, i) => i < 3 || r.n > 0 || i === list.length - 1), live: this.liveList(), abuse: this.state.abuse, notice: this.state.notice});
     }
+    // a duel tells the hub it started / ended / how many watch
+    if (p === '/api/duelinfo') { if (body.end) delete this.live[body.id]; else this.live[body.id] = Object.assign(this.live[body.id] || {t: Date.now()}, {a: body.a, b: body.b, w: body.w | 0, watch: !!body.watch}); this.ctx.storage.put('live', this.live); return json({ok: true}); }
+    if (p === '/api/duelresult') { const P = await this.players(); return json({ok: true}); }
+    if (p === '/api/canjoin') { const ban = this.bans[body.token]; return json({ok: !(ban !== undefined && (ban === 0 || ban > Date.now()))}); }
     return json({err: 'not found'}, 404);
+  }
+  liveList() { return Object.entries(this.live).filter(([, d]) => Date.now() - d.t < 3600e3).map(([id, d]) => ({id, a: d.a, b: d.b, w: d.w, watch: d.watch})); }
+  async webSocketClose(ws) { const a = ws.deserializeAttachment() || {}; this.dropTrades(a.name); }
+  async webSocketError(ws) { this.webSocketClose(ws); }
+  dropTrades(name) { if (!name) return; let ch = false; for (const k in this.trades) { const t = this.trades[k]; if (low(t.a) === low(name) || low(t.b) === low(name)) { this.tellName(low(t.a) === low(name) ? t.b : t.a, {t: 'tradeCancel', why: name + ' left'}); delete this.trades[k]; ch = true; } } if (ch) this.ctx.storage.put('trades', this.trades); }
+  async webSocketMessage(ws, raw) {
+    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    const me = ws.deserializeAttachment() || {};
+    const tell = o => { try { ws.send(JSON.stringify(o)); } catch (e) {} };
+    if (m.t === 'hello') {
+      const r = await this.claim(m.name, m.token, m.devCode);
+      if (!r.ok) { tell({t: 'nope', err: r.err, banned: r.banned}); return; }
+      const a = this.setA(ws, {token: m.token, name: clean(m.name), owner: r.owner, rank: r.rank, room: null, duel: null, reqD: m.reqD !== false, reqT: m.reqT !== false, blocked: (m.blocked || []).slice(0, 200).map(low), title: String(m.title || '').slice(0, 30), friends: (m.friends || []).slice(0, 200).map(low)});
+      const pl = await this.player(m.token), gifts = pl.gifts || []; if (gifts.length) { pl.gifts = []; this.savePlayer(m.token, pl); }
+      tell({t: 'welcome', owner: r.owner, rank: r.rank, ownerName: r.ownerName, warns: r.warns, abuse: this.state.abuse, notice: this.state.notice, gifts});
+      // tell my friends I am online
+      for (const s of this.socks()) if (s.ws !== ws && (s.a.friends || []).includes(low(a.name))) this.tell(s, {t: 'friendOn', name: a.name});
+      return;
+    }
+    if (!me.name) return;
+    const blocked = (target, from) => (target.blocked || []).includes(low(from));
+    switch (m.t) {
+      case 'where': this.setA(ws, {room: m.room || null, duel: m.duel || null}); return;
+      case 'set': this.setA(ws, {reqD: m.reqD !== false, reqT: m.reqT !== false, blocked: (m.blocked || []).slice(0, 200).map(low), title: String(m.title || '').slice(0, 30), friends: (m.friends || []).slice(0, 200).map(low)}); return;
+      case 'status': { const out = {}; for (const n of (m.names || []).slice(0, 200)) { const s = this.find(n)[0]; out[low(n)] = s ? {on: true, name: s.a.name, room: s.a.room, duel: s.a.duel} : {on: false}; } tell({t: 'status', map: out}); return; }
+      case 'live': tell({t: 'live', duels: this.liveList()}); return;
+      // ---------- requests by username (works from any server) ----------
+      case 'req': {
+        const k = m.k, list = this.find(m.to); if (!['duel', 'trade', 'friend'].includes(k)) return;
+        if (low(m.to) === low(me.name)) { tell({t: 'reqFail', err: "That's you!"}); return; }
+        if (!list.length) { tell({t: 'reqFail', err: clean(m.to) + ' is not online'}); return; }
+        const s = list[0];
+        if (blocked(s.a, me.name)) { tell({t: 'reqFail', err: s.a.name + ' is not taking requests'}); return; }
+        if ((k === 'duel' && !s.a.reqD) || (k === 'trade' && !s.a.reqT)) { tell({t: 'reqFail', err: s.a.name + ' turned ' + k + ' requests OFF'}); return; }
+        if (k === 'duel' && s.a.duel) { tell({t: 'reqFail', err: s.a.name + ' is in a duel right now'}); return; }
+        const pl = await this.player(me.token);
+        this.tell(s, {t: 'req', k, from: me.name, dw: pl ? pl.dw | 0 : 0, title: me.title, rank: me.rank}); tell({t: 'reqSent', k, to: s.a.name}); return;
+      }
+      case 'ans': {
+        const s = this.find(m.to)[0]; if (!s) { tell({t: 'reqFail', err: clean(m.to) + ' left'}); return; }
+        if (!m.ok) { this.tell(s, {t: 'reqNo', k: m.k, from: me.name}); return; }
+        if (m.k === 'friend') { this.tell(s, {t: 'friendYes', name: me.name}); tell({t: 'friendYes', name: s.a.name}); return; }
+        if (m.k === 'duel') { const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20); this.tell(s, {t: 'duelGo', id, opp: me.name}); tell({t: 'duelGo', id, opp: s.a.name}); return; }
+        if (m.k === 'trade') { for (const k in this.trades) { const t = this.trades[k]; if ([t.a, t.b].some(x => [low(me.name), low(s.a.name)].includes(low(x)))) delete this.trades[k]; }
+          const key = s.a.name + '>' + me.name; this.trades[key] = {a: s.a.name, b: me.name, offer: {[low(s.a.name)]: [], [low(me.name)]: []}, acc: {}, lock: {}}; this.ctx.storage.put('trades', this.trades); this.tradeState(this.trades[key]); return; }
+        return;
+      }
+      // ---------- trades ----------
+      case 'trade': {
+        const key = Object.keys(this.trades).find(k => { const t = this.trades[k]; return low(t.a) === low(me.name) || low(t.b) === low(me.name); }); if (!key) return;
+        const t = this.trades[key], mine = low(me.name), oth = low(t.a) === mine ? t.b : t.a, ol = low(oth), now = Date.now();
+        if (m.k === 'cancel') { delete this.trades[key]; this.tellName(oth, {t: 'tradeCancel', why: me.name + ' cancelled'}); tell({t: 'tradeCancel', why: 'Cancelled'}); }
+        else if (m.k === 'offer') { t.offer[mine] = (m.items || []).slice(0, 4).map(item).filter(x => x && x.id !== OWNER_BURGER); t.coins = t.coins || {}; t.coins[mine] = Math.max(0, Math.floor(+m.coins || 0));
+          t.acc = {}; t.lock[mine] = t.lock[ol] = now + 2000; this.tradeState(t); }
+        else if (m.k === 'accept') { if (now < (t.lock[mine] || 0)) return; t.acc[mine] = true; t.lock[ol] = Math.max(t.lock[ol] || 0, now + 2000); // the other one waits 2 seconds
+          const c = t.coins || {};
+          if (t.acc[ol] && (t.offer[mine].length || t.offer[ol].length || c[mine] || c[ol])) { delete this.trades[key];
+            tell({t: 'tradeDone', give: t.offer[mine], get: t.offer[ol], giveCoins: c[mine] || 0, getCoins: c[ol] || 0, with: oth});
+            this.tellName(oth, {t: 'tradeDone', give: t.offer[ol], get: t.offer[mine], giveCoins: c[ol] || 0, getCoins: c[mine] || 0, with: me.name}); }
+          else this.tradeState(t); }
+        this.ctx.storage.put('trades', this.trades); return;
+      }
+      // ---------- server shout (something crazy happened) ----------
+      case 'shout': { const now = Date.now(); if (now - (me.lastShout || 0) < 8000) return; this.setA(ws, {lastShout: now}); this.shoutAll({t: 'shout', text: String(m.text || '').slice(0, 120), from: me.name}); return; }
+      // ---------- admin powers ----------
+      case 'admin': await this.admin(ws, me, m); return;
+    }
+  }
+  tradeState(t) { const now = Date.now(), c = t.coins || {}; for (const [a, b] of [[t.a, t.b], [t.b, t.a]]) this.tellName(a, {t: 'tradeState', with: b, mine: t.offer[low(a)], theirs: t.offer[low(b)], myCoins: c[low(a)] || 0, theirCoins: c[low(b)] || 0, acc: {me: !!t.acc[low(a)], them: !!t.acc[low(b)]}, wait: Math.max(0, (t.lock[low(a)] || 0) - now)}); }
+  async admin(ws, me, m) {
+    const tell = o => { try { ws.send(JSON.stringify(o)); } catch (e) {} };
+    const rank = me.rank; if (!rank) { tell({t: 'adminRes', ok: false, msg: 'You are not an admin'}); return; }
+    const lvl = {owner: 3, admin: 2, mod: 1}[rank], need = {give: 2, giveall: 3, coins: 2, warn: 1, kick: 1, ban: 2, tempban: 1, unban: 2, abuse: 3, notice: 2, shutdown: 2, role: 3, list: 1}[m.cmd] || 9;
+    if (lvl < need) { tell({t: 'adminRes', ok: false, msg: 'Your rank can\'t do /' + m.cmd}); return; }
+    const by = m.hidden ? null : me.name, P = await this.players();
+    const tokOf = n => this.names[low(n)];
+    const giveTo = async (name, g) => { const s = this.find(name); if (s.length) s.forEach(x => this.tell(x, Object.assign({t: 'gift', by}, g))); else { const tok = tokOf(name); if (!tok || !P[tok]) return false; const pl = P[tok]; (pl.gifts = pl.gifts || []).push(Object.assign({by}, g)); this.savePlayer(tok, pl); } return true; };
+    const gift = {items: (m.items || []).slice(0, 50).map(item).filter(x => x && x.id !== OWNER_BURGER), coins: Math.max(0, +m.coins || 0)};
+    switch (m.cmd) {
+      case 'give': case 'coins': { const ok = await giveTo(m.to, gift); tell({t: 'adminRes', ok, msg: ok ? 'Gift sent to ' + m.to : 'No player called ' + m.to}); return; }
+      case 'giveall': { const done = new Set(); for (const s of this.socks()) if (!done.has(low(s.a.name))) { done.add(low(s.a.name)); this.tell(s, Object.assign({t: 'gift', by, all: true}, gift)); } tell({t: 'adminRes', ok: true, msg: 'Gift sent to everyone online (' + done.size + ')'}); return; }
+      case 'warn': { const tok = tokOf(m.to), pl = tok && P[tok]; if (!pl) { tell({t: 'adminRes', ok: false, msg: 'No player called ' + m.to}); return; }
+        if (pl.owner) { tell({t: 'adminRes', ok: false, msg: 'Can\'t warn the owner'}); return; }
+        pl.warns = (pl.warns || 0) + 1; this.savePlayer(tok, pl); const msg = String(m.msg || 'Follow the rules!').slice(0, 140);
+        this.tellName(m.to, {t: 'warn', count: pl.warns, msg, by});
+        if (pl.warns >= 3) { this.tellName(m.to, {t: 'kicked', why: '3 warnings. You got kicked (rule: warned 3 times = kicked)'}); pl.warns = 0; this.savePlayer(tok, pl); }
+        tell({t: 'adminRes', ok: true, msg: m.to + ' warned (' + (pl.warns || 3) + '/3)'}); return; }
+      case 'kick': { const ok = this.tellName(m.to, {t: 'kicked', why: String(m.msg || 'You got kicked').slice(0, 140), by}); tell({t: 'adminRes', ok, msg: ok ? m.to + ' kicked' : m.to + ' is not online'}); return; }
+      case 'ban': case 'tempban': { const tok = tokOf(m.to); if (!tok) { tell({t: 'adminRes', ok: false, msg: 'No player called ' + m.to}); return; } if (P[tok] && P[tok].owner) { tell({t: 'adminRes', ok: false, msg: 'Can\'t ban the owner'}); return; }
+        const mins = Math.max(1, +m.mins || 60); this.bans[tok] = m.cmd === 'ban' ? 0 : Date.now() + mins * 60000; this.ctx.storage.put('bans', this.bans);
+        this.tellName(m.to, {t: 'kicked', why: m.cmd === 'ban' ? 'You are banned' : 'You are banned for ' + mins + ' minutes', ban: true});
+        tell({t: 'adminRes', ok: true, msg: m.to + (m.cmd === 'ban' ? ' banned' : ' banned for ' + mins + ' min')}); return; }
+      case 'unban': { const tok = tokOf(m.to); if (tok) delete this.bans[tok]; this.ctx.storage.put('bans', this.bans); tell({t: 'adminRes', ok: !!tok, msg: tok ? m.to + ' unbanned' : 'No player called ' + m.to}); return; }
+      case 'abuse': { const wait = Math.max(0, Math.min(3600, +m.wait || 60)), len = Math.max(1, Math.min(120, +m.mins || 10)), start = Date.now() + wait * 1000;
+        this.state.abuse = m.stop ? null : {start, end: start + len * 60000, by}; this.ctx.storage.put('state', this.state); this.shoutAll({t: 'abuse', abuse: this.state.abuse}); tell({t: 'adminRes', ok: true, msg: m.stop ? 'Admin abuse stopped' : 'ADMIN ABUSE in ' + wait + 's for ' + len + ' min'}); return; }
+      case 'notice': { const mins = Math.max(1, Math.min(60, +m.mins || 5)); this.state.notice = m.stop ? null : {text: String(m.msg || ('Servers restarting in ' + mins + ' min. Your stuff is saved!')).slice(0, 160), until: Date.now() + mins * 60000}; this.ctx.storage.put('state', this.state); this.shoutAll({t: 'notice', notice: this.state.notice}); tell({t: 'adminRes', ok: true, msg: 'Update warning sent'}); return; }
+      case 'shutdown': { const id = String(m.room || '').replace(/\D/g, ''); if (!id) return; await this.env.ROOM.get(this.env.ROOM.idFromName('plaza-' + id)).fetch('https://room/shutdown', {method: 'POST'}).catch(() => {}); this.rooms[id] = {n: 0, t: Date.now()}; tell({t: 'adminRes', ok: true, msg: 'Server ' + id + ' shut down'}); return; }
+      case 'role': { const n = low(m.to); if (!m.role || m.role === 'none') delete this.roles[n]; else if (['admin', 'mod'].includes(m.role)) this.roles[n] = m.role; this.ctx.storage.put('roles', this.roles); this.find(m.to).forEach(s => { this.setA(s.ws, {rank: this.roles[n] || null}); this.tell(s, {t: 'rank', rank: this.roles[n] || null}); }); tell({t: 'adminRes', ok: true, msg: m.to + ' is now ' + (this.roles[n] || 'a normal player')}); return; }
+      case 'list': tell({t: 'adminRes', ok: true, msg: 'Online: ' + [...new Set(this.socks().map(s => s.a.name + (s.a.room ? '@' + s.a.room : s.a.duel ? '@duel' : '')))].join(', ') + ' | Admins: ' + Object.entries(this.roles).map(([k, v]) => k + ' ' + v).join(', ')}); return;
+    }
+    tell({t: 'adminRes', ok: false, msg: 'Unknown command /' + m.cmd});
   }
 }
 
 // ---------------------------------------------------------------- ROOM (trading plaza)
 export class Room extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.env = env; this.ps = new Map(); this.trades = new Map(); this.presents = []; this.pid = 0; this.tick = null; }
+  constructor(ctx, env) { super(ctx, env); this.env = env; this.ps = new Map(); this.presents = []; this.pid = 0; this.tick = null; }
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname === '/shutdown') { for (const p of this.ps.values()) { this.send(p, {t: 'shutdown'}); try { p.ws.close(4003, 'shutdown'); } catch (e) {} } this.ps.clear(); return json({ok: true}); }
     if (req.headers.get('Upgrade') !== 'websocket') return json({err: 'websocket only'}, 400);
     this.roomId = (url.searchParams.get('room') || '1').replace(/\D/g, '') || '1';
-    if (this.ps.size >= MAX_ROOM) { const pair = new WebSocketPair(); pair[1].accept(); pair[1].send(JSON.stringify({t: 'full'})); pair[1].close(4001, 'full'); return new Response(null, {status: 101, webSocket: pair[0]}); }
     const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
-    const id = ++this.pid; const me = {id, ws, joined: false, slot: -1, x: 0, z: 0, lastP: 0, dreq: {}};
+    if ([...this.ps.values()].filter(p => p.joined).length >= MAX_ROOM) { ws.send(JSON.stringify({t: 'full'})); ws.close(4001, 'full'); return new Response(null, {status: 101, webSocket: pair[0]}); }
+    const id = ++this.pid; const me = {id, ws, joined: false, slot: -1, x: 0, z: 0, lastP: 0};
     this.ps.set(id, me);
-    ws.addEventListener('message', e => { try { this.onMsg(me, JSON.parse(e.data)); } catch (err) {} });
+    ws.addEventListener('message', e => { if (e.data === 'ping') { try { ws.send('pong'); } catch (er) {} return; } try { this.onMsg(me, JSON.parse(e.data)); } catch (err) {} });
     const bye = () => this.leave(me); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     if (!this.tick) this.tick = setInterval(() => this.onTick(), 5000);
     return new Response(null, {status: 101, webSocket: pair[0]});
   }
   send(p, o) { try { p.ws.send(JSON.stringify(o)); } catch (e) {} }
   all(o, except) { const s = JSON.stringify(o); for (const p of this.ps.values()) if (p !== except && p.joined) try { p.ws.send(s); } catch (e) {} }
-  pub(p) { return {id: p.id, name: p.name, look: p.look, base: p.base, shelf: p.shelf, dw: p.dw, owner: p.owner, slot: p.slot, x: p.x, z: p.z, f: p.f || 0, a: p.a || 0}; }
-  report() { hub(this.env).fetch('https://hub/api/roomcount', {method: 'POST', body: JSON.stringify({id: this.roomId, n: [...this.ps.values()].filter(p => p.joined).length})}).catch(() => {}); }
-  leave(p) {
-    if (!this.ps.has(p.id)) return; this.ps.delete(p.id);
-    for (const [k, t] of this.trades) if (t.a === p.id || t.b === p.id) { const o = this.ps.get(t.a === p.id ? t.b : t.a); if (o) this.send(o, {t: 'tradeCancel', why: 'left'}); this.trades.delete(k); }
-    if (p.joined) { this.all({t: 'del', id: p.id}); this.report(); }
-    if (!this.ps.size && this.tick) { clearInterval(this.tick); this.tick = null; }
-  }
+  pub(p) { return {id: p.id, name: p.name, look: p.look, base: p.base, shelf: p.shelf, dw: p.dw, owner: p.owner, rank: p.rank, title: p.title, slot: p.slot, x: p.x, z: p.z, f: p.f || 0, a: p.a || 0}; }
+  report() { toHub(this.env, '/api/roomcount', {id: this.roomId, n: [...this.ps.values()].filter(p => p.joined).length}); }
+  leave(p) { if (!this.ps.has(p.id)) return; this.ps.delete(p.id); if (p.joined) { this.all({t: 'del', id: p.id}); this.report(); } if (!this.ps.size && this.tick) { clearInterval(this.tick); this.tick = null; } }
   onTick() {
-    // Christmas presents (Dec 1 - Dec 26)
-    const d = new Date(), xmas = d.getMonth() === 11 && d.getDate() <= 26;
-    if (xmas && this.presents.length < 3 && Math.random() < .25) {
-      const a = Math.random() * 6.28, r = 4 + Math.random() * 10, g = {id: ++this.pid, x: Math.cos(a) * r, z: Math.sin(a) * r};
-      this.presents.push(g); this.all({t: 'present', g});
-    }
+    const d = new Date(), xmas = d.getMonth() === 11 && d.getDate() <= 26; // Christmas presents (Dec 1 - Dec 26)
+    if (xmas && this.presents.length < 3 && Math.random() < .25) { const a = Math.random() * 6.28, r = 4 + Math.random() * 9, g = {id: ++this.pid, x: Math.cos(a) * r, z: Math.sin(a) * r}; this.presents.push(g); this.all({t: 'present', g}); }
   }
   async onMsg(p, m) {
     if (m.t === 'join') {
       if (p.joined) return;
-      // ask the hub if the name is really yours (and if you are the owner)
-      const r = await hub(this.env).fetch('https://hub/api/hello', {method: 'POST', body: JSON.stringify({name: m.name, token: m.token, devCode: m.devCode})}).then(r => r.json()).catch(() => ({ok: false, err: 'Server error'}));
+      const r = await toHub(this.env, '/api/hello', {name: m.name, token: m.token, devCode: m.devCode});
       if (!r.ok) { this.send(p, {t: 'err', err: r.err}); try { p.ws.close(4002, 'name'); } catch (e) {} return; }
       const used = new Set([...this.ps.values()].map(q => q.slot)); let slot = 0; while (used.has(slot)) slot++;
-      Object.assign(p, {joined: true, name: clean(m.name), token: m.token, look: m.look || {}, base: m.base || {}, shelf: (m.shelf || []).slice(0, 6), dw: m.dw | 0, owner: r.owner, slot});
-      this.send(p, {t: 'welcome', you: p.id, slot, owner: r.owner, ownerName: r.ownerName, players: [...this.ps.values()].filter(q => q.joined && q !== p).map(q => this.pub(q)), presents: this.presents, max: MAX_ROOM, room: this.roomId});
+      Object.assign(p, {joined: true, name: clean(m.name), look: m.look || {}, base: m.base || {}, shelf: (m.shelf || []).slice(0, 6).map(item), dw: m.dw | 0, owner: r.owner, rank: r.rank, title: String(m.title || '').slice(0, 30), slot});
+      this.send(p, {t: 'welcome', you: p.id, slot, players: [...this.ps.values()].filter(q => q.joined && q !== p).map(q => this.pub(q)), presents: this.presents, max: MAX_ROOM, room: this.roomId});
       this.all({t: 'add', p: this.pub(p)}, p); this.report(); return;
     }
     if (!p.joined) return;
-    const other = id => { const o = this.ps.get(id); return o && o.joined ? o : null; };
     switch (m.t) {
       case 'p': { const now = Date.now(); if (now - p.lastP < 90) return; p.lastP = now; p.x = +m.x || 0; p.z = +m.z || 0; p.f = +m.f || 0; p.a = m.a | 0;
         const s = JSON.stringify({t: 'p', id: p.id, x: p.x, z: p.z, y: +m.y || 0, f: p.f, a: p.a}); for (const q of this.ps.values()) if (q !== p && q.joined) try { q.ws.send(s); } catch (e) {} return; }
-      case 'act': if (['emote', 'emoji', 'jump', 'shout', 'snow'].includes(m.k)) this.all({t: 'act', id: p.id, k: m.k, v: String(m.v || '').slice(0, 80)}, p); return;
-      case 'look': Object.assign(p, {look: m.look || p.look, base: m.base || p.base, shelf: (m.shelf || p.shelf).slice(0, 6)}); this.all({t: 'look', id: p.id, look: p.look, base: p.base, shelf: p.shelf}, p); return;
+      case 'act': if (['emote', 'emoji', 'jump', 'snow'].includes(m.k)) this.all({t: 'act', id: p.id, k: m.k, v: String(m.v || '').slice(0, 40)}, p); return;
+      case 'look': Object.assign(p, {look: m.look || p.look, base: m.base || p.base, shelf: (m.shelf || p.shelf).slice(0, 6).map(item), title: String(m.title || p.title || '').slice(0, 30), dw: m.dw | 0 || p.dw, name: p.name}); this.all({t: 'look', p: this.pub(p)}, p); return;
       case 'gift': { const i = this.presents.findIndex(g => g.id === m.id); if (i < 0) return; const g = this.presents[i]; if (Math.hypot(p.x - g.x, p.z - g.z) > 4) return; this.presents.splice(i, 1);
         const r = Math.random(), reward = r < .05 ? {k: 'burger'} : r < .4 ? {k: 'ing', n: 2} : {k: 'coins', mins: 3 + Math.floor(Math.random() * 6)};
         this.send(p, {t: 'giftGot', id: g.id, reward}); this.all({t: 'giftGone', id: g.id, by: p.name}, p); return; }
-      // ---------- duel requests ----------
-      case 'duelReq': { const o = other(m.to); if (!o || o === p) return; if (p.dreq[o.id] && Date.now() - p.dreq[o.id] < 8000) return; p.dreq[o.id] = Date.now(); this.send(o, {t: 'duelReq', from: p.id, name: p.name, dw: p.dw}); return; }
-      case 'duelAns': { const o = other(m.to); if (!o || !o.dreq[p.id]) return; delete o.dreq[p.id];
-        if (!m.ok) { this.send(o, {t: 'duelNo', from: p.id, name: p.name}); return; }
-        const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-        this.send(o, {t: 'duelGo', id, opp: this.pub(p)}); this.send(p, {t: 'duelGo', id, opp: this.pub(o)}); return; }
-      // ---------- trades ----------
-      case 'tradeReq': { const o = other(m.to); if (!o || o === p) return; this.send(o, {t: 'tradeReq', from: p.id, name: p.name}); p.treq = o.id; return; }
-      case 'tradeAns': { const o = other(m.to); if (!o || o.treq !== p.id) return; o.treq = null;
-        if (!m.ok) { this.send(o, {t: 'tradeNo', name: p.name}); return; }
-        for (const [k, t] of this.trades) if ([t.a, t.b].some(x => x === p.id || x === o.id)) this.trades.delete(k);
-        const key = o.id + ':' + p.id, t = {a: o.id, b: p.id, offer: {[o.id]: [], [p.id]: []}, acc: {[o.id]: false, [p.id]: false}, lock: {[o.id]: 0, [p.id]: 0}}; this.trades.set(key, t);
-        this.tradeState(t); return; }
-      case 'trade': {
-        let key, t; for (const [k, x] of this.trades) if (x.a === p.id || x.b === p.id) { key = k; t = x; } if (!t) return;
-        const oid = t.a === p.id ? t.b : t.a, o = other(oid); if (!o) { this.trades.delete(key); return; }
-        const now = Date.now();
-        if (m.k === 'cancel') { this.trades.delete(key); this.send(o, {t: 'tradeCancel', why: p.name + ' cancelled'}); this.send(p, {t: 'tradeCancel', why: 'Cancelled'}); return; }
-        if (m.k === 'offer') { t.offer[p.id] = (m.items || []).slice(0, 4).map(it => ({id: String(it.id).slice(0, 20), lv: it.lv | 0 || 1, mut: it.mut ? String(it.mut).slice(0, 12) : null, k: it.k, layers: it.layers, stage: it.stage}));
-          t.acc[p.id] = t.acc[oid] = false; t.lock[p.id] = t.lock[oid] = now + 2000; this.tradeState(t); return; }
-        if (m.k === 'accept') { if (now < t.lock[p.id]) return; t.acc[p.id] = true; t.lock[oid] = Math.max(t.lock[oid], now + 2000); // the other one waits 2 seconds
-          if (t.acc[oid] && t.acc[p.id] && (t.offer[p.id].length || t.offer[oid].length)) {
-            this.send(p, {t: 'tradeDone', give: t.offer[p.id], get: t.offer[oid], with: o.name}); this.send(o, {t: 'tradeDone', give: t.offer[oid], get: t.offer[p.id], with: p.name}); this.trades.delete(key); return; }
-          this.tradeState(t); return; }
-        return; }
     }
   }
-  tradeState(t) { const now = Date.now(); for (const [me, them] of [[t.a, t.b], [t.b, t.a]]) { const p = this.ps.get(me), o = this.ps.get(them); if (!p || !o) continue;
-    this.send(p, {t: 'tradeState', with: o.name, withId: o.id, mine: t.offer[me], theirs: t.offer[them], acc: {me: t.acc[me], them: t.acc[them]}, wait: Math.max(0, t.lock[me] - now)}); } }
 }
 
-// ---------------------------------------------------------------- DUEL (private 2 player server)
-const ROUND = 180, WIN = 3;
-const BASE_X = 14; // bases at -14 and +14 (side 0 = left, 1 = right)
+// ---------------------------------------------------------------- DUEL (private 2 player server + watchers)
+const ROUND = 180, WIN = 3, BACK = 30;
+const BASE_X = 14; // side 0 base at x -14, side 1 at x +14
 export class Duel extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.env = env; this.pl = [null, null]; this.phase = 'wait'; this.mode = 'b'; this.bet = [null, null]; this.acc = [false, false]; this.lock = [0, 0]; this.score = [0, 0]; this.carry = [-1, -1]; this.timer = null; this.created = Date.now(); }
+  constructor(ctx, env) { super(ctx, env); this.env = env; this.pl = [null, null]; this.watchers = new Set(); this.phase = 'wait'; this.mode = 'b'; this.bet = [null, null]; this.acc = [false, false]; this.lock = [0, 0]; this.score = [0, 0]; this.carry = [-1, -1]; this.timer = null; this.away = [null, null]; this.rem = [false, false]; this.allowWatch = [true, true]; this.id = ''; }
   async fetch(req) {
     if (req.headers.get('Upgrade') !== 'websocket') return json({err: 'websocket only'}, 400);
     const url = new URL(req.url), tok = String(url.searchParams.get('tok') || '').slice(0, 40), name = clean(url.searchParams.get('name'));
+    this.id = (url.searchParams.get('id') || '').replace(/[^a-z0-9]/g, '');
     const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
-    let side = this.pl.findIndex(p => p && p.tok === tok); if (side < 0) side = this.pl.findIndex(p => !p);
-    if (side < 0 || this.phase === 'over') { ws.send(JSON.stringify({t: 'end', why: 'This duel is closed'})); ws.close(); return new Response(null, {status: 101, webSocket: pair[0]}); }
+    const ping = e => { if (e.data === 'ping') { try { ws.send('pong'); } catch (er) {} return true; } return false; };
+    // watcher (can't touch anything)
+    if (url.searchParams.get('watch')) {
+      if (this.phase !== 'play' || this.watchers.size >= MAX_WATCH || !(this.allowWatch[0] && this.allowWatch[1])) { ws.send(JSON.stringify({t: 'end', why: this.phase !== 'play' ? 'This duel is not live' : this.watchers.size >= MAX_WATCH ? 'Too many people watching (max 20)' : 'They turned watching OFF'})); ws.close(); return new Response(null, {status: 101, webSocket: pair[0]}); }
+      const w = {ws}; this.watchers.add(w); ws.addEventListener('message', ping);
+      const bye = () => { if (this.watchers.delete(w)) this.watchCount(); }; ws.addEventListener('close', bye); ws.addEventListener('error', bye);
+      ws.send(JSON.stringify({t: 'watchStart', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name), score: this.score, carry: this.carry, pos: this.pl.map(q => q ? {x: q.x, z: q.z, f: q.f} : null), left: this.live ? Math.max(0, (this.roundEnd - Date.now()) / 1000) : ROUND}));
+      this.watchCount(); return new Response(null, {status: 101, webSocket: pair[0]});
+    }
+    let side = this.pl.findIndex(p => p && p.tok === tok); if (side < 0) side = [0, 1].find(i => !this.pl[i] && !(this.away[i] && this.away[i].tok !== tok));
+    if (side === undefined || side < 0 || this.phase === 'over' && !this.rem.some(Boolean)) { ws.send(JSON.stringify({t: 'end', why: 'This duel is closed'})); ws.close(); return new Response(null, {status: 101, webSocket: pair[0]}); }
+    const old = this.pl[side]; if (old) try { old.ws.close(); } catch (e) {}
+    const back = this.away[side] && this.away[side].tok === tok; if (back) { clearTimeout(this.away[side].timer); this.away[side] = null; }
     const me = {side, ws, tok, name, x: side ? BASE_X - 3 : -BASE_X + 3, z: 0, f: 0, stun: 0, mustard: 0, lastSquirt: 0, lastSwing: 0};
-    this.pl[side] = me;
-    ws.addEventListener('message', e => { try { this.onMsg(me, JSON.parse(e.data)); } catch (err) {} });
+    this.pl[side] = me; this.allowWatch[side] = url.searchParams.get('allow') !== '0';
+    ws.addEventListener('message', e => { if (ping(e)) return; try { this.onMsg(me, JSON.parse(e.data)); } catch (err) {} });
     const bye = () => this.gone(me); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     this.send(me, {t: 'hello', side, phase: this.phase});
-    if (this.pl[0] && this.pl[1] && this.phase === 'wait') { this.phase = 'setup'; this.state(); }
+    if (back) { this.send(me, {t: 'resume', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name), score: this.score, carry: this.carry}); this.send(this.pl[1 - side], {t: 'oppBack'}); if (this.pausedLeft) { this.resumeRound(); } }
+    else if (this.pl[0] && this.pl[1] && this.phase === 'wait') { this.phase = 'setup'; this.state(); }
     else if (this.phase === 'wait') setTimeout(() => { if (this.phase === 'wait') { this.all({t: 'end', why: 'The other player did not come'}); this.phase = 'over'; } }, 25000);
     return new Response(null, {status: 101, webSocket: pair[0]});
   }
   send(p, o) { if (p) try { p.ws.send(JSON.stringify(o)); } catch (e) {} }
-  all(o) { this.pl.forEach(p => this.send(p, o)); }
+  all(o, noWatch) { const s = JSON.stringify(o); this.pl.forEach(p => { if (p) try { p.ws.send(s); } catch (e) {} }); if (!noWatch) for (const w of this.watchers) try { w.ws.send(s); } catch (e) {} }
+  watchCount() { this.all({t: 'watchers', n: this.watchers.size}); this.info(); }
+  info(end) { if (!this.id) return; toHub(this.env, '/api/duelinfo', end ? {id: this.id, end: 1} : {id: this.id, a: this.pl[0] && this.pl[0].name, b: this.pl[1] && this.pl[1].name, w: this.watchers.size, watch: this.allowWatch[0] && this.allowWatch[1]}); }
   state() { const now = Date.now(); this.pl.forEach((p, i) => { if (!p) return; const o = this.pl[1 - i];
     this.send(p, {t: 'setup', mode: this.mode, myBet: this.bet[i], theirBet: this.bet[1 - i], acc: {me: this.acc[i], them: this.acc[1 - i]}, wait: Math.max(0, this.lock[i] - now), opp: o ? o.name : ''}); }); }
   gone(p) {
     if (this.pl[p.side] !== p) return; this.pl[p.side] = null; const o = this.pl[1 - p.side];
-    if (this.phase === 'play') this.finish(1 - p.side, 'left');           // leaving during the fight = you lose
-    else if (this.phase !== 'over') { this.phase = 'over'; this.send(o, {t: 'end', why: (p.name || 'They') + ' left'}); }
+    if (this.phase === 'play') {
+      // internet off? 30 seconds to come back, then you lose
+      this.pauseRound(); this.send(o, {t: 'oppAway', secs: BACK});
+      this.away[p.side] = {tok: p.tok, timer: setTimeout(() => { this.away[p.side] = null; this.finish(1 - p.side, 'left'); }, BACK * 1000)};
+    } else if (this.phase === 'setup' || this.phase === 'wait') { this.phase = 'over'; this.send(o, {t: 'end', why: (p.name || 'They') + ' left'}); }
+    else if (this.phase === 'over') { this.rem[p.side] = false; this.send(o, {t: 'remNo', why: (p.name || 'They') + ' left'}); }
   }
   onMsg(p, m) {
     const i = p.side, o = this.pl[1 - i], now = Date.now();
     if (this.phase === 'setup') {
       if (m.t === 'decline') { this.phase = 'over'; this.send(o, {t: 'end', why: p.name + ' said DECLINE'}); this.send(p, {t: 'end', why: 'You declined'}); return; }
       if (m.t === 'mode' && (m.m === 'b' || m.m === 'bm')) { this.mode = m.m; this.acc = [false, false]; this.lock = [now + 2000, now + 2000]; this.state(); return; }
-      if (m.t === 'bet' && m.item && m.item.id) { this.bet[i] = {id: String(m.item.id).slice(0, 20), lv: m.item.lv | 0 || 1, mut: m.item.mut ? String(m.item.mut).slice(0, 12) : null, k: m.item.k}; this.acc = [false, false]; this.lock = [now + 2000, now + 2000]; this.state(); return; }
-      if (m.t === 'accept') { if (now < this.lock[i] || !this.bet[i]) return; this.acc[i] = true; this.lock[1 - i] = Math.max(this.lock[1 - i], now + 2000);
-        if (this.acc[0] && this.acc[1] && this.bet[0] && this.bet[1]) { this.phase = 'play'; this.all({t: 'start', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name)}); this.newRound(); }
+      if (m.t === 'bet') { const it = item(m.item); if (!it || it.id === OWNER_BURGER) return; this.bet[i] = it; this.acc = [false, false]; this.lock = [now + 2000, now + 2000]; this.state(); return; }
+      if (m.t === 'accept') { if (now < this.lock[i] || !this.bet[i]) return; this.acc[i] = true; this.lock[1 - i] = Math.max(this.lock[1 - i], now + 2000); // the other one waits 2 seconds
+        if (this.acc[0] && this.acc[1] && this.bet[0] && this.bet[1]) { this.phase = 'play'; this.score = [0, 0]; this.all({t: 'start', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name)}); this.info(); this.newRound(); }
         else this.state(); return; }
       return;
     }
+    if (this.phase === 'over') { if (m.t === 'rematch') { this.rem[i] = true; this.send(o, {t: 'remAsk', name: p.name}); if (this.rem[0] && this.rem[1]) { this.rem = [false, false]; this.phase = 'setup'; this.bet = [null, null]; this.acc = [false, false]; this.carry = [-1, -1]; this.state(); } } return; }
     if (this.phase !== 'play') return;
-    if (m.t === 'p') { p.x = +m.x || 0; p.z = +m.z || 0; p.f = +m.f || 0; this.send(o, {t: 'p', x: p.x, z: p.z, y: +m.y || 0, f: p.f, a: m.a | 0});
-      // scored? (you carry their burger and you are on your own base)
+    if (m.t === 'leave') { this.finish(1 - i, 'gave up'); return; }
+    if (m.t === 'p') { p.x = +m.x || 0; p.z = +m.z || 0; p.f = +m.f || 0; const s = JSON.stringify({t: 'p', side: i, x: p.x, z: p.z, y: +m.y || 0, f: p.f, a: m.a | 0}); if (o) try { o.ws.send(s); } catch (e) {} for (const w of this.watchers) try { w.ws.send(s); } catch (e) {}
       if (this.carry[1 - i] === i && this.live && Math.hypot(p.x - (i ? BASE_X : -BASE_X), p.z) < 2.4) this.point(i);
       return; }
-    if (!this.live) return;
-    if (m.t === 'grab') { const bx = (1 - i) ? BASE_X : -BASE_X; if (this.carry[1 - i] < 0 && now > p.stun && Math.hypot(p.x - bx, p.z) < 2.6) { this.carry[1 - i] = i; this.all({t: 'carry', who: i, carry: this.carry}); } return; }
-    if (m.t === 'swing') { if (now - p.lastSwing < 420 || now < p.stun || now < p.mustard) return; p.lastSwing = now; this.send(o, {t: 'swing'});
+    if (!this.live || !o) return;
+    if (m.t === 'grab') { const bx = (1 - i) ? BASE_X : -BASE_X; if (this.carry[1 - i] < 0 && now > p.stun && now > p.mustard && Math.hypot(p.x - bx, p.z) < 2.6) { this.carry[1 - i] = i; this.all({t: 'carry', who: i, carry: this.carry}); } return; }
+    if (m.t === 'swing') { if (now - p.lastSwing < 420 || now < p.stun || now < p.mustard) return; p.lastSwing = now; this.all({t: 'swing', side: i});
       const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz), dot = d > 0 ? (dx * Math.sin(p.f) + dz * Math.cos(p.f)) / d : 1;
       if (d < 2.8 && dot > 0) { o.stun = now + 500; const hit = {t: 'hit', to: 1 - i, kx: d ? dx / d : 0, kz: d ? dz / d : 0};
         const c = this.carry.indexOf(1 - i); if (c >= 0) { this.carry[c] = -1; hit.drop = c; } hit.carry = this.carry; this.all(hit); }
       return; }
     if (m.t === 'squirt' && this.mode === 'bm') { if (now - p.lastSquirt < 3500 || now < p.stun || now < p.mustard) return; p.lastSquirt = now;
       const dir = +m.d || 0, sx = p.x, sz = p.z; this.all({t: 'squirt', by: i, x: sx, z: sz, d: dir});
-      // the mustard flies 14 per second for 1.1 seconds; check where they are when it gets there
       const vx = Math.sin(dir), vz = Math.cos(dir), along = (o.x - sx) * vx + (o.z - sz) * vz;
-      if (along > 0 && along < 15.4) setTimeout(() => { if (!this.live) return; const a2 = (o.x - sx) * vx + (o.z - sz) * vz, side2 = Math.abs((o.x - sx) * vz - (o.z - sz) * vx);
-        if (a2 > -.5 && a2 < 16 && side2 < 1.1) { o.mustard = Date.now() + 2500; const c = this.carry.indexOf(o.side); const msg = {t: 'mustard', to: o.side, dur: 2.5}; if (c >= 0) { this.carry[c] = -1; msg.drop = c; } msg.carry = this.carry; this.all(msg); } }, along / 14 * 1000);
+      if (along > 0 && along < 15.4) setTimeout(() => { const t2 = this.pl[1 - i]; if (!this.live || !t2) return; const a2 = (t2.x - sx) * vx + (t2.z - sz) * vz, side2 = Math.abs((t2.x - sx) * vz - (t2.z - sz) * vx);
+        if (a2 > -.5 && a2 < 16 && side2 < 1.1) { t2.mustard = Date.now() + 2500; const c = this.carry.indexOf(t2.side); const msg = {t: 'mustard', to: t2.side, dur: 2.5}; if (c >= 0) { this.carry[c] = -1; msg.drop = c; } msg.carry = this.carry; this.all(msg); } }, along / 14 * 1000);
       return; }
   }
   newRound() {
-    this.live = false; this.carry = [-1, -1]; this.pl.forEach(p => { if (p) { p.stun = 0; p.mustard = 0; } });
+    this.live = false; this.carry = [-1, -1]; this.pausedLeft = 0; this.pl.forEach(p => { if (p) { p.stun = 0; p.mustard = 0; } });
     this.all({t: 'round', score: this.score, n: this.score[0] + this.score[1] + 1, time: ROUND});
     clearTimeout(this.timer);
-    setTimeout(() => { if (this.phase !== 'play') return; this.live = true; this.roundEnd = Date.now() + ROUND * 1000; this.all({t: 'go', time: ROUND}); this.timer = setTimeout(() => { if (this.phase === 'play' && this.live) { this.all({t: 'timeup', score: this.score}); this.newRound(); } }, ROUND * 1000); }, 3500);
+    this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.startClock(ROUND); }, 3500);
   }
+  startClock(secs) { this.live = true; this.roundEnd = Date.now() + secs * 1000; this.all({t: 'go', time: secs}); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.phase === 'play' && this.live) { this.all({t: 'timeup', score: this.score}); this.newRound(); } }, secs * 1000); }
+  pauseRound() { if (!this.live) return; this.pausedLeft = Math.max(1, (this.roundEnd - Date.now()) / 1000); this.live = false; clearTimeout(this.timer); this.all({t: 'pause'}); }
+  resumeRound() { const s = this.pausedLeft; this.pausedLeft = 0; this.all({t: 'round', score: this.score, n: this.score[0] + this.score[1] + 1, time: Math.ceil(s), resume: 1}); this.timer = setTimeout(() => { if (this.phase === 'play') this.startClock(s); }, 3500); }
   point(i) { this.live = false; this.score[i]++; clearTimeout(this.timer); this.all({t: 'point', who: i, score: this.score});
-    if (this.score[i] >= WIN) setTimeout(() => this.finish(i, 'score'), 2500); else setTimeout(() => this.newRound(), 2500); }
+    if (this.score[i] >= WIN) setTimeout(() => this.finish(i, 'score'), 2500); else this.timer = setTimeout(() => this.newRound(), 2500); }
   finish(w, why) { if (this.phase === 'over') return; this.phase = 'over'; this.live = false; clearTimeout(this.timer);
-    this.all({t: 'over', winner: w, why, bets: this.bet, score: this.score}); }
+    this.all({t: 'over', winner: w, why, bets: this.bet, score: this.score}); this.info(true);
+    for (const x of this.watchers) try { x.ws.close(); } catch (e) {} this.watchers.clear(); }
 }
