@@ -35,3 +35,9 @@ function coinTick(){ tone(1320, .06, 'square', .035); setTimeout(() => tone(1760
 window.__pauseMusic = () => { if (AU.ctx) AU.ctx.suspend(); };
 window.__resumeMusic = () => { if (AU.ctx) AU.ctx.resume(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.__pauseMusic(); else window.__resumeMusic(); });
+// emote music (Take the L): the background music gets quiet while it plays
+function playEmoteSound(name){ stopEmoteSound(); const b = AU.buf[name]; if (!b || !AU.ctx) return; const C = AU.ctx; const s = C.createBufferSource(); s.buffer = b; const g = C.createGain(); g.gain.value = .9; s.connect(g); g.connect(AU.sfxG); s.start(); AU.emo = s;
+  AU.musG.gain.setTargetAtTime(S.settings.music*.55*.15, C.currentTime, .15); s.onended = () => { if (AU.emo === s) stopEmoteSound(); }; }
+function stopEmoteSound(){ if (!AU.ctx) return; if (AU.emo){ try { AU.emo.stop(); } catch(e){} AU.emo = null; } AU.musG.gain.setTargetAtTime(S.settings.music*.55, AU.ctx.currentTime, .3); }
+// sound at a spot in the world: quieter when far from you (other players online)
+function sfxAt(name, pos, vol=1, rate=1){ const d = W.pl ? W.pl.pos.distanceTo(pos) : 0; const v = vol * Math.max(0, 1 - d/28); if (v > .03) sfx(name, v, rate); }

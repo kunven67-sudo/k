@@ -1,9 +1,22 @@
 // ================= COOK BURGERS: game data =================
-const VERSION = '0.1.1';
+const VERSION = '0.2.0';
 const UPDATES = [
+  {v:'0.2.0', date:'2026-12-06', items:[
+    'BIG LOOKS UPGRADE: real 3D characters with real animations, real grass/wood/stone, soft lighting, glow',
+    'No bots anymore. You always start in your own single player world',
+    'PLAY ONLINE: server list, trading plaza with everyone\'s tiny bases, TRADE, jetpack',
+    'New DUELS: request a duel, private 2 player server, steal their burger from their base! First to 3 points',
+    'Mustard bottle in duels (hit = can\'t move for a few seconds)',
+    'INDEX: how much every burger and mutation makes, how many exist in the whole game (1 of 1!)',
+    'Emojis over your head + emotes (Wave, Cheer, Dance, Flex, Spin, Take the L)',
+    'BAG: drop or sell ingredients you don\'t need',
+    'Tutorial for new chefs',
+    'CHRISTMAS EVENT: snow, lights, Christmas music, 5 limited burgers, FROSTED mutation, Santa hats, presents',
+    'New music in the plaza',
+  ]},
   {v:'0.1.1', date:'2026-12-04', items:[
     'PLAY button works on every phone now (the keyboard closing made the tap miss)',
-    'Usernames can use [ ] - and . now, like [DEV]Sizzle',
+    'Usernames can use [ ] - and . now, like [DEV]Chef',
     'Press Enter on the keyboard to start too',
     'No more old Android warning when the app opens',
   ]},
@@ -45,6 +58,9 @@ const ING = {
   glitch:{n:'Glitch Cube', z:6, s:'cube', c:0xff3af0}, rainbow:{n:'Rainbow Drop', z:6, s:'drop', c:0xff6af0}, cursed:{n:'Cursed Finger', z:6, s:'nug', c:0x8a2a3a}, gear:{n:'Time Gear', z:6, s:'ring', c:0xd8b04a},
   gold:{n:'Gold Leaf', z:3, s:'square', c:0xffd21f}, diamond:{n:'Diamond', z:4, s:'crystal', c:0x8af0ff},
   core:{n:'ETERNAL CORE', z:6, s:'crystal', c:0xfff2a0, eclipse:1},
+  // Christmas 2026 (only run around during the event, in every zone)
+  ginger:{n:'Gingerbread', z:0, s:'ginger', c:0xb8703a, ev:'xmas2026'}, candycane:{n:'Candy Cane', z:0, s:'cane', c:0xff2a3a, ev:'xmas2026'},
+  snowball:{n:'Snowball', z:0, s:'egg', c:0xffffff, ev:'xmas2026'}, cocoa:{n:'Hot Cocoa', z:0, s:'drop', c:0x6a3a1a, ev:'xmas2026'}, ornament:{n:'Ornament', z:0, s:'orn', c:0xe0263f, ev:'xmas2026'},
 };
 const ZONES = [
   {n:'Farm', price:0, ground:0x6ad04a, ground2:0x5ec042, sky:0x8fd8ff, props:'farm'},
@@ -66,6 +82,7 @@ const MUTS = [
   {id:'galaxy', n:'Galaxy', x:8, col:'#b06aff', w:'meteor'},
   {id:'glitch', n:'Glitch', x:10, col:'#ff3af0', w:'glitchstorm'},
   {id:'rainbow', n:'Rainbow', x:15, col:'#ff6af0', w:'rainbow'},
+  {id:'frosted', n:'Frosted', x:5, col:'#d8f6ff', ev:'xmas2026'},
 ];
 const WEATHER = [
   {id:'rain', n:'RAIN', mut:'wet', w:30}, {id:'snow', n:'SNOW', mut:'frozen', w:22}, {id:'heat', n:'HEAT WAVE', mut:'fire', w:20},
@@ -193,10 +210,26 @@ bg('royalplain','Royal Plain Burger','S',[],{lay:'PLT', bun:'gold', d:['diacrown
 bg('kingdragon','Dragon Emperor Burger','S',[],{lay:'PSPSP', bun:0x8a1a1a, d:['dragonwings','crown','flames'], aura:[0xff3a1a,0xffc81f,0xffffff], secret:['dragon','goldking']});
 // The best
 bg('eternal','ETERNAL STACK','X',['core'],{eternal:1});
+// LIMITED: Christmas 2026 (roll them only during the event; after that they are gone forever)
+bg('gingerb','Gingerbread Burger','R',['ginger','ginger','patty'],{lay:'PCP', bun:0xb0682e, seeds:0, d:['gingerman','icing'], ev:'xmas2026'});
+bg('candyb','Candy Cane Burger','E',['candycane','candycane','patty'],{lay:'PSP', bun:'candy', sauce:0xff2a3a, seeds:0, d:['canes'], ev:'xmas2026'});
+bg('frostyb','Frosty Snowman Burger','E',['snowball','snowball','cocoa'],{lay:'PCW', bun:0xf4f8ff, seeds:0, d:['snowman','scarf'], ev:'xmas2026'});
+bg('xtreeb','Christmas Tree Burger','L',['ornament','ornament','ginger'],{lay:'PLPL', bun:0x2a8a4a, seeds:0, d:['xmastree'], ev:'xmas2026'});
+bg('santab','Santa Burger','M',['ornament','candycane','snowball'],{lay:'PCPC', bun:0xd8101a, seeds:0, d:['santahat','beard'], ev:'xmas2026'});
 const BID = {}; B.forEach(b => BID[b.id] = b);
 const SECRETS = B.filter(b => b.look.secret);
 const ETERNAL_NEEDS = B.filter(b => b.look.e).map(b => b.id);
-const BOTS = [
-  {name:'xXPickleXx', shirt:0x3ac06a, hat:0xd8261a, hatType:'cap', skill:.55},
-  {name:'SesameSlayer', shirt:0xff8a1a, hat:0x2a2a30, hatType:'beanie', skill:.75},
+// ---------- events (holidays). Every year = NEW limited burgers + a new mutation, old years never come back ----------
+const EVENTS = [
+  {id:'xmas2026', n:'CHRISTMAS 2026', tag:'Christmas 2026', start:new Date(2026, 11, 1).getTime(), end:new Date(2026, 11, 27).getTime(), col:'#ff4a5a'},
 ];
+function eventOn(id){ const e = EVENTS.find(x => x.id === id), n = Date.now(); return !!e && n >= e.start && n < e.end; }
+function activeEvent(){ const n = Date.now(); return EVENTS.find(e => n >= e.start && n < e.end) || null; }
+const XMAS = () => eventOn('xmas2026');
+// ---------- tiny base looks (your base in the plaza) ----------
+const BASE_COLS = [{id:'wood', n:'Wood', deck:0xd89a5a, aw:0xe0263f, price:0}, {id:'mint', n:'Mint', deck:0xbfe8d0, aw:0x2ab08a, price:2000}, {id:'night', n:'Night', deck:0x3a3a5a, aw:0x7a3aff, price:8000}, {id:'candy', n:'Candy', deck:0xffc0e0, aw:0xff4a9a, price:15000},
+  {id:'lava', n:'Lava', deck:0x4a2a2a, aw:0xff5a1a, price:60000}, {id:'gold', n:'Gold', deck:0xffd86a, aw:0xc89010, price:500000}, {id:'snowy', n:'Snowy', deck:0xeef6ff, aw:0xd8101a, price:0, ev:'xmas2026'}];
+const DECOR = [{id:'flowers', n:'Flower Pots', price:500}, {id:'lamp', n:'Street Lamp', price:2500}, {id:'flag', n:'Flag', price:6000}, {id:'gnome', n:'Burger Gnome', price:12000},
+  {id:'fountain', n:'Fountain', price:60000}, {id:'neon', n:'Neon Sign', price:250000}, {id:'statue', n:'Gold Statue', price:5e6}, {id:'xtree', n:'Christmas Tree', price:0, ev:'xmas2026'}];
+const JETPACK_PRICE = 25000;
+const MAX_ONLINE = 10;
