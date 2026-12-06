@@ -228,6 +228,7 @@ body.tuton #menu button,body.tuton #bag,body.tuton #emo{filter:grayscale(.7) bri
 <div id="cut"></div><div id="fade"></div>
 <div id="loading" class="o">COOKING...<i></i></div>
 <div id="start"><div class="snowf"></div><div id="logo" class="o">COOK<span>BURGERS</span></div><div class="box"><input id="nameIn" maxlength="16" placeholder="Your username" autocomplete="off"><div id="nameErr" class="o"></div><button id="play" class="btn o go">PLAY</button></div><div id="ver" class="o"></div></div>
+<script>window.__err=function(m){var l=document.getElementById('loading');if(l){l.innerHTML='<div style="font-size:20px;padding:20px;text-align:center">OOPS, SOMETHING BROKE<br><small style="font-family:Arial;font-size:13px">'+String(m).replace(/</g,'&lt;')+'</small><br><small style="font-family:Arial;font-size:12px">Send Claude a picture of this</small></div>';}};window.addEventListener('error',function(e){__err(e.message+' @'+(e.lineno||''))});window.addEventListener('unhandledrejection',function(e){__err(e.reason&&(e.reason.stack||e.reason.message)||e.reason)});setTimeout(function(){if(document.getElementById('loading'))__err('Still loading after 45 seconds')},45000);</script>
 <!--ASSETS-->
 <script>
 /*JS*/
