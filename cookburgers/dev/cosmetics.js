@@ -61,7 +61,8 @@ function buildBack(type){ const g = new THREE.Group(), s = 1/CH.scale, Bk = new 
 function animCos(g, t){ const u = g.userData; if (u.petObj && typeof animPet === 'function') animPet(g, t); if (u.hat && u.hat.userData.spin) u.hat.userData.spin.rotation.y = t*18; if (u.hat && u.hat.userData.bob) u.hat.userData.bob.position.y = .7 + Math.sin(t*3)*.04;
   if (u.backObj){ if (u.backObj.userData.wings) u.backObj.userData.wings.forEach(([w, sx]) => w.rotation.y = sx*(.25 + Math.sin(t*4)*.25)); if (u.backObj.userData.cape) u.backObj.userData.cape.rotation.x = .15 + Math.sin(t*3)*.06; } }
 PANELS.style = (b, t, tab='body') => {
-  t.textContent = 'LOCKER'; UI.lookTab = tab; W.lookCam = true; UI.onClose = () => { W.lookCam = false; };
+  t.textContent = 'LOCKER'; UI.lookTab = tab; W.lookCam = true; const tagsOf = () => { const u = W.player.userData; return [u.tag, u.ttag, u.ownerFx && u.ownerFx.badge].filter(Boolean); }; tagsOf().forEach(x => x.visible = false);  // your name tag would cover you
+  UI.onClose = () => { W.lookCam = false; tagsOf().forEach(x => x.visible = true); };
   const tabs = [['body','BODY'],['hat','HATS'],['face','FACE'],['back','BACK'],['pets','PETS'],['afk','AFK'],['titles','TITLES']];
   let h = `<div class="tabs">${tabs.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-lt="${k}">${n}</button>`).join('')}</div>`;
   const row = (k, list) => `<div class="srow"><b>${{skin:'SKIN', hair:'HAIR', shirt:'SHIRT', pants:'PANTS', hat:'HAT COLOR'}[k]}</b><div>${list.map(c => `<i class="dot ${S.look[k] === c ? 'on' : ''}" data-k="${k}" data-c="${c}" style="background:${hex(c)}"></i>`).join('')}</div></div>`;
