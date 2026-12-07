@@ -5150,7 +5150,7 @@ function nameTag(text, opt={}){ const t = canvasTex(512, 128, (x,W2,H) => { x.fo
 // owner look: golden crown with glowing jewels, rainbow name, gold sparkles circling + OWNER badge
 function addOwnerFx(g){ const u = g.userData; if (u.ownerFx) return; const parts = [];
   for (let i=0;i<14;i++){ const s = sprite(STARTEX, 0xffd86a, 1, .9); s.userData.o = i/14; g.add(s); parts.push(s); }
-  const badge = nameTag('OWNER', {col:'#ffe23b'}); badge.scale.set(1.6, .4, 1); badge.position.y = 3.25; g.add(badge);
+  const badge = nameTag('DEV', {col:'#ffe23b'}); badge.scale.set(1.6, .4, 1); badge.position.y = 3.25; g.add(badge);
   u.ownerFx = {parts, badge}; }
 function animOwnerFx(g, t){ const f = g.userData.ownerFx; if (!f) return; f.parts.forEach((s, i) => { const a = t*2 + s.userData.o*6.28, u2 = (t*.5 + s.userData.o)%1; s.position.set(Math.cos(a)*.9, .2 + u2*2.4, Math.sin(a)*.9); s.scale.setScalar(.22*Math.sin(u2*Math.PI)); s.material.color.setHSL((t*.2 + s.userData.o)%1, .9, .7); }); }
 
