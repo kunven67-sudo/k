@@ -269,7 +269,7 @@ export class Duel extends DurableObject {
       if (this.phase !== 'play' || this.watchers.size >= MAX_WATCH || !(this.allowWatch[0] && this.allowWatch[1])) { ws.send(JSON.stringify({t: 'end', why: this.phase !== 'play' ? 'This duel is not live' : this.watchers.size >= MAX_WATCH ? 'Too many people watching (max 20)' : 'They turned watching OFF'})); ws.close(); return new Response(null, {status: 101, webSocket: pair[0]}); }
       const w = {ws}; this.watchers.add(w); ws.addEventListener('message', ping);
       const bye = () => { if (this.watchers.delete(w)) this.watchCount(); }; ws.addEventListener('close', bye); ws.addEventListener('error', bye);
-      ws.send(JSON.stringify({t: 'watchStart', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name), score: this.score, carry: this.carry, pos: this.pl.map(q => q ? {x: q.x, z: q.z, f: q.f} : null), left: this.live ? Math.max(0, (this.roundEnd - Date.now()) / 1000) : ROUND}));
+      ws.send(JSON.stringify({t: 'watchStart', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name), looks: this.pl.map(q => q && q.look), titles: this.pl.map(q => q && q.title), score: this.score, carry: this.carry, pos: this.pl.map(q => q ? {x: q.x, z: q.z, f: q.f} : null), left: this.live ? Math.max(0, (this.roundEnd - Date.now()) / 1000) : ROUND}));
       this.watchCount(); return new Response(null, {status: 101, webSocket: pair[0]});
     }
     let side = this.pl.findIndex(p => p && p.tok === tok); if (side < 0) side = [0, 1].find(i => !this.pl[i] && !(this.away[i] && this.away[i].tok !== tok));
@@ -281,7 +281,7 @@ export class Duel extends DurableObject {
     ws.addEventListener('message', e => { if (ping(e)) return; try { this.onMsg(me, JSON.parse(e.data)); } catch (err) {} });
     const bye = () => this.gone(me); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     this.send(me, {t: 'hello', side, phase: this.phase});
-    if (back) { this.send(me, {t: 'resume', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name), score: this.score, carry: this.carry}); this.send(this.pl[1 - side], {t: 'oppBack'}); if (this.pausedLeft) { this.resumeRound(); } }
+    if (back) { this.send(me, {t: 'resume', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name), looks: this.pl.map(q => q && q.look), score: this.score, carry: this.carry, live: this.live}); this.send(this.pl[1 - side], {t: 'oppBack'}); if (this.pausedLeft) { this.resumeRound(); } }
     else if (this.pl[0] && this.pl[1] && this.phase === 'wait') { this.phase = 'setup'; this.state(); }
     else if (this.phase === 'wait') setTimeout(() => { if (this.phase === 'wait') { this.all({t: 'end', why: 'The other player did not come'}); this.phase = 'over'; } }, 25000);
     return new Response(null, {status: 101, webSocket: pair[0]});
@@ -303,6 +303,7 @@ export class Duel extends DurableObject {
   }
   onMsg(p, m) {
     const i = p.side, o = this.pl[1 - i], now = Date.now();
+    if (m.t === 'look'){ p.look = m.look || {}; p.title = String(m.title || '').slice(0, 30); const s = {t: 'look', side: i, look: p.look, name: p.name, title: p.title}; this.send(o, s); for (const w of this.watchers) try { w.ws.send(JSON.stringify(s)); } catch (e) {} return; }
     if (this.phase === 'setup') {
       if (m.t === 'decline') { this.phase = 'over'; this.send(o, {t: 'end', why: p.name + ' said DECLINE'}); this.send(p, {t: 'end', why: 'You declined'}); return; }
       if (m.t === 'mode' && (m.m === 'b' || m.m === 'bm')) { this.mode = m.m; this.acc = [false, false]; this.lock = [now + 2000, now + 2000]; this.state(); return; }

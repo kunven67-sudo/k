@@ -1,5 +1,6 @@
 // ================= COOK BURGERS: game data =================
 const VERSION = '0.2.0';
+const PANELS = {}; // every menu screen (filled in by ui.js, net.js, plaza.js, duel.js)
 const UPDATES = [
   {v:'0.2.0', date:'2026-12-06', items:[
     'BIG LOOKS UPGRADE: real 3D characters with real animations, real grass/wood/stone, soft lighting, glow',

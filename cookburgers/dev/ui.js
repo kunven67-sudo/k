@@ -123,7 +123,6 @@ function openPanel(name, arg){
   UI.onClose = null; UI.panel = name; UI.arg = arg; const body = $('#pbody'), title = $('#ptitle'); $('#panelbg').className = 'on' + (name === 'style' ? ' low' : '');
   const fn = PANELS[name]; if (fn) fn(body, title, arg);
 }
-const PANELS = {};
 PANELS.pot = (b, t) => {
   t.textContent = 'THE POT'; const P = POTS.find(p => p.id === S.pot);
   let h = `<div class="sub">${P.n}: ${P.info}. Boil time ${boilTime().toFixed(1)}s${XMAS() ? '<br><b style="color:#5ab8ff">CHRISTMAS: every pot has 5% FROSTED chance (x5)</b>' : ''}</div>`;
