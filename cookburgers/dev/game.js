@@ -480,7 +480,7 @@ function doRebirth(){
     const eter = S.shelf.filter(x => x.id === 'eternal');
     const kp = S.perks.keeppot ? {pot:S.pot, dice:S.dice, owned:S.owned} : {};
     S = Object.assign(newSave(), keep, kp); S.shelf = [{id:'classic', lv:1, mut:null, k:S.nextK++}, ...eter]; if (S.perks.start) S.coins = 5000;
-    setPot(); setDice(); refreshShelf(); save(); toast('Welcome back, chef. Everything makes more money now!', '#ff6af0');
+    setPot(); setDice(); refreshShelf(); save(); toast('Rebirth done. Everything makes more money now.', '#ff6af0');
   });
 }
 // ---------- main loop ----------
@@ -509,9 +509,9 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 async function start(){
-  load(); window.__lp(10, 'Firing up the grill...'); const tip = document.getElementById('ltip'); if (tip) tip.textContent = 'TIP: ' + TIPS[Math.floor(Math.random()*TIPS.length)];
-  initRenderer(); window.__lp(30, 'Washing the lettuce...');
-  await Promise.all([loadTextures(), loadChars()]); window.__lp(70, 'Stacking the buns...');
+  load(); window.__lp(10, 'Loading...'); const tip = document.getElementById('ltip'); if (tip) tip.textContent = 'TIP: ' + TIPS[Math.floor(Math.random()*TIPS.length)];
+  initRenderer(); window.__lp(30, 'Loading the world...');
+  await Promise.all([loadTextures(), loadChars()]); window.__lp(70, 'Building your kitchen...');
   buildHome(); setPot(); setDice(); buildPlayer(); refreshShelf(); setupGift(); window.__lp(95, 'Almost ready...');
   if (XMAS()) makeSnow();
   const sh = new THREE.Shape(); sh.moveTo(-.25, 1.3); sh.lineTo(.25, 1.3); sh.lineTo(.25, 1.9); sh.lineTo(.55, 1.9); sh.lineTo(0, 2.5); sh.lineTo(-.55, 1.9); sh.lineTo(-.25, 1.9);

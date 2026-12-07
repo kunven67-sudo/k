@@ -4,13 +4,13 @@ const TUT_STEPS = [
   {id:'move', txt:'Move with the stick! Put your thumb on the left side and drag', finger:'joy', allow:[]},
   {id:'roll', txt:'Walk to the DICE and press ROLL to get a burger recipe', target:[4.2, 2], btn:'#act', allow:['act:roll']},
   {id:'portal', txt:'Step on the ZONES portal, then pick FARM', target:[-3.4, 7.4], allow:['portal', 'zone0'], pfinger:'[data-z="0"]'},
-  {id:'catch', txt:'Catch the GLOWING runners! Follow the yellow arrow and press NET', btn:'#act', allow:['act:net']},
+  {id:'catch', txt:'Catch the glowing runners: follow the yellow arrow, get close, press NET', btn:'#act', allow:['act:net']},
   {id:'gohome', txt:'You got everything! Walk to the HOME portal', zt:[0, 19], allow:['act:net', 'home']},
   {id:'boil', txt:'Walk to the POT and press BOIL', target:[-4.2, 2], btn:'#act', allow:['act:boil', 'cook'], pfinger:'[data-cook="classic"]'},
-  {id:'wait', txt:'Boiling... watch your burger jump on the shelf!', allow:[]},
-  {id:'money', txt:'Every burger on your shelf makes coins FOREVER. Even when the game is closed!', point:'#coins', next:1, allow:[]},
+  {id:'wait', txt:'Boiling... it goes on your shelf when it is done.', allow:[]},
+  {id:'money', txt:'Burgers on your shelf make coins all the time, even when the game is closed.', point:'#coins', next:1, allow:[]},
   {id:'merge', txt:'Walk to your SHELF. Tap both Classic Burgers, then MERGE to level up!', target:[0, -3.2], btn:'#act', allow:['act:shelf', 'shelfcell', 'merge'], pfinger:'#merge,.cell[data-id="classic"]:not(.sel)'},
-  {id:'done', txt:'You are a real chef now! Here is a FREE starter burger', next:1, allow:[]},
+  {id:'done', txt:'Tutorial done. Here is a free burger to start you off.', next:1, allow:[]},
 ];
 const TU = {el:null, finger:null, ring:null, arr3:null, t:0, moved:0};
 function tutOn(){ return S.tut > 0 && S.tut < 99; }
@@ -68,8 +68,8 @@ function tutFrame(dt){
   let near = false;
   if (tgt){ TU.ring.position.copy(tgt); TU.arr3.position.y = 3.2 + Math.abs(Math.sin(TU.t*4))*.6; TU.ring.children[0].scale.setScalar(1 + Math.sin(TU.t*5)*.08); near = W.pl.pos.distanceTo(tgt) < 3.2;
     // arrow at the edge of the screen when the target is off screen
-    const v = tgt.clone().setY(1).project(W.cam); const off = Math.abs(v.x) > .9 || Math.abs(v.y) > .85 || v.z > 1;
-    const ed = TU.edge; if (off){ const ang = Math.atan2(-v.y * (v.z > 1 ? -1 : 1), v.x * (v.z > 1 ? -1 : 1)); const R2 = Math.min(innerWidth, innerHeight)*.38; ed.style.display = ''; ed.style.transform = `translate(${innerWidth/2 + Math.cos(ang)*R2 - 30}px, ${innerHeight/2 + Math.sin(ang)*R2 - 30}px) rotate(${ang}rad)`; } else ed.style.display = 'none';
+    const v = tgt.clone().setY(1).project(W.cam); const off = Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1;
+    const ed = TU.edge; if (off){ const ang = Math.atan2(tgt.z - W.pl.pos.z, tgt.x - W.pl.pos.x), R2 = Math.min(innerWidth, innerHeight)*.36; ed.style.display = ''; ed.style.transform = `translate(${innerWidth/2 + Math.cos(ang)*R2 - 30}px, ${innerHeight/2 + Math.sin(ang)*R2 - 30}px) rotate(${ang}rad)`; } else ed.style.display = 'none';
   } else TU.edge.style.display = 'none';
   // finger: on a panel button, on the big button when you are close, or on the joystick
   const f = TU.finger; let el = null, mode = 'tap';
@@ -77,7 +77,7 @@ function tutFrame(dt){
   else if (!UI.panel && st.btn && (near || st.id === 'catch')) el = document.querySelector(st.btn);
   else if (st.point) el = document.querySelector(st.point);
   if (st.finger === 'joy'){ f.style.display = ''; const x = 90 + Math.sin(TU.t*2.2)*40, y = innerHeight - 170 + Math.cos(TU.t*2.2)*14; f.style.transform = `translate(${x}px, ${y}px)`; f.className = ''; }
-  else if (el && el.offsetParent !== null){ const r = el.getBoundingClientRect(); f.style.display = ''; f.style.transform = `translate(${r.left + r.width/2 - 18}px, ${r.top + r.height/2 - 6}px)`; f.className = 'tap'; }
+  else if (el && el.getClientRects().length && getComputedStyle(el).display !== 'none'){ const r = el.getBoundingClientRect(); f.style.display = ''; f.style.transform = `translate(${r.left + r.width/2 - 18}px, ${r.top + r.height/2 - 6}px)`; f.className = 'tap'; }
   else f.style.display = 'none';
 }
 // first time tips (plaza, trade, duel)

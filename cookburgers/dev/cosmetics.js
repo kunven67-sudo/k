@@ -55,7 +55,7 @@ function buildBack(type){ const g = new THREE.Group(), s = 1/CH.scale, Bk = new 
   if (type === 'wings' || type === 'dragonw'){ for (const sx of [-1,1]){ const w = new THREE.Group(); for (let i=0;i<4;i++){ const f = ms(G.sph, tm(type === 'wings' ? 0xffffff : 0x2a8a4a, {roughness:.6})); f.scale.set(.1, .42 - i*.06, .05); f.position.set(sx*(.15 + i*.12), .05 + i*.05, 0); f.rotation.z = -sx*(.9 + i*.15); w.add(f); } Bk.add(w); (g.userData.wings = g.userData.wings || []).push([w, sx]); } }
   return g; }
 function animCos(g, t){ const u = g.userData; if (u.hat && u.hat.userData.spin) u.hat.userData.spin.rotation.y = t*18; if (u.hat && u.hat.userData.bob) u.hat.userData.bob.position.y = .7 + Math.sin(t*3)*.04;
-  if (u.backObj){ if (u.backObj.userData.wings) u.backObj.userData.wings.forEach(([w, sx]) => w.rotation.y = sx*Math.sin(t*6)*.3); if (u.backObj.userData.cape) u.backObj.userData.cape.rotation.x = .15 + Math.sin(t*3)*.06; } }
+  if (u.backObj){ if (u.backObj.userData.wings) u.backObj.userData.wings.forEach(([w, sx]) => w.rotation.y = sx*(.25 + Math.sin(t*4)*.25)); if (u.backObj.userData.cape) u.backObj.userData.cape.rotation.x = .15 + Math.sin(t*3)*.06; } }
 PANELS.style = (b, t, tab='body') => {
   t.textContent = 'LOCKER'; UI.lookTab = tab; W.lookCam = true; UI.onClose = () => { W.lookCam = false; };
   const tabs = [['body','BODY'],['hat','HATS'],['face','FACE'],['back','BACK'],['afk','AFK'],['titles','TITLES']];
