@@ -155,6 +155,11 @@ li{margin:5px 0}
 #play{font-size:34px;width:100%;padding:12px;animation:pulse 1s infinite alternate}
 @keyframes pulse{to{transform:scale(1.06)}}
 #nameErr{font-size:14px;min-height:18px}
+#menu button.dot::after{content:'';position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#ff3a3a;border:3px solid #1a0b2b;animation:cwin .5s infinite alternate}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.dd{background:#fff4dc;border:3px solid #1a0b2b;border-radius:12px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.dd b{font-size:13px;color:#fff}.dd small{font-size:11px;color:#1a0b2b;text-align:center}.dd.got{opacity:.45}.dd.now{background:#ffe23b;animation:cwin .6s infinite alternate}
+.dd .dcoin{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8c0,#ffd23a 40%,#c8840a);border:3px solid #8a5200}.crate3d.mini{width:34px;height:34px}
+.qbar{height:12px;background:#1a0b2b;border-radius:8px;overflow:hidden;margin:4px 0}.qbar i{display:block;height:100%;background:linear-gradient(90deg,#3ac06a,#9aff6a)}
 .crateo{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(40,10,70,.85),rgba(10,0,20,.95));transition:opacity .4s}.crateo.out{opacity:0}
 .crateo .ct{font-size:34px;color:var(--c);margin-bottom:18px}
 .crateo .strip{position:relative;width:100%;height:150px;overflow:hidden;background:#1a0b2b;border-top:5px solid var(--c);border-bottom:5px solid var(--c)}
@@ -163,8 +168,8 @@ li{margin:5px 0}
 .crateo .cc{flex:none;width:104px;height:124px;margin:0 4px;border-radius:14px;background:linear-gradient(#2a1a40,#120a20);border:4px solid var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 -30px 40px -20px var(--r)}
 .crateo .cc .th{width:78px;height:78px}.crateo .cc b{font-size:12px;color:var(--r)}
 .crateo .cc.win{animation:cwin .6s ease infinite alternate;box-shadow:0 0 40px var(--r)}@keyframes cwin{to{transform:scale(1.12)}}
-.crow .crate3d{width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,var(--c),#5a2a0a);border:3px solid #1a0b2b;position:relative;box-shadow:inset 0 0 0 6px rgba(255,255,255,.18)}
-.crow .crate3d i{position:absolute;left:0;right:0;top:44%;height:7px;background:#1a0b2b}
+.crate3d{width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,var(--c),#5a2a0a);border:3px solid #1a0b2b;position:relative;box-shadow:inset 0 0 0 6px rgba(255,255,255,.18)}
+.crate3d i{position:absolute;left:0;right:0;top:44%;height:7px;background:#1a0b2b}
 .slotm{background:linear-gradient(#ff4a8a,#a01a4a);border:5px solid #1a0b2b;border-radius:22px;padding:12px;margin:6px 0 10px;box-shadow:0 6px 0 #1a0b2b}
 .reels{display:flex;gap:8px;justify-content:center}.reel{width:84px;height:80px;overflow:hidden;background:#fff8e8;border:4px solid #1a0b2b;border-radius:12px;transition:transform .15s}.reel.stop{transform:scale(1.08)}
 .reel .sym{height:80px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -14px 20px -12px var(--r)}.reel .sym .th{width:64px;height:64px}

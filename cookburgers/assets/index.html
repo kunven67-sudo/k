@@ -155,6 +155,11 @@ li{margin:5px 0}
 #play{font-size:34px;width:100%;padding:12px;animation:pulse 1s infinite alternate}
 @keyframes pulse{to{transform:scale(1.06)}}
 #nameErr{font-size:14px;min-height:18px}
+#menu button.dot::after{content:'';position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#ff3a3a;border:3px solid #1a0b2b;animation:cwin .5s infinite alternate}
+.days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.dd{background:#fff4dc;border:3px solid #1a0b2b;border-radius:12px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.dd b{font-size:13px;color:#fff}.dd small{font-size:11px;color:#1a0b2b;text-align:center}.dd.got{opacity:.45}.dd.now{background:#ffe23b;animation:cwin .6s infinite alternate}
+.dd .dcoin{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8c0,#ffd23a 40%,#c8840a);border:3px solid #8a5200}.crate3d.mini{width:34px;height:34px}
+.qbar{height:12px;background:#1a0b2b;border-radius:8px;overflow:hidden;margin:4px 0}.qbar i{display:block;height:100%;background:linear-gradient(90deg,#3ac06a,#9aff6a)}
 .crateo{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(40,10,70,.85),rgba(10,0,20,.95));transition:opacity .4s}.crateo.out{opacity:0}
 .crateo .ct{font-size:34px;color:var(--c);margin-bottom:18px}
 .crateo .strip{position:relative;width:100%;height:150px;overflow:hidden;background:#1a0b2b;border-top:5px solid var(--c);border-bottom:5px solid var(--c)}
@@ -163,8 +168,8 @@ li{margin:5px 0}
 .crateo .cc{flex:none;width:104px;height:124px;margin:0 4px;border-radius:14px;background:linear-gradient(#2a1a40,#120a20);border:4px solid var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 -30px 40px -20px var(--r)}
 .crateo .cc .th{width:78px;height:78px}.crateo .cc b{font-size:12px;color:var(--r)}
 .crateo .cc.win{animation:cwin .6s ease infinite alternate;box-shadow:0 0 40px var(--r)}@keyframes cwin{to{transform:scale(1.12)}}
-.crow .crate3d{width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,var(--c),#5a2a0a);border:3px solid #1a0b2b;position:relative;box-shadow:inset 0 0 0 6px rgba(255,255,255,.18)}
-.crow .crate3d i{position:absolute;left:0;right:0;top:44%;height:7px;background:#1a0b2b}
+.crate3d{width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,var(--c),#5a2a0a);border:3px solid #1a0b2b;position:relative;box-shadow:inset 0 0 0 6px rgba(255,255,255,.18)}
+.crate3d i{position:absolute;left:0;right:0;top:44%;height:7px;background:#1a0b2b}
 .slotm{background:linear-gradient(#ff4a8a,#a01a4a);border:5px solid #1a0b2b;border-radius:22px;padding:12px;margin:6px 0 10px;box-shadow:0 6px 0 #1a0b2b}
 .reels{display:flex;gap:8px;justify-content:center}.reel{width:84px;height:80px;overflow:hidden;background:#fff8e8;border:4px solid #1a0b2b;border-radius:12px;transition:transform .15s}.reel.stop{transform:scale(1.08)}
 .reel .sym{height:80px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -14px 20px -12px var(--r)}.reel .sym .th{width:64px;height:64px}
@@ -4872,6 +4877,7 @@ function applyLook(g, look){
   const ht = look.hatType || 'none';
   if (ht !== 'none' && !(u.body === 'chef' && ht === 'chef')){ u.hat = buildHat(ht, look.hat ?? 0xe8c020); u.headAnchor.add(u.hat); }
   if (u.faceObj){ u.headAnchor.remove(u.faceObj); u.faceObj = null; } if (look.face && look.face !== 'none'){ u.faceObj = buildFace(look.face); u.headAnchor.add(u.faceObj); }
+  if (u.petObj){ g.remove(u.petObj); u.petObj = null; } if (look.pet && look.pet !== 'none' && typeof buildPet === 'function'){ u.petObj = buildPet(look.pet); if (u.petObj) g.add(u.petObj); }
   if (u.backObj){ u.bones.Torso.remove(u.backObj); u.backObj = null; } if (look.back && look.back !== 'none'){ u.backObj = buildBack(look.back); u.bones.Torso.add(u.backObj); }
 }
 // ---------- animation ----------
@@ -4966,7 +4972,7 @@ const EMOTES = [
 ];
 // how long each emote plays (music emotes stop when the music does)
 const EMOTE_LEN = {debug:1e9, afk_sit:1e9, afk_sleep:1e9, afk_phone:1e9, afk_juggle:1e9, afk_meditate:1e9, wave:3, cheer:2.6, default:7.2, dance:16, floss:9, electro:16, flex:3, spin:1.6, takel:12.5, spinglitch:3, snowball:1.1};
-function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (id === 'cheer') playShot(g, 'Victory'); if (id === 'takel') addLHand(g); }
+function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (typeof W !== 'undefined' && g === W.player && !/^afk|debug/.test(id)) questAdd('emote', 1); if (id === 'cheer') playShot(g, 'Victory'); if (id === 'takel') addLHand(g); }
 function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); u.bones.UpperArmR.scale.setScalar(1); u.bones.FistR.scale.setScalar(1); if (u.lhand){ u.lhand.visible = false; } if (u.phone) u.phone.visible = false; if (u.jug) u.jug.forEach(x => x.visible = false); if (u.onEmoteEnd) u.onEmoteEnd(); }
 // the L: index finger up + thumb out, on the right fist (only shows during Take the L)
 function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .3, 4, 10), m); idx.position.set(0, .24, .05); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.056, .2, 4, 10), m); th.rotation.z = Math.PI/2; th.position.set(-.17, .05, .05); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }
@@ -5114,17 +5120,18 @@ function buildBack(type){ const g = new THREE.Group(), s = 1/CH.scale, Bk = new 
   if (type === 'cape' || type === 'goldcape'){ const cg = new THREE.PlaneGeometry(.75, 1, 6, 8); const cp = new THREE.Mesh(cg, tm(type === 'cape' ? 0xc8101a : 0xffc81f, {side:THREE.DoubleSide, roughness:.6, metalness:type === 'cape' ? 0 : .6})); cp.position.set(0, -.45, -.05); cp.rotation.x = .12; Bk.add(cp); g.userData.cape = cp; }
   if (type === 'wings' || type === 'dragonw'){ for (const sx of [-1,1]){ const w = new THREE.Group(); for (let i=0;i<4;i++){ const f = ms(G.sph, tm(type === 'wings' ? 0xffffff : 0x2a8a4a, {roughness:.6})); f.scale.set(.1, .42 - i*.06, .05); f.position.set(sx*(.15 + i*.12), .05 + i*.05, 0); f.rotation.z = -sx*(.9 + i*.15); w.add(f); } Bk.add(w); (g.userData.wings = g.userData.wings || []).push([w, sx]); } }
   return g; }
-function animCos(g, t){ const u = g.userData; if (u.hat && u.hat.userData.spin) u.hat.userData.spin.rotation.y = t*18; if (u.hat && u.hat.userData.bob) u.hat.userData.bob.position.y = .7 + Math.sin(t*3)*.04;
+function animCos(g, t){ const u = g.userData; if (u.petObj && typeof animPet === 'function') animPet(g, t); if (u.hat && u.hat.userData.spin) u.hat.userData.spin.rotation.y = t*18; if (u.hat && u.hat.userData.bob) u.hat.userData.bob.position.y = .7 + Math.sin(t*3)*.04;
   if (u.backObj){ if (u.backObj.userData.wings) u.backObj.userData.wings.forEach(([w, sx]) => w.rotation.y = sx*(.25 + Math.sin(t*4)*.25)); if (u.backObj.userData.cape) u.backObj.userData.cape.rotation.x = .15 + Math.sin(t*3)*.06; } }
 PANELS.style = (b, t, tab='body') => {
   t.textContent = 'LOCKER'; UI.lookTab = tab; W.lookCam = true; UI.onClose = () => { W.lookCam = false; };
-  const tabs = [['body','BODY'],['hat','HATS'],['face','FACE'],['back','BACK'],['afk','AFK'],['titles','TITLES']];
+  const tabs = [['body','BODY'],['hat','HATS'],['face','FACE'],['back','BACK'],['pets','PETS'],['afk','AFK'],['titles','TITLES']];
   let h = `<div class="tabs">${tabs.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-lt="${k}">${n}</button>`).join('')}</div>`;
   const row = (k, list) => `<div class="srow"><b>${{skin:'SKIN', hair:'HAIR', shirt:'SHIRT', pants:'PANTS', hat:'HAT COLOR'}[k]}</b><div>${list.map(c => `<i class="dot ${S.look[k] === c ? 'on' : ''}" data-k="${k}" data-c="${c}" style="background:${hex(c)}"></i>`).join('')}</div></div>`;
   if (tab === 'body') h += `<div class="srow"><b>BODY</b><div>${BODIES.map(x => `<button class="hb ${S.look.body === x.id ? 'on' : ''}" data-body="${x.id}">${x.n.toUpperCase()}</button>`).join('')}</div></div>` + `<div class="srow"><b>EYES</b><div>${[['dark','DARK'],['white','WHITE']].map(([id, n]) => `<button class="hb ${(S.look.eyes || 'dark') === id ? 'on' : ''}" data-eyes="${id}">${n}</button>`).join('')}</div></div>` + row('skin', SKINS) + row('hair', HAIRS) + row('shirt', COLS) + row('pants', COLS);
   const slotKey = {hat:'hatType', face:'face', back:'back'}[tab];
   if (slotKey){ if (tab === 'hat') h += row('hat', COLS); h += `<div class="lgrid">${COS[tab].filter(x => !x.ev || eventOn(x.ev) || cosOwned(tab, x.id)).map(x => { const own = cosOwned(tab, x.id), on = (S.look[slotKey] || 'none') === x.id; return `<button class="lc ${on ? 'on' : ''} ${own ? '' : 'lock'}" data-cos="${x.id}"><b>${x.n}</b>${x.ev ? '<i class="lim">LIMITED</i>' : ''}<small>${on ? 'WEARING' : own ? 'WEAR' : fmt(x.price)}</small></button>`; }).join('')}</div>`; }
   if (tab === 'afk') h += `<div class="sub">Stand still for 20 seconds and your character does this.</div><div class="lgrid">${AFKS.map(x => { const own = !x.price || (S.cos && S.cos['afk:' + x.id]), on = (S.afk || 'sit') === x.id; return `<button class="lc ${on ? 'on' : ''} ${own ? '' : 'lock'}" data-afk="${x.id}"><b>${x.n}</b><small>${on ? 'USING' : own ? 'USE' : fmt(x.price)}</small></button>`; }).join('')}</div><button class="btn o wide" id="afkTry">TRY IT NOW</button>`;
+  if (tab === 'pets') h += `<div class="sub">A burger buddy follows you everywhere (everyone online sees it) and dances when you emote.</div><div class="lgrid">${PETS.filter(x => !x.ev || eventOn(x.ev) || (S.cos && S.cos['pet:' + x.id])).map(x => { const own = !x.price || (S.cos && S.cos['pet:' + x.id]), on = (S.look.pet || 'none') === x.id; return `<button class="lc ${on ? 'on' : ''} ${own ? '' : 'lock'}" data-pet="${x.id}"><b>${x.n}</b>${x.ev ? '<i class="lim">LIMITED</i>' : ''}<small>${on ? 'WEARING' : own ? 'USE' : fmt(x.price)}</small></button>`; }).join('')}</div>`;
   if (tab === 'titles'){ closePanel(); openPanel('titles'); return; }
   b.innerHTML = h; const re = () => { buildPlayer(); save(); PANELS.style(b, t, tab); NET.sendLook && NET.sendLook(); };
   const buy = (key, price) => { if (S.coins < price){ sfx('bonk2', .4); toast('Need ' + fmt(price) + ' coins'); return false; } S.coins -= price; (S.cos = S.cos || {})[key] = 1; sfx('bell2', .8); coinTick(); return true; };
@@ -5133,6 +5140,7 @@ PANELS.style = (b, t, tab='body') => {
   b.querySelectorAll('[data-eyes]').forEach(x => x.onclick = () => { S.look.eyes = x.dataset.eyes; sfx('click', .5); re(); });
   b.querySelectorAll('[data-body]').forEach(x => x.onclick = () => { S.look.body = x.dataset.body; sfx('plop', .5); re(); });
   b.querySelectorAll('[data-cos]').forEach(x => x.onclick = () => { const id = x.dataset.cos, it = COS[tab].find(q => q.id === id); if (!cosOwned(tab, id) && !buy(tab + ':' + id, it.price)) return; S.look[slotKey] = id; sfx('plop', .6); re(); });
+  b.querySelectorAll('[data-pet]').forEach(x => x.onclick = () => { const it = PETS.find(q => q.id === x.dataset.pet); if (it.price && !(S.cos && S.cos['pet:' + it.id]) && !buy('pet:' + it.id, it.price)) return; S.look.pet = it.id; sfx('plop', .6); re(); });
   b.querySelectorAll('[data-afk]').forEach(x => x.onclick = () => { const it = AFKS.find(q => q.id === x.dataset.afk); if (it.price && !(S.cos && S.cos['afk:' + it.id]) && !buy('afk:' + it.id, it.price)) return; S.afk = it.id; save(); PANELS.style(b, t, tab); });
   if ($('#afkTry')) $('#afkTry').onclick = () => { closePanel(); startEmote(W.player, 'afk_' + (S.afk || 'sit')); };
 };
@@ -5980,7 +5988,7 @@ function startBoil(id){
   closePanel(); updateHud(); tutEvent('boil');
 }
 function finishBoil(){
-  const b = W.boil; W.boil = null;
+  const b = W.boil; W.boil = null; questAdd('cook', 1);
   const it = {id:b.id, lv:1, mut:b.mut, k:S.nextK++};
   if (b.eternal){ it.stage = 0; it.layers = 1; S.eternals++; }
   S.shelf.push(it); const isNew = !S.book[b.id]; S.book[b.id] = 1;
@@ -6011,7 +6019,7 @@ function doMerge(ka, kb){
   refreshShelf(it.k); closePanel(); popCard(it, isNew, r.type === 'secret' ? 'SECRET BURGER!' : 'MERGED! LEVEL ' + it.lv);
   save(); NET.reportSoon && NET.reportSoon(); tutEvent('merged');
 }
-function sellBurger(k){ const i = S.shelf.findIndex(x => x.k === k); if (i < 0) return; const it = S.shelf[i]; const v = burgerInc(it) * rbMult() * 30; S.coins += v; S.shelf.splice(i, 1); sfx('bell1', .7); coinTick(); toast('Sold for ' + fmt(v) + ' coins'); refreshShelf(); save(); NET.reportSoon && NET.reportSoon(); }
+function sellBurger(k){ questAdd('sell', 1); const i = S.shelf.findIndex(x => x.k === k); if (i < 0) return; const it = S.shelf[i]; const v = burgerInc(it) * rbMult() * 30; S.coins += v; S.shelf.splice(i, 1); sfx('bell1', .7); coinTick(); toast('Sold for ' + fmt(v) + ' coins'); refreshShelf(); save(); NET.reportSoon && NET.reportSoon(); }
 function eternalUpCost(it){ return 1e9 * Math.pow(2.2, (it.layers - 1) + (it.stage||0)*10); }
 function eternalUp(k){ const it = S.shelf.find(x => x.k === k); if (!it) return; const c = eternalUpCost(it); if (S.coins < c) { toast('Not enough coins'); return; }
   S.coins -= c; if (it.layers < 10) it.layers++; else if (it.stage < 2){ it.stage++; it.layers = 1; eternalCutscene(true); }
@@ -6098,6 +6106,7 @@ function doRoll(){
   const D = DICE.find(d => d.id === S.dice); W.diceCd = D.cd; W.diceAnim = {t:0, res:rollRecipe()}; sfx('wood', .8); setTimeout(() => sfx('wood', .6, 1.2), 250); setTimeout(() => sfx('wood', .5, 1.4), 500);
 }
 function diceDone(res){
+  questAdd('roll', 1);
   if (S.recipes.includes(res.id)){ toast('Rolled ' + res.n + ' again. You already have that recipe!', '#ffb8b8', 3); sfx('bonk2', .6); updateHud(); const p0 = W.pl; if (W.mode === 'home' && p0.ground > 1 && p0.y <= p0.ground + .05){ p0.vy = 13; startEmote(W.player, 'spinglitch'); S.stats.spin = 1; } return; }
   S.recipes.push(res.id); res.ing.forEach(i => S.seen[i] = 1);
   sfx(RORDER.indexOf(res.r) >= 3 ? 'bell3' : 'bell1', .7);
@@ -6193,6 +6202,7 @@ function swingNet(){
         caught++; r.userData.caught = .001; const ing = r.userData.ing; const fresh = !S.seen[ing] && ing !== 'core'; r.userData.fresh = fresh; if (fresh) catchNew(ing);
         if (ing === 'core'){ S.cores++; toast('ETERNAL CORE!!', '#fff2a0'); sfx('boom', .7); }
         else S.bag[ing] = (S.bag[ing]||0) + 1;
+        questAdd('catch', 1);
         S.seen[ing] = 1; sfx('plop', .9, 1 + caught*.1); floatText('+' + ING[ing].n, r.position.clone().setY(2.2), need(ing) ? '#ffe23b' : '#fff');
         updateHud(); tutEvent('caught');
       } else if (N.slow && d < N.range + 1.5) r.userData.slow = 2.5;
@@ -6389,7 +6399,7 @@ function frame(now){
   else if (W.mode === 'plaza' && typeof updatePlaza === 'function') updatePlaza(dt);
   else if (W.mode === 'duel' && typeof updateOnlineDuel === 'function') updateOnlineDuel(dt);
   if (W.mode !== 'zone') W.arrow.visible = false;
-  S.played += dt;
+  S.played += dt; questAdd('play', dt);
   const inc = ips(); S.coins += inc*dt; if (S.coins > S.best) S.best = S.coins;
   updateWeather(dt); updateBalls(dt);
   animPlayer(T, dt); animBase(T, dt); animShelves(T, dt);
@@ -6665,7 +6675,7 @@ function duelOver(m){
   DUO.over = true; DUO.phase = 'over'; DUO.live = false; W.pl.carry = false;
   if (DUO.watch){ bigText(((DUO.names || [])[m.winner] || '?') + ' WINS!', '#ffe23b'); setTimeout(() => { duelLeave(); goHome(); }, 3500); return; }
   const won = m.winner === DUO.side, mine = m.bets[DUO.side], theirs = m.bets[1 - DUO.side];
-  if (won){ const it = {id:theirs.id, lv:theirs.lv || 1, mut:theirs.mut || null, k:S.nextK++}; if (BID[it.id] && it.id !== 'ownerb'){ S.shelf.push(it); S.book[it.id] = 1; } S.dwins++; crazy(it, 'won');
+  if (won){ questAdd('duel', 1); const it = {id:theirs.id, lv:theirs.lv || 1, mut:theirs.mut || null, k:S.nextK++}; if (BID[it.id] && it.id !== 'ownerb'){ S.shelf.push(it); S.book[it.id] = 1; } S.dwins++; crazy(it, 'won');
     bigText('YOU WIN!', '#5aff6a'); sfx('bell3', 1); setTimeout(() => sfx('boom', .5), 300); }
   else { const i = S.shelf.findIndex(x => x.k === mine.k); if (i >= 0) S.shelf.splice(i, 1); S.dlosses++; bigText('YOU LOST', '#ff5a5a'); sfx('slam', .8); }
   S.duelBet = null; refreshShelf(); save(); NET.reportSoon(); addRecent(DUO.opp);
@@ -6989,6 +6999,59 @@ PANELS.casino = (b, t, tab='crates') => { t.textContent = 'LUCK'; UI.luckTab = t
   if ($('#wpay')) $('#wpay').onclick = () => spinWheel(false);
 };
 
+// ================= COOK BURGERS: daily rewards (7-day streak), daily quests (3 new every day), burger pets =================
+function dayKey(off=0){ const d = new Date(Date.now() + off*864e5); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+const DAILY = [{k:5, n:'COINS'}, {k:10, n:'COINS'}, {crate:'basic', n:'BURGER CRATE'}, {k:20, n:'COINS'}, {crate:'gold', n:'GOLDEN CRATE'}, {k:40, n:'COINS'}, {crate:'galaxy', n:'GALAXY CRATE', pet:1}];
+function dailyState(){ const d = S.daily || (S.daily = {last:'', streak:0}); if (d.last && d.last !== dayKey() && d.last !== dayKey(-1)) d.streak = 0; return d; }
+function dailyReady(){ return dailyState().last !== dayKey(); }
+function claimDaily(){ const d = dailyState(); if (!dailyReady()) return; const day = d.streak % 7, r = DAILY[day]; d.streak++; d.last = dayKey(); save();
+  if (r.k){ const v = luckBase()*r.k; S.coins += v; coinTick(); sfx('bell2', .8); bigWin('DAY ' + (day + 1), '+' + fmt(v) + ' coins'); }
+  if (r.pet){ const left = PETS.filter(p => p.price && !(S.cos && S.cos['pet:' + p.id])); if (left.length){ const p = left[Math.floor(Math.random()*left.length)]; (S.cos = S.cos || {})['pet:' + p.id] = 1; setTimeout(() => toast('BONUS: you got the ' + p.n + ' pet! (LOOK > PETS)', '#7aff9a', 5), 7500); } }
+  if (r.crate) openCrate(CRATES.find(c => c.id === r.crate), true); else if (UI.panel === 'daily') PANELS.daily($('#pbody'), $('#ptitle'));
+  updateDailyDot(); }
+// ---- quests: same 3 for everyone each day (picked from the date) ----
+const QUESTS = [
+  {id:'catch', n:'Catch {n} ingredients', ns:[15, 30, 60], k:6}, {id:'cook', n:'Cook {n} burgers', ns:[2, 4, 8], k:8}, {id:'roll', n:'Roll the dice {n} times', ns:[3, 6, 10], k:5},
+  {id:'sell', n:'Sell {n} burgers', ns:[1, 3, 5], k:5}, {id:'emote', n:'Do {n} emotes', ns:[3, 6, 10], k:3}, {id:'play', n:'Play for {n} minutes', ns:[10, 20, 40], k:6, min:1},
+  {id:'luck', n:'Try your LUCK {n} times', ns:[2, 4, 8], k:5}, {id:'duel', n:'Win {n} duel', ns:[1, 1, 2], k:12}];
+function todayQuests(){ const key = dayKey(); if (S.quests && S.quests.day === key) return S.quests.list;
+  let h = 0; for (const c of key) h = (h*31 + c.charCodeAt(0)) >>> 0; const rnd = () => (h = (h*1103515245 + 12345) >>> 0) / 4294967296;
+  const pool = QUESTS.slice(), list = []; for (let i = 0; i < 3; i++){ const q = pool.splice(Math.floor(rnd()*pool.length), 1)[0], lv = i; list.push({id:q.id, need:q.ns[lv], have:0, done:0, lv}); }
+  S.quests = {day:key, list}; return list; }
+function questAdd(kind, n){ if (!S || !S.v) return; const list = todayQuests(); for (const q of list){ if (q.id !== kind || q.done) continue; const Q = QUESTS.find(x => x.id === kind); const before = Math.floor(q.have);
+    q.have = Math.min(q.need*(Q.min ? 60 : 1), q.have + n); if (q.have >= q.need*(Q.min ? 60 : 1) && !q.ready){ q.ready = 1; toast('QUEST DONE: ' + Q.n.replace('{n}', q.need) + '! Claim it in DAILY', '#7aff9a', 4); sfx('bell3', .7); updateDailyDot(); } else if (Math.floor(q.have) !== before && !Q.min && UI.panel === 'daily') PANELS.daily($('#pbody'), $('#ptitle'), 'quests'); } }
+function claimQuest(i){ const q = todayQuests()[i]; if (!q || !q.ready || q.done) return; q.done = 1; const Q = QUESTS.find(x => x.id === q.id), v = luckBase()*Q.k*(1 + q.lv); S.coins += v; coinTick(); sfx('ui_levelup', .9); toast('+' + fmt(v) + ' coins', '#ffe23b', 3);
+  if (todayQuests().every(x => x.done)){ setTimeout(() => { toast('ALL 3 QUESTS DONE! Bonus crate!', '#ff6af0', 4); openCrate(CRATES[1], true); }, 600); }
+  save(); updateDailyDot(); if (UI.panel === 'daily') PANELS.daily($('#pbody'), $('#ptitle'), 'quests'); }
+function updateDailyDot(){ const btn = document.querySelector('#menu [data-p="daily"]'); if (!btn) return; const on = dailyReady() || todayQuests().some(q => q.ready && !q.done); btn.classList.toggle('dot', on); }
+PANELS.daily = (b, t, tab='rewards') => { t.textContent = 'DAILY';
+  let h = `<div class="tabs">${[['rewards','REWARDS'],['quests','QUESTS']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-dt="${k}">${n}</button>`).join('')}</div>`;
+  if (tab === 'rewards'){ const d = dailyState(), ready = dailyReady(), cur = d.streak % 7;
+    h += `<div class="sub">Come back every day. Miss a day and the streak starts over. Day 7 = Galaxy Crate + a free pet!</div><div class="days">${DAILY.map((r, i) => { const got = ready ? i < cur : i < (cur === 0 && d.streak ? 7 : cur), now = ready && i === cur;
+      return `<div class="dd ${got ? 'got' : ''} ${now ? 'now' : ''}"><b class="o">DAY ${i + 1}</b>${r.crate ? `<div class="crate3d mini" style="--c:${CRATES.find(c => c.id === r.crate).col}"><i></i></div>` : `<div class="dcoin"></div>`}<small>${r.k ? fmt(luckBase()*r.k) : r.n}</small></div>`; }).join('')}</div>
+      <div class="center">${ready ? '<button class="btn o go wide" id="dclaim">CLAIM!</button>' : '<div class="sub">Come back tomorrow for DAY ' + (cur + 1) + '</div>'}</div><div class="sub center">Streak: ${d.streak} day${d.streak === 1 ? '' : 's'}</div>`; }
+  if (tab === 'quests'){ const list = todayQuests(); h += `<div class="sub">3 new quests every day. Finish all 3 for a bonus Golden Crate.</div>` + list.map((q, i) => { const Q = QUESTS.find(x => x.id === q.id), full = q.need*(Q.min ? 60 : 1), have = Math.floor(Q.min ? q.have/60 : q.have);
+    return `<div class="row qrow"><div class="rt"><b>${Q.n.replace('{n}', q.need)}</b><div class="qbar"><i style="width:${Math.min(100, q.have/full*100)}%"></i></div><small>${Math.min(have, q.need)} / ${q.need}</small></div>${q.done ? '<button class="btn o" disabled>DONE</button>' : q.ready ? `<button class="btn o go" data-qc="${i}">${fmt(luckBase()*Q.k*(1 + q.lv))}</button>` : `<button class="btn o" disabled>${fmt(luckBase()*Q.k*(1 + q.lv))}</button>`}</div>`; }).join(''); }
+  b.innerHTML = h;
+  b.querySelectorAll('[data-dt]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.daily(b, t, x.dataset.dt); });
+  if ($('#dclaim')) $('#dclaim').onclick = () => { closePanel(); claimDaily(); };
+  b.querySelectorAll('[data-qc]').forEach(x => x.onclick = () => claimQuest(+x.dataset.qc)); };
+// ---- burger pets: a little burger buddy that follows you (everyone online sees it) and copies your emotes ----
+const PETS = [{id:'none', n:'No Pet', price:0}, {id:'pup', n:'Classic Pup', burger:'classic', price:25000}, {id:'cheese', n:'Cheesy', burger:'cheese', price:120000}, {id:'bacon', n:'Bacon Bro', burger:'bacon', price:600000},
+  {id:'ginger', n:'Ginger Bud', burger:'gingerb', price:0, ev:'xmas2026'}, {id:'santa', n:'Lil Santa', burger:'santab', price:2500000, ev:'xmas2026'}, {id:'galaxy', n:'Cosmo', burger:'classic', mut:'galaxy', price:12e6}, {id:'gold', n:'Goldie', burger:'classic', mut:'gold', price:5e6}];
+function petBurgerId(p){ return BID[p.burger] ? p.burger : 'classic'; }
+function buildPet(id){ const P = PETS.find(p => p.id === id); if (!P || id === 'none') return null; const g = new THREE.Group(), body = buildBurger(petBurgerId(P), {mini:1, noExtras:1, mut:P.mut}); body.scale.setScalar(.42); g.add(body);
+  const white = new THREE.MeshStandardMaterial({color:0xffffff, roughness:.3}), black = new THREE.MeshStandardMaterial({color:0x111111, roughness:.2}), foot = new THREE.MeshStandardMaterial({color:0x5a3a20, roughness:.7});
+  for (const sx of [-1, 1]){ const e = new THREE.Mesh(new THREE.SphereGeometry(.09, 14, 10), white); e.position.set(sx*.12, .3, .3); g.add(e); const pu = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), black); pu.position.set(sx*.12, .3, .38); g.add(pu);
+    const f = new THREE.Mesh(new THREE.SphereGeometry(.08, 10, 8), foot); f.scale.set(1, .6, 1.4); f.position.set(sx*.14, -.02, .04); f.userData.foot = sx; g.add(f); }
+  g.userData.pet = P; return g; }
+function animPet(g, t, dt){ const u = g.userData, pet = u.petObj; if (!pet) return; const em = u.emote && !/^afk/.test(u.emote), mv = u.base === 'Run' || u.base === 'Walk' || u.base === 'Run_Carry' || u.base === 'Walk_Carry';
+  pet.position.set(1.2, 0, -.4);
+  if (em){ const k = (u.emoteT || 0); pet.position.y = Math.abs(Math.sin(k*8))*.45; pet.rotation.y = Math.sin(k*4)*.3; pet.rotation.z = Math.sin(k*8)*.25; } // copies your emote: dances along
+  else if (mv){ pet.position.y = Math.abs(Math.sin(t*14))*.18; pet.rotation.set(0, 0, Math.sin(t*14)*.12); }
+  else { pet.position.y = Math.abs(Math.sin(t*2.2))*.05; pet.rotation.set(0, Math.sin(t*.7)*.2, 0); }
+  pet.children.forEach(c => { if (c.userData.foot) c.position.z = .04 + (mv || em ? Math.sin(t*14 + c.userData.foot*1.6)*.07 : 0); }); }
+
 // ================= COOK BURGERS: screens, buttons, panels =================
 const UI = {panel:null, sel:[], sniff:0};
 const $ = s => document.querySelector(s);
@@ -7264,7 +7327,7 @@ PANELS.help = (b, t) => { t.textContent = 'HOW TO PLAY'; b.innerHTML = `<ol clas
 
 
 // ---------- menu with real icons ----------
-const MENU = [['shelf','shelf','SHELF','#ff9a3a'],['shop','shop','SHOP','#f2b81f'],['map','zones','ZONES','#3ac8c0'],['servers','online','ONLINE','#9a6aff'],['players','players','PLAYERS','#3ac06a'],['index','index','INDEX','#ff6a9a'],['casino','casino','LUCK','#ff4a8a'],['style','look','LOOK','#3a9aff'],['board','top','TOP','#e8a010'],['news','news','NEW','#ffb84a'],['settings','settings','MORE','#8a8aa8']];
+const MENU = [['shelf','shelf','SHELF','#ff9a3a'],['shop','shop','SHOP','#f2b81f'],['map','zones','ZONES','#3ac8c0'],['servers','online','ONLINE','#9a6aff'],['players','players','PLAYERS','#3ac06a'],['index','index','INDEX','#ff6a9a'],['daily','daily','DAILY','#3ac06a'],['casino','casino','LUCK','#ff4a8a'],['style','look','LOOK','#3a9aff'],['board','top','TOP','#e8a010'],['news','news','NEW','#ffb84a'],['settings','settings','MORE','#8a8aa8']];
 function buildMenu(){ const m = $('#menu'); m.innerHTML = MENU.map(([p, ic, n, c]) => `<button data-p="${p}" style="--c:${c}">${icon(ic)}<i class="o">${n}</i></button>`).join('') + `<button data-p="admin" id="adminBtn" style="display:none">${icon('admin')}<i class="o">ADMIN</i></button>`;
   $('#bookBtn .bi').outerHTML = icon('recipes');
   m.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { audioInit(); if (!tutAllow('menu')) return; sfx('click', .6); openPanel(b.dataset.p); })); }

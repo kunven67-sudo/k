@@ -74,7 +74,7 @@ function duelOver(m){
   DUO.over = true; DUO.phase = 'over'; DUO.live = false; W.pl.carry = false;
   if (DUO.watch){ bigText(((DUO.names || [])[m.winner] || '?') + ' WINS!', '#ffe23b'); setTimeout(() => { duelLeave(); goHome(); }, 3500); return; }
   const won = m.winner === DUO.side, mine = m.bets[DUO.side], theirs = m.bets[1 - DUO.side];
-  if (won){ const it = {id:theirs.id, lv:theirs.lv || 1, mut:theirs.mut || null, k:S.nextK++}; if (BID[it.id] && it.id !== 'ownerb'){ S.shelf.push(it); S.book[it.id] = 1; } S.dwins++; crazy(it, 'won');
+  if (won){ questAdd('duel', 1); const it = {id:theirs.id, lv:theirs.lv || 1, mut:theirs.mut || null, k:S.nextK++}; if (BID[it.id] && it.id !== 'ownerb'){ S.shelf.push(it); S.book[it.id] = 1; } S.dwins++; crazy(it, 'won');
     bigText('YOU WIN!', '#5aff6a'); sfx('bell3', 1); setTimeout(() => sfx('boom', .5), 300); }
   else { const i = S.shelf.findIndex(x => x.k === mine.k); if (i >= 0) S.shelf.splice(i, 1); S.dlosses++; bigText('YOU LOST', '#ff5a5a'); sfx('slam', .8); }
   S.duelBet = null; refreshShelf(); save(); NET.reportSoon(); addRecent(DUO.opp);

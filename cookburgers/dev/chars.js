@@ -58,6 +58,7 @@ function applyLook(g, look){
   const ht = look.hatType || 'none';
   if (ht !== 'none' && !(u.body === 'chef' && ht === 'chef')){ u.hat = buildHat(ht, look.hat ?? 0xe8c020); u.headAnchor.add(u.hat); }
   if (u.faceObj){ u.headAnchor.remove(u.faceObj); u.faceObj = null; } if (look.face && look.face !== 'none'){ u.faceObj = buildFace(look.face); u.headAnchor.add(u.faceObj); }
+  if (u.petObj){ g.remove(u.petObj); u.petObj = null; } if (look.pet && look.pet !== 'none' && typeof buildPet === 'function'){ u.petObj = buildPet(look.pet); if (u.petObj) g.add(u.petObj); }
   if (u.backObj){ u.bones.Torso.remove(u.backObj); u.backObj = null; } if (look.back && look.back !== 'none'){ u.backObj = buildBack(look.back); u.bones.Torso.add(u.backObj); }
 }
 // ---------- animation ----------
@@ -152,7 +153,7 @@ const EMOTES = [
 ];
 // how long each emote plays (music emotes stop when the music does)
 const EMOTE_LEN = {debug:1e9, afk_sit:1e9, afk_sleep:1e9, afk_phone:1e9, afk_juggle:1e9, afk_meditate:1e9, wave:3, cheer:2.6, default:7.2, dance:16, floss:9, electro:16, flex:3, spin:1.6, takel:12.5, spinglitch:3, snowball:1.1};
-function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (id === 'cheer') playShot(g, 'Victory'); if (id === 'takel') addLHand(g); }
+function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (typeof W !== 'undefined' && g === W.player && !/^afk|debug/.test(id)) questAdd('emote', 1); if (id === 'cheer') playShot(g, 'Victory'); if (id === 'takel') addLHand(g); }
 function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); u.bones.UpperArmR.scale.setScalar(1); u.bones.FistR.scale.setScalar(1); if (u.lhand){ u.lhand.visible = false; } if (u.phone) u.phone.visible = false; if (u.jug) u.jug.forEach(x => x.visible = false); if (u.onEmoteEnd) u.onEmoteEnd(); }
 // the L: index finger up + thumb out, on the right fist (only shows during Take the L)
 function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .3, 4, 10), m); idx.position.set(0, .24, .05); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.056, .2, 4, 10), m); th.rotation.z = Math.PI/2; th.position.set(-.17, .05, .05); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }

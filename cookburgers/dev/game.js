@@ -87,7 +87,7 @@ function startBoil(id){
   closePanel(); updateHud(); tutEvent('boil');
 }
 function finishBoil(){
-  const b = W.boil; W.boil = null;
+  const b = W.boil; W.boil = null; questAdd('cook', 1);
   const it = {id:b.id, lv:1, mut:b.mut, k:S.nextK++};
   if (b.eternal){ it.stage = 0; it.layers = 1; S.eternals++; }
   S.shelf.push(it); const isNew = !S.book[b.id]; S.book[b.id] = 1;
@@ -118,7 +118,7 @@ function doMerge(ka, kb){
   refreshShelf(it.k); closePanel(); popCard(it, isNew, r.type === 'secret' ? 'SECRET BURGER!' : 'MERGED! LEVEL ' + it.lv);
   save(); NET.reportSoon && NET.reportSoon(); tutEvent('merged');
 }
-function sellBurger(k){ const i = S.shelf.findIndex(x => x.k === k); if (i < 0) return; const it = S.shelf[i]; const v = burgerInc(it) * rbMult() * 30; S.coins += v; S.shelf.splice(i, 1); sfx('bell1', .7); coinTick(); toast('Sold for ' + fmt(v) + ' coins'); refreshShelf(); save(); NET.reportSoon && NET.reportSoon(); }
+function sellBurger(k){ questAdd('sell', 1); const i = S.shelf.findIndex(x => x.k === k); if (i < 0) return; const it = S.shelf[i]; const v = burgerInc(it) * rbMult() * 30; S.coins += v; S.shelf.splice(i, 1); sfx('bell1', .7); coinTick(); toast('Sold for ' + fmt(v) + ' coins'); refreshShelf(); save(); NET.reportSoon && NET.reportSoon(); }
 function eternalUpCost(it){ return 1e9 * Math.pow(2.2, (it.layers - 1) + (it.stage||0)*10); }
 function eternalUp(k){ const it = S.shelf.find(x => x.k === k); if (!it) return; const c = eternalUpCost(it); if (S.coins < c) { toast('Not enough coins'); return; }
   S.coins -= c; if (it.layers < 10) it.layers++; else if (it.stage < 2){ it.stage++; it.layers = 1; eternalCutscene(true); }
@@ -205,6 +205,7 @@ function doRoll(){
   const D = DICE.find(d => d.id === S.dice); W.diceCd = D.cd; W.diceAnim = {t:0, res:rollRecipe()}; sfx('wood', .8); setTimeout(() => sfx('wood', .6, 1.2), 250); setTimeout(() => sfx('wood', .5, 1.4), 500);
 }
 function diceDone(res){
+  questAdd('roll', 1);
   if (S.recipes.includes(res.id)){ toast('Rolled ' + res.n + ' again. You already have that recipe!', '#ffb8b8', 3); sfx('bonk2', .6); updateHud(); const p0 = W.pl; if (W.mode === 'home' && p0.ground > 1 && p0.y <= p0.ground + .05){ p0.vy = 13; startEmote(W.player, 'spinglitch'); S.stats.spin = 1; } return; }
   S.recipes.push(res.id); res.ing.forEach(i => S.seen[i] = 1);
   sfx(RORDER.indexOf(res.r) >= 3 ? 'bell3' : 'bell1', .7);
@@ -300,6 +301,7 @@ function swingNet(){
         caught++; r.userData.caught = .001; const ing = r.userData.ing; const fresh = !S.seen[ing] && ing !== 'core'; r.userData.fresh = fresh; if (fresh) catchNew(ing);
         if (ing === 'core'){ S.cores++; toast('ETERNAL CORE!!', '#fff2a0'); sfx('boom', .7); }
         else S.bag[ing] = (S.bag[ing]||0) + 1;
+        questAdd('catch', 1);
         S.seen[ing] = 1; sfx('plop', .9, 1 + caught*.1); floatText('+' + ING[ing].n, r.position.clone().setY(2.2), need(ing) ? '#ffe23b' : '#fff');
         updateHud(); tutEvent('caught');
       } else if (N.slow && d < N.range + 1.5) r.userData.slow = 2.5;
@@ -496,7 +498,7 @@ function frame(now){
   else if (W.mode === 'plaza' && typeof updatePlaza === 'function') updatePlaza(dt);
   else if (W.mode === 'duel' && typeof updateOnlineDuel === 'function') updateOnlineDuel(dt);
   if (W.mode !== 'zone') W.arrow.visible = false;
-  S.played += dt;
+  S.played += dt; questAdd('play', dt);
   const inc = ips(); S.coins += inc*dt; if (S.coins > S.best) S.best = S.coins;
   updateWeather(dt); updateBalls(dt);
   animPlayer(T, dt); animBase(T, dt); animShelves(T, dt);
