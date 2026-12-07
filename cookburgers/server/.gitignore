@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+.dev.vars
+public/play/
+public/cook-burgers.apk
+wrangler.deploy.toml
