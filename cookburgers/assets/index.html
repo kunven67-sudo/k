@@ -4893,6 +4893,27 @@ function fixFeet(g){ const u = g.userData; u.model.updateMatrixWorld(true);
     ft.position.copy(ft.parent.worldToLocal(p)); ft.quaternion.copy(ft.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(lq.multiply(F.rel))); ft.updateMatrixWorld(true); } }
 // knee / elbow: bend around the bone's OWN hinge (keeps the joint natural)
 function bendBone(g, name, axis, ang){ const u = g.userData, b = u.bones[name]; if (!b) return; if (/Leg/.test(name)) u.legs = 1; b.quaternion.copy(u.bind[name]).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...axis), ang)); b.updateMatrixWorld(true); }
+// leg reach: foot goes to [x,y,z] (his own space, model units before scale), knee points toward pole. Works with the floor-pinned feet (fixFeet puts them on the shin after)
+const _aq = new THREE.Quaternion();
+function aimVec(bone, lv, wdir){ bone.parent.getWorldQuaternion(_aq).invert(); bone.quaternion.copy(_aq.multiply(new THREE.Quaternion().setFromUnitVectors(lv.clone().normalize(), wdir.clone().normalize()))); bone.updateMatrixWorld(true); }
+function legIK(g, s, f, p){ const u = g.userData, b = u.bones, up = b['UpperLeg' + s], lo = b['LowerLeg' + s], F = u.foot[s]; if (!F) return; u.legs = 1; u.model.updateMatrixWorld(true);
+  const MP = (x, y, z) => u.model.localToWorld(new THREE.Vector3(x, y, z).divideScalar(CH.scale)), o = MP(0, 0, 0);
+  const kl = lo.position.clone(), a = up.getWorldPosition(new THREE.Vector3()), l1 = kl.length()*up.getWorldScale(new THREE.Vector3()).x, l2 = F.off.length();
+  const tgt = MP(...f), d = tgt.clone().sub(a), dist = Math.min(d.length(), (l1 + l2)*.999); d.normalize();
+  const ang = Math.acos(Math.max(-1, Math.min(1, (l1*l1 + dist*dist - l2*l2)/(2*l1*dist)))), pole = MP(...p).sub(o).normalize();
+  const side = pole.sub(d.clone().multiplyScalar(pole.dot(d))).normalize(), kd = d.clone().multiplyScalar(Math.cos(ang)).add(side.multiplyScalar(Math.sin(ang)));
+  aimVec(up, kl, kd); const knee = a.clone().add(kd.multiplyScalar(l1)); aimVec(lo, F.off, tgt.sub(knee)); }
+// Take the L legs (copied from the real emote: tuck hop -> knee up + shin flicked out flat -> tuck hop -> other side)
+const TAKEL_P = (() => { const P = {
+  T: {y:.17, rz:0, L:[[.13, .25, -.02], [0, .3, 1]], R:[[-.13, .22, -.02], [0, .3, 1]]},
+  KL:{y:0, rz:.06, L:[[.82, .66, 0], [1, .8, .4]], R:[[-.14, 0, .02], [0, 0, 1]]},
+  KR:{y:0, rz:-.06, L:[[.14, 0, .02], [0, 0, 1]], R:[[-.82, .66, 0], [-1, .8, .4]]}};
+  P.KL2 = JSON.parse(JSON.stringify(P.KL)); P.KL2.L[0][1] -= .08; P.KL2.L[0][0] -= .05; P.KR2 = JSON.parse(JSON.stringify(P.KR)); P.KR2.R[0][1] -= .08; P.KR2.R[0][0] += .05; return P; })();
+// turn a fist so the knuckles point straight up and the thumb points to their left (used by the L)
+function fistUp(g, side, roll=0){ const u = g.userData, f = u.bones['Fist' + side]; u.model.updateMatrixWorld(true);
+  const want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)))
+    .premultiply(u.model.getWorldQuaternion(new THREE.Quaternion())).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), roll));
+  f.quaternion.copy(f.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want)); f.updateMatrixWorld(true); }
 // local point in the character's own space (x left, y up, z forward; feet = 0) -> world
 function cpt(g, x, y, z){ return g.localToWorld(new THREE.Vector3(x, y, z)); }
 function cdir(g, x, y, z){ return new THREE.Vector3(x, y, z).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())).normalize(); }
@@ -4915,9 +4936,9 @@ const EMOTES = [
 // how long each emote plays (music emotes stop when the music does)
 const EMOTE_LEN = {debug:1e9, afk_sit:1e9, afk_sleep:1e9, afk_phone:1e9, afk_juggle:1e9, afk_meditate:1e9, wave:3, cheer:2.6, default:7.2, dance:16, floss:9, electro:16, flex:3, spin:1.6, takel:12.5, spinglitch:3, snowball:1.1};
 function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (id === 'cheer') playShot(g, 'Victory'); if (id === 'takel') addLHand(g); }
-function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); if (u.lhand){ u.lhand.visible = false; } if (u.phone) u.phone.visible = false; if (u.jug) u.jug.forEach(x => x.visible = false); if (u.onEmoteEnd) u.onEmoteEnd(); }
+function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); u.bones.UpperArmR.scale.setScalar(1); u.bones.FistR.scale.setScalar(1); if (u.lhand){ u.lhand.visible = false; } if (u.phone) u.phone.visible = false; if (u.jug) u.jug.forEach(x => x.visible = false); if (u.onEmoteEnd) u.onEmoteEnd(); }
 // the L: index finger up + thumb out, on the right fist (only shows during Take the L)
-function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .26, 4, 8), m); idx.position.set(0, .2, .04); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.042, .16, 4, 8), m); th.rotation.z = Math.PI/2; th.position.set(-.15, .04, .04); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }
+function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .3, 4, 10), m); idx.position.set(0, .24, .05); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.056, .2, 4, 10), m); th.rotation.z = Math.PI/2; th.position.set(-.17, .05, .05); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }
 const ss = t => t*t*(3 - 2*t);
 // keys: [time 0..1, {y, rz, ry, x, R:[hand x,y,z, pole x,y,z], L:[...], LL:[turn, out, fwd, knee], LR:[...]}]
 const LEG0 = {L:[0, .03, 0, .04], R:[0, -.03, 0, .04]};
@@ -4957,18 +4978,22 @@ function emotePose(g, dt){
     case 'spin': m.rotation.y = t*14; m.position.y = Math.sin(Math.min(1, t/1.6)*Math.PI)*.6; break;
     case 'spinglitch': m.rotation.y = t*30; m.position.y = Math.abs(Math.sin(t*3))*1.4; break;
     case 'takel': { // copied pose by pose from the real emote: tuck hop -> side kick (their left) -> tuck hop -> side kick (their right). 0.79s per cycle
-      const ph = (t % .79) / .79;
-      // legs: [external turn, out to the side, forward, knee] per leg. T = tucked in the air, K = kick, P = standing straight
-      const LEG = {L:{T:[0, .1, -.5, 1.05], K:[1.4, 1.38, -.3, -1.1], P:[0, .03, 0, .04]}, R:{T:[0, -.1, -.5, 1.05], K:[-1.4, -1.38, -.3, 1.1], P:[0, -.03, 0, .04]}};
-      const K = [[0, .13, 0, 'T', 'T'], [.14, 0, -.05, 'K', 'P'], [.36, 0, -.06, 'K', 'P'], [.5, .13, 0, 'T', 'T'], [.64, 0, .05, 'P', 'K'], [.86, 0, .06, 'P', 'K'], [1, .13, 0, 'T', 'T']];
-      let i = 0; while (i < K.length - 2 && ph > K[i + 1][0]) i++; const A = K[i], B2 = K[i + 1], q = ss(Math.min(1, Math.max(0, (ph - A[0])/(B2[0] - A[0]))));
-      const lerp = (x, y) => x + (y - x)*q;
-      m.position.y = lerp(A[1], B2[1]); m.rotation.z = lerp(A[2], B2[2]);
-      for (const [s, j] of [['L', 3], ['R', 4]]){ const a0 = LEG[s][A[j]], a1 = LEG[s][B2[j]], v = a0.map((x, n) => x + (a1[n] - x)*q);
-        poseBone(g, 'UpperLeg' + s, [[[0, 1, 0], v[0]], [[0, 0, 1], v[1]], [[1, 0, 0], v[2]]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], v[3]); }
-      // right hand makes the L on the forehead (elbow high out to the side), left hand on the hip
-      armTo(g, 'R', -.12, 2.02, .4, -1, .8, 0); armTo(g, 'L', .42, 1.04, -.04, 1, 0, -.35);
-      b.Head.rotateZ(-m.rotation.z*.8); break; }
+      const ph = (t % .79) / .79, MP = (x, y, z) => u.model.localToWorld(new THREE.Vector3(x, y, z).divideScalar(CH.scale));
+      // each pose = where each foot goes (his own space) + which way the knee points; y = hop, rz = lean away from the kick
+      const P = TAKEL_P, K = [[0, 'T'], [.14, 'KL'], [.36, 'KL2'], [.5, 'T'], [.64, 'KR'], [.86, 'KR2'], [1, 'T']];
+      let i = 0; while (i < K.length - 2 && ph > K[i + 1][0]) i++; const A = P[K[i][1]], B2 = P[K[i + 1][1]], q = ss(Math.min(1, Math.max(0, (ph - K[i][0])/(K[i + 1][0] - K[i][0]))));
+      const lerp = (x, y) => x + (y - x)*q, LV = (x, y) => x.map((n, k) => lerp(n, y[k]));
+      m.position.y = lerp(A.y, B2.y); m.rotation.z = lerp(A.rz, B2.rz);
+      for (const s of ['L', 'R']) legIK(g, s, LV(A[s][0], B2[s][0]), LV(A[s][1], B2[s][1]));
+      // the L: his arm stretches a little while the emote plays (big head, short arms) so the hand reaches the side of the forehead,
+      // finger straight up past the cap, thumb across the forehead, elbow out wide. Grows in 0.15s, shrinks back at the end.
+      const grow = Math.max(0, Math.min(1, t/.15, (end - t)/.15)), AK = 1 + .3*grow;
+      b.UpperArmR.scale.setScalar(AK); b.FistR.scale.setScalar(1/AK);
+      poseBone(g, 'Head', [[[1, 0, 0], .12*grow], [[0, 0, 1], .08*grow]]);
+      u.model.updateMatrixWorld(true);
+      const gw = ss(grow); ik2(b.UpperArmR, b.LowerArmR, b.FistR, MP(-.42 - .2*(1 - gw), 1.8 - .8*(1 - gw), .44 - .3*(1 - gw)), MP(-1, 1.4, -.2).sub(MP(0, 1.2, 0)).normalize());
+      if (gw > .5) fistUp(g, 'R', .15*grow);
+      armTo(g, 'L', .42, 1.04, -.04, 1, 0, -.35); break; }
     case 'afk_sit': m.position.y = -.6; for (const s of ['L', 'R']){ const k = s === 'L' ? 1 : -1; poseBone(g, 'UpperLeg' + s, [[[0, 0, 1], k*.18], [[1, 0, 0], -1.45]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], .25); } armTo(g, 'R', -.46, .08, -.38, -1, .2, 0); armTo(g, 'L', .46, .08, -.38, 1, .2, 0); b.Head.rotateY(Math.sin(t*.5)*.25); break;
     case 'afk_sleep': { const k = Math.min(1, t*1.5); m.rotation.x = -k*Math.PI/2; m.position.y = k*.32; m.position.z = -k*1.05; armTo(g, 'R', -.55, 1.3, .3, -1, 0, 0); armTo(g, 'L', .55, 1.3, .3, 1, 0, 0); if ((u.zzT = (u.zzT || 0) - dt) <= 0){ u.zzT = 3; showEmoji(g, 'zzz'); } break; }
     case 'afk_phone': { if (!u.phone){ const ph = new THREE.Mesh(new THREE.BoxGeometry(.2, .36, .04), new THREE.MeshStandardMaterial({color:0x1a1a22, emissive:0x3a6aff, emissiveIntensity:.8})); ph.scale.setScalar(1/CH.scale); ph.position.set(0, .1/CH.scale, .05/CH.scale); u.bones.FistR.add(ph); u.phone = ph; } u.phone.visible = true; armTo(g, 'R', -.1, 1.18, .48, -1, -.6, 0); armTo(g, 'L', .14, 1.12, .44, 1, -.6, 0); b.Neck.rotateX(.42); break; }
