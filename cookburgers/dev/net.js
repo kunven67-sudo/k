@@ -12,7 +12,7 @@ NET.init = () => {
 };
 // ---------- the hub: one connection for the whole game (friends, requests, gifts, admin) ----------
 NET.connectHub = () => {
-  if (!S.name || NET.hub && NET.hub.readyState <= 1) return;
+  if (!S.name || !acctOn() || NET.noRetry || NET.hub && NET.hub.readyState <= 1) return;
   let ws; try { ws = new WebSocket(NET.ws('/ws/hub')); } catch(e){ return; }
   NET.hub = ws;
   ws.onopen = () => { NET.retry = 0; ws.send(JSON.stringify(Object.assign({t:'hello', name:S.name, token:S.token, devCode:S.devCode}, NET.prefs()))); };
@@ -28,7 +28,7 @@ NET.onHub = m => {
     case 'welcome': NET.hubOK = true; S.isOwner = m.owner; S.ownerName = m.ownerName || ''; NET.rank = m.rank; S.warns = m.warns; NET.abuse = m.abuse; NET.notice = m.notice;
       if (m.owner) giveOwnerBurger(); else if (S.shelf.some(x => x.id === 'ownerb')){ S.shelf = S.shelf.filter(x => x.id !== 'ownerb'); refreshShelf(); }
       (m.gifts || []).forEach(g => applyGift(g)); save(); buildPlayer(); NET.where(); updateAdminBtn(); return;
-    case 'nope': NET.hubOK = false; if (m.banned){ NET.noRetry = true; showBig('BANNED', m.err); } else showNameProblem(m.err); return;
+    case 'nope': NET.hubOK = false; NET.noRetry = true; if (m.banned){ showBig('BANNED', m.err); } else if (m.signin){ if (acctOn()) showBig('SIGN IN AGAIN', m.err, '#ff8a8a', () => signOut()); } else showNameProblem(m.err); return;
     case 'req': { if ((S.blocked || []).includes(m.from.toLowerCase())) return; addRecent(m.from); showRequest(m); return; }
     case 'reqSent': toast((m.k === 'friend' ? 'Friend request' : m.k === 'duel' ? 'Duel request' : 'Trade request') + ' sent to ' + m.to, '#5aff6a'); return;
     case 'reqFail': toast(m.err, '#ff8a8a', 3); sfx('bonk2', .5); return;
@@ -77,7 +77,7 @@ function applyGift(g){
 function showBig(title, txt, col='#ffe23b', okFn){ const e = document.createElement('div'); e.className = 'bigpop'; e.innerHTML = `<div class="pc"><div class="pt o" style="color:${col}">${esc(title)}</div><div class="sub">${esc(txt)}</div><button class="btn o go wide">OK</button></div>`; document.body.appendChild(e); e.querySelector('button').onclick = () => { e.remove(); sfx('click', .5); okFn && okFn(); }; return e; }
 function showWarn(m){ const e = document.createElement('div'); e.className = 'bigpop warnpop'; e.innerHTML = `<div class="pc"><div class="pt o">WARNING ${m.count}/3</div><div class="sub" style="color:#fff">${esc(m.msg)}</div><div class="sub" style="color:#ffd0d0">From ${esc(m.by || 'an admin')}. 3 warnings = kicked.</div><button class="btn o wide">OK</button></div>`; document.body.appendChild(e); sfx('slam', .7); e.querySelector('button').onclick = () => { e.remove(); }; }
 function kickedOut(why){ leaveOnline(); if (W.mode !== 'home') goHome(); showBig('KICKED', why || 'You got kicked from the server', '#ff5a5a'); }
-function showNameProblem(err){ showBig('PICK ANOTHER NAME', err + ' (MORE > SETTINGS > USERNAME)', '#ff8a8a'); }
+function showNameProblem(err){ showBig('PICK ANOTHER NAME', err + ' (MORE > SETTINGS > DISPLAY NAME)', '#ff8a8a'); }
 // requests: duel = their name + duel wins only (no burger). 15 seconds to answer
 function showRequest(m){
   const e = $('#chal'); const title = m.k === 'duel' ? 'WANTS TO DUEL!' : m.k === 'trade' ? 'WANTS TO TRADE!' : 'WANTS TO BE FRIENDS!';
@@ -121,6 +121,7 @@ PANELS.players = (b, t, tab='friends') => {
 PANELS.servers = (b, t) => {
   t.textContent = 'PLAY ONLINE';
   if (!NET.base()){ b.innerHTML = `<div class="center"><h3 class="o" style="color:#b08aff">NO SERVER YET</h3><div class="sub">The online servers are not turned on in this version.</div><button class="btn o go wide" id="sp">BACK TO SINGLE PLAYER</button></div>`; $('#sp').onclick = closePanel; return; }
+  if (!acctOn()){ b.innerHTML = `<div class="center"><h3 class="o" style="color:#b08aff">MAKE AN ACCOUNT FIRST</h3><div class="sub">Online you need an account (username + password) so nobody can take your name, and your stuff is saved on our server.</div><button class="btn o go wide" id="mk">MAKE AN ACCOUNT</button></div>`; $('#mk').onclick = () => { save(); S.acct = null; location.reload(); }; return; }
   if (!tutAllow('online')){ closePanel(); return; }
   b.innerHTML = `<div class="empty">Finding servers...</div>`;
   NET.api('/api/servers').then(r => {

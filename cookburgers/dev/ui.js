@@ -49,10 +49,7 @@ function initUI(){
   $('#findChip').addEventListener('click', () => { audioInit(); if (!tutAllow('book')) return; openPanel('recipes'); });
   $('#emos').addEventListener('click', e => { if (e.target.id === 'emos' && performance.now() - (UI.emoT || 0) > 400) closeEmotes(); }); // the tap that opened it doesn't close it
   // start screen
-  if (S.name){ $('#nameIn').value = S.name; }
-  let started = false; const goPlay = () => { if (started) return; const n = cleanName($('#nameIn').value); if (n.length < 3){ $('#nameErr').textContent = 'Pick a username (3 to 16 letters or numbers)'; return; } started = true; $('#nameIn').blur(); const first = !S.name; S.name = n; save(); buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone'); setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); };
-  $('#play').addEventListener('pointerdown', e => { e.preventDefault(); goPlay(); }); $('#play').addEventListener('click', goPlay);
-  $('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('#nameIn').blur(); goPlay(); } });
+  startScreen();
   $('#ver').textContent = 'v' + VERSION;
   if (XMAS()) $('#start').classList.add('xmas');
   updateHud();
@@ -258,14 +255,14 @@ PANELS.settings = (b, t) => {
   const g = S.settings.gfx;
   b.innerHTML = `<div class="srow"><b>MUSIC</b><input type="range" min="0" max="1" step=".05" value="${S.settings.music}" id="smus"></div><div class="srow"><b>SOUNDS</b><input type="range" min="0" max="1" step=".05" value="${S.settings.sfx}" id="ssfx"></div>
   <div class="srow"><b>GRAPHICS</b><div>${[['auto','AUTO'],['2','HIGH'],['1','MEDIUM'],['0','LOW']].map(([k, n]) => `<button class="hb ${g === k ? 'on' : ''}" data-g="${k}">${n}</button>`).join('')}</div></div>
-  <div class="srow"><b>USERNAME</b><input id="sname" maxlength="16" value="${esc(S.name)}"><button class="btn o go" id="sname2">SAVE</button></div>
+  ${acctRows()}
   <div class="srow"><b>DEV CODE</b><input id="sdev" maxlength="40" placeholder="owner only" value="${esc(S.devCode || '')}"><button class="btn o go" id="sdev2">SAVE</button></div>
   <div class="sub">Stats: ${S.dwins} duel wins, ${S.dlosses} duel losses, played ${fmtTime(S.played)}, ${S.rebirths} rebirths.</div>
   <button class="btn o" id="help">HOW TO PLAY</button> <button class="btn o" id="rtut">REPLAY TUTORIAL</button> <button class="btn o" id="cred">CREDITS</button><br><br><button class="btn o red" id="reset">RESET SAVE</button><div class="sub">Cook Burgers v${VERSION}</div>`;
   $('#smus').oninput = e => { S.settings.music = +e.target.value; setVolumes(); save(); };
   $('#ssfx').oninput = e => { S.settings.sfx = +e.target.value; setVolumes(); save(); };
   b.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { S.settings.gfx = x.dataset.g; if (x.dataset.g !== 'auto') setGfx(+x.dataset.g); save(); sfx('click', .5); PANELS.settings(b, t); });
-  $('#sname2').onclick = () => { const n = cleanName($('#sname').value); if (n.length >= 3){ S.name = n; save(); buildPlayer(); toast('Username saved'); NET.sendLook && NET.sendLook(); } };
+  acctWire();
   $('#sdev2').onclick = () => { S.devCode = $('#sdev').value.trim(); save(); toast('Saved. It gets checked when you go online'); };
   $('#help').onclick = () => openPanel('help'); $('#cred').onclick = () => openPanel('credits');
   $('#rtut').onclick = () => { closePanel(); if (W.mode !== 'home'){ toast('Go home first'); return; } tutStart(); };
@@ -274,7 +271,6 @@ PANELS.settings = (b, t) => {
 PANELS.credits = (b, t) => { t.textContent = 'CREDITS'; b.innerHTML = `<ul><li>Game: ${esc(S.ownerName || 'the Cook Burgers owner')}</li><li>3D characters + animations: Quaternius (Ultimate Animated Character Pack, CC0)</li><li>Ground, wood, stone, metal textures: Poly Haven (CC0)</li><li>Plaza music: "Bossa Town" (OpenGameArt, CC0)</li><li>Christmas music: "Cheerful Christmas Time" (OpenGameArt, CC0)</li><li>3D engine: three.js (MIT)</li></ul><button class="btn o wide" id="back">BACK</button>`; $('#back').onclick = () => openPanel('settings'); };
 PANELS.help = (b, t) => { t.textContent = 'HOW TO PLAY'; b.innerHTML = `<ol class="help"><li><b>ROLL</b> the dice at your base to get a burger recipe.</li><li>Step on the <b>ZONES</b> portal. Burger runners carry the ingredients above their heads. The glowing ones are what you need: follow the yellow arrow and swing your <b>NET</b>.</li><li>Bag full? Tap <b>BAG</b> to drop or sell what you don't need.</li><li>Go home and <b>BOIL</b> it in the pot. The burger jumps on your shelf and makes money forever.</li><li>Pots can give <b>mutations</b> (Gold, Diamond, Rainbow...). Weather makes some mutations more likely.</li><li><b>Merge</b> 2 of the same burger at the same level to level it up. Some pairs make secret burgers.</li><li>Step on the <b>ONLINE</b> portal to join a server: trade with people and DUEL them. Steal their burger from their base, first to 3 points wins it!</li><li>Tap the smiley button for <b>emotes</b> and <b>emojis</b>.</li></ol>`; };
 
-PANELS.servers = (b, t) => { t.textContent = 'PLAY ONLINE'; b.innerHTML = `<div class="center"><h3 class="o" style="color:#b08aff">COMING VERY SOON</h3><div class="sub">The online servers (trading plaza, trades, real duels) are being built right now. This test version is single player.</div><button class="btn o go wide" id="sp">BACK TO SINGLE PLAYER</button></div>`; $('#sp').onclick = closePanel; };
 
 // ---------- menu with real icons ----------
 const MENU = [['shelf','shelf','SHELF','#ff9a3a'],['shop','shop','SHOP','#f2b81f'],['map','zones','ZONES','#3ac8c0'],['servers','online','ONLINE','#9a6aff'],['players','players','PLAYERS','#3ac06a'],['index','index','INDEX','#ff6a9a'],['style','look','LOOK','#3a9aff'],['board','top','TOP','#e8a010'],['news','news','NEW','#ffb84a'],['settings','settings','MORE','#8a8aa8']];

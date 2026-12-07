@@ -155,6 +155,12 @@ li{margin:5px 0}
 #play{font-size:34px;width:100%;padding:12px;animation:pulse 1s infinite alternate}
 @keyframes pulse{to{transform:scale(1.06)}}
 #nameErr{font-size:14px;min-height:18px}
+#start .box input{width:100%;font-family:LO;font-size:20px;text-align:center;padding:9px;border:4px solid #1a0b2b;border-radius:14px;user-select:text;-webkit-user-select:text;box-sizing:border-box}
+#start .box .sub{font-size:12px;color:#3a1a0a;text-align:center}
+#start .wb{font-size:20px;color:#fff}#start .wn{font-size:38px;color:#ffe23b;text-align:center;word-break:break-all}#start .wu{font-size:14px;color:#3a1a0a;margin-top:-8px}
+#start .lnk{background:none;border:0;font-family:LO;font-size:14px;color:#fff;text-decoration:underline;padding:4px;cursor:pointer}
+#start .atabs{display:flex;gap:6px;width:100%}#start .atabs button{flex:1;font-family:LO;font-size:15px;padding:8px 4px;border:4px solid #1a0b2b;border-radius:12px;background:#ffd08a;color:#1a0b2b}#start .atabs button.on{background:#ffe23b}
+.srow .locked{font-family:LO;font-size:18px;opacity:.75}
 #ver{position:absolute;bottom:12px;right:14px;font-size:14px;opacity:.8}
 
 #event{position:fixed;top:calc(env(safe-area-inset-top) + 52px);left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;pointer-events:none;padding:3px 10px}
@@ -5552,7 +5558,7 @@ NET.init = () => {
 };
 // ---------- the hub: one connection for the whole game (friends, requests, gifts, admin) ----------
 NET.connectHub = () => {
-  if (!S.name || NET.hub && NET.hub.readyState <= 1) return;
+  if (!S.name || !acctOn() || NET.noRetry || NET.hub && NET.hub.readyState <= 1) return;
   let ws; try { ws = new WebSocket(NET.ws('/ws/hub')); } catch(e){ return; }
   NET.hub = ws;
   ws.onopen = () => { NET.retry = 0; ws.send(JSON.stringify(Object.assign({t:'hello', name:S.name, token:S.token, devCode:S.devCode}, NET.prefs()))); };
@@ -5568,7 +5574,7 @@ NET.onHub = m => {
     case 'welcome': NET.hubOK = true; S.isOwner = m.owner; S.ownerName = m.ownerName || ''; NET.rank = m.rank; S.warns = m.warns; NET.abuse = m.abuse; NET.notice = m.notice;
       if (m.owner) giveOwnerBurger(); else if (S.shelf.some(x => x.id === 'ownerb')){ S.shelf = S.shelf.filter(x => x.id !== 'ownerb'); refreshShelf(); }
       (m.gifts || []).forEach(g => applyGift(g)); save(); buildPlayer(); NET.where(); updateAdminBtn(); return;
-    case 'nope': NET.hubOK = false; if (m.banned){ NET.noRetry = true; showBig('BANNED', m.err); } else showNameProblem(m.err); return;
+    case 'nope': NET.hubOK = false; NET.noRetry = true; if (m.banned){ showBig('BANNED', m.err); } else if (m.signin){ if (acctOn()) showBig('SIGN IN AGAIN', m.err, '#ff8a8a', () => signOut()); } else showNameProblem(m.err); return;
     case 'req': { if ((S.blocked || []).includes(m.from.toLowerCase())) return; addRecent(m.from); showRequest(m); return; }
     case 'reqSent': toast((m.k === 'friend' ? 'Friend request' : m.k === 'duel' ? 'Duel request' : 'Trade request') + ' sent to ' + m.to, '#5aff6a'); return;
     case 'reqFail': toast(m.err, '#ff8a8a', 3); sfx('bonk2', .5); return;
@@ -5617,7 +5623,7 @@ function applyGift(g){
 function showBig(title, txt, col='#ffe23b', okFn){ const e = document.createElement('div'); e.className = 'bigpop'; e.innerHTML = `<div class="pc"><div class="pt o" style="color:${col}">${esc(title)}</div><div class="sub">${esc(txt)}</div><button class="btn o go wide">OK</button></div>`; document.body.appendChild(e); e.querySelector('button').onclick = () => { e.remove(); sfx('click', .5); okFn && okFn(); }; return e; }
 function showWarn(m){ const e = document.createElement('div'); e.className = 'bigpop warnpop'; e.innerHTML = `<div class="pc"><div class="pt o">WARNING ${m.count}/3</div><div class="sub" style="color:#fff">${esc(m.msg)}</div><div class="sub" style="color:#ffd0d0">From ${esc(m.by || 'an admin')}. 3 warnings = kicked.</div><button class="btn o wide">OK</button></div>`; document.body.appendChild(e); sfx('slam', .7); e.querySelector('button').onclick = () => { e.remove(); }; }
 function kickedOut(why){ leaveOnline(); if (W.mode !== 'home') goHome(); showBig('KICKED', why || 'You got kicked from the server', '#ff5a5a'); }
-function showNameProblem(err){ showBig('PICK ANOTHER NAME', err + ' (MORE > SETTINGS > USERNAME)', '#ff8a8a'); }
+function showNameProblem(err){ showBig('PICK ANOTHER NAME', err + ' (MORE > SETTINGS > DISPLAY NAME)', '#ff8a8a'); }
 // requests: duel = their name + duel wins only (no burger). 15 seconds to answer
 function showRequest(m){
   const e = $('#chal'); const title = m.k === 'duel' ? 'WANTS TO DUEL!' : m.k === 'trade' ? 'WANTS TO TRADE!' : 'WANTS TO BE FRIENDS!';
@@ -5661,6 +5667,7 @@ PANELS.players = (b, t, tab='friends') => {
 PANELS.servers = (b, t) => {
   t.textContent = 'PLAY ONLINE';
   if (!NET.base()){ b.innerHTML = `<div class="center"><h3 class="o" style="color:#b08aff">NO SERVER YET</h3><div class="sub">The online servers are not turned on in this version.</div><button class="btn o go wide" id="sp">BACK TO SINGLE PLAYER</button></div>`; $('#sp').onclick = closePanel; return; }
+  if (!acctOn()){ b.innerHTML = `<div class="center"><h3 class="o" style="color:#b08aff">MAKE AN ACCOUNT FIRST</h3><div class="sub">Online you need an account (username + password) so nobody can take your name, and your stuff is saved on our server.</div><button class="btn o go wide" id="mk">MAKE AN ACCOUNT</button></div>`; $('#mk').onclick = () => { save(); S.acct = null; location.reload(); }; return; }
   if (!tutAllow('online')){ closePanel(); return; }
   b.innerHTML = `<div class="empty">Finding servers...</div>`;
   NET.api('/api/servers').then(r => {
@@ -6729,6 +6736,100 @@ function updateDuelHud(){ if (!$('#dme')) return; const me = DUO.watch ? 0 : DUO
 function showReconnect(){ if ($('#recon')) return; const e = document.createElement('div'); e.id = 'recon'; e.className = 'bigpop'; e.innerHTML = `<div class="pc"><div class="pt o">RECONNECTING...</div><div class="sub">Your internet dropped. Coming back in <b>30s</b> or you lose the duel.</div></div>`; document.body.appendChild(e); }
 function hideReconnect(){ const e = $('#recon'); if (e) e.remove(); }
 
+// ================= COOK BURGERS: bad words filter (same list as the server) =================
+const LEET = {'0':'o','1':'i','3':'e','4':'a','5':'s','7':'t','8':'b','9':'g','@':'a','$':'s','!':'i','|':'i','+':'t'};
+// found anywhere inside a word
+const BAD_IN = ['fuck','fuk','fuq','phuck','shit','sh1t','bitch','biatch','cunt','dick','cock','pussy','penis','vagina','porn','sex','rape','rapist','nazi','hitler','nigg','nigga','niga','faggot','fagot','retard','whore','slut','boob','tits','titty','cum','jizz','dildo','anal','molest','pedo','kys','killyourself','wank','twat','bastard','motherf','asshole','arse','horny','nude','naked','orgasm','blowjob','handjob','testicle','scrotum','semen','spic','chink','kike','tranny','dyke','coon','gook','wetback','beaner','cracker','negro','isis','terrorist'];
+// only when it is the whole word
+const BAD_WORD = ['ass','fag','hoe','ho','tit','nut','balls','gay','die','kill','damn','hell','crap','piss','poop','pee','fart'];
+const OK_WORD = ['class','pass','glass','grass','bass','mass','assist','assassin','sussex','cumin','cucumber','scum','shitake','cocktail','dickens','analyst','analog','titan','title','sextet','essex','therapist','hello','shell','peace','peach','damnation','hellfire','diet','dice','skill','skills','killua','killer','killjoy','nutella','burger'];
+function norm(s){ return String(s || '').toLowerCase().split('').map(c => LEET[c] || c).join(''); }
+function badWord(s){
+  const n = norm(s), flat = n.replace(/[^a-z]/g, ''), squash = flat.replace(/(.)\1+/g, '$1');
+  const words = n.split(/[^a-z]+/).filter(Boolean);
+  if (words.some(w => OK_WORD.includes(w)) && words.every(w => OK_WORD.includes(w) || !BAD_IN.some(b => w.includes(b)))) return false;
+  if (BAD_IN.some(b => flat.includes(b) || squash.includes(b))) return true;
+  if (words.some(w => BAD_WORD.includes(w))) return true;
+  return false;
+}
+
+// ================= COOK BURGERS: accounts (username + password, display name, sign out, cloud save) =================
+// username never changes (it's your login). Display name = what people see, you can change it. Your stuff is saved on our server too,
+// so signing in on a new phone brings it all back.
+const ACC = {busy:false, saveT:0, lastSent:''};
+function acctOn(){ return !!(S.acct && S.acct.token); }
+function useAcct(r){ S.acct = {user:r.user, token:r.token}; S.token = r.token; S.name = r.display; S.isOwner = r.owner; S.ownerName = r.ownerName || S.ownerName || ''; }
+function nameRule(n){ if (n.length < 3) return 'Display name: at least 3 letters'; if (badWord(n)) return 'No bad words in names'; return ''; }
+// ---- the start screen ----
+function startScreen(){
+  const box = $('#start .box'), err = m => { const e = $('#nameErr'); if (e) e.textContent = m || ''; };
+  const online = !!NET.base();
+  const welcome = () => { box.innerHTML = `<div class="wb o">WELCOME BACK</div><div class="wn o">${esc(S.name)}</div>${acctOn() ? `<div class="wu">@${esc(S.acct.user)}</div>` : ''}<div id="nameErr" class="o"></div><button id="play" class="btn o go">PLAY</button>${acctOn() ? '<button class="lnk" id="notme">Not you? Sign out</button>' : ''}`;
+    const go = e => { if (e) e.preventDefault(); enterGame(); }; $('#play').addEventListener('pointerdown', go); $('#play').addEventListener('click', go);
+    if ($('#notme')) $('#notme').onclick = () => { $('#notme').textContent = 'Saving your stuff...'; signOut(); }; };
+  const offline = () => { box.innerHTML = `<input id="nameIn" maxlength="16" placeholder="Your name" autocomplete="off" value="${esc(S.name || '')}"><div id="nameErr" class="o"></div><button id="play" class="btn o go">PLAY</button>${online ? '<button class="lnk" id="tryon">Try going online again</button>' : ''}`;
+    const go = e => { if (e) e.preventDefault(); const n = cleanName($('#nameIn').value), bad = nameRule(n); if (bad) return err(bad); $('#nameIn').blur(); S.name = n; save(); enterGame(); };
+    $('#play').addEventListener('pointerdown', go); $('#play').addEventListener('click', go); $('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') go(e); });
+    if ($('#tryon')) $('#tryon').onclick = () => form('new'); };
+  const form = (tab) => {
+    const sug = String(S.name || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 16);
+    box.innerHTML = `<div class="atabs"><button class="${tab === 'new' ? 'on' : ''}" data-at="new">NEW ACCOUNT</button><button class="${tab === 'in' ? 'on' : ''}" data-at="in">SIGN IN</button></div>
+      <input id="aUser" maxlength="16" placeholder="Username (your login)" autocomplete="username" autocapitalize="none" value="${tab === 'new' ? esc(sug) : ''}">
+      <input id="aPass" type="password" maxlength="60" placeholder="Password (6+ letters)" autocomplete="${tab === 'new' ? 'new-password' : 'current-password'}">
+      ${tab === 'new' ? `<input id="aDisp" maxlength="16" placeholder="Display name (what people see)" value="${esc(S.name || '')}"><div class="sub">Your username can never change. Your display name can.</div>` : '<div class="sub">Sign in on any phone and all your stuff comes back.</div>'}
+      <div id="nameErr" class="o"></div><button id="play" class="btn o go">${tab === 'new' ? 'CREATE + PLAY' : 'SIGN IN'}</button><button class="lnk" id="offl">Play offline</button>`;
+    box.querySelectorAll('[data-at]').forEach(x => x.onclick = () => { sfx('click', .5); form(x.dataset.at); });
+    $('#offl').onclick = () => offline();
+    const go = async e => { if (e) e.preventDefault(); if (ACC.busy) return; audioInit();
+      const u = $('#aUser').value.trim().toLowerCase(), p = $('#aPass').value, d = tab === 'new' ? cleanName($('#aDisp').value || u) : '';
+      if (!/^[a-z0-9_]{3,16}$/.test(u)) return err('Username: 3 to 16 letters, numbers or _');
+      if (tab === 'new' && badWord(u)) return err('No bad words in usernames');
+      if (p.length < 6) return err('Password needs at least 6 letters');
+      if (tab === 'new'){ const bad = nameRule(d); if (bad) return err(bad); }
+      ACC.busy = true; err(''); $('#play').textContent = 'WAIT...';
+      let r; try { r = await NET.api(tab === 'new' ? '/api/register' : '/api/login', {username:u, password:p, display:d, devCode:S.devCode}); } catch(x){ r = {ok:false, err:"Can't reach the server. Check your internet or play offline."}; }
+      ACC.busy = false; if (!r.ok){ sfx('bonk2', .4); $('#play').textContent = tab === 'new' ? 'CREATE + PLAY' : 'SIGN IN'; return err(r.err || 'Something went wrong'); }
+      useAcct(r); if (r.hasSave) await cloudLoad(true); save(); cloudSave(true); sfx('bell2', .7); enterGame(); };
+    $('#play').addEventListener('click', go); box.querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') go(e); }));
+  };
+  if (!online) return S.name ? welcome() : offline();
+  if (acctOn()) return welcome();
+  form(S.name ? 'new' : 'new');
+}
+let gameStarted = false;
+function enterGame(){ if (gameStarted) return; gameStarted = true; buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone');
+  if (acctOn()) acctCheck();
+  setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); }
+// still signed in? (token can be gone if the account got deleted, or banned)
+function acctCheck(){ NET.api('/api/whoami', {token:S.acct.token}).then(r => { if (r.ok){ if (r.display !== S.name){ S.name = r.display; save(); buildPlayer(); } S.isOwner = r.owner; return; }
+  if (r.banned){ showBig('BANNED', r.err, '#ff5a5a'); return; } showBig('SIGN IN AGAIN', r.err || 'Please sign in again', '#ff8a8a', () => signOut()); }).catch(() => {}); }
+// sign out: send your save to the cloud first, keep a backup on this phone, then clear the phone so the next person starts fresh
+async function signOut(){ if (ACC.out) return; ACC.out = true; const user = S.acct && S.acct.user;
+  if (acctOn() && NET.base()){ try { await NET.api('/api/save', {token:S.acct.token, save:JSON.stringify(S)}); } catch(e){} }
+  try { if (user) localStorage.setItem('cb_backup_' + user, JSON.stringify(S)); } catch(e){}
+  const set = S.settings, dev = S.devCode; S = newSave(); S.settings = set; if (dev) S.devCode = dev; save(); location.reload(); }
+// ---- cloud save: every 45s while playing + when you leave the app ----
+function cloudSave(force){ if (!acctOn() || !NET.base()) return; const s = JSON.stringify(S); if (!force && s === ACC.lastSent) return; ACC.lastSent = s;
+  NET.api('/api/save', {token:S.acct.token, save:s}).catch(() => { ACC.lastSent = ''; }); }
+async function cloudLoad(ask){ try { const r = await NET.api('/api/load', {token:S.acct.token}); if (!r.ok || !r.save) return;
+  const c = JSON.parse(r.save), acct = S.acct, tok = S.token, set = S.settings, dev = S.devCode;
+  // keep whichever has more progress (more time played) so a fresh phone never wipes your real save
+  if ((c.played || 0) >= (S.played || 0)){ S = Object.assign(newSave(), c); S.acct = acct; S.token = tok; S.settings = Object.assign({}, set, c.settings || {}); if (dev) S.devCode = dev; toast('Your stuff is back!', '#7aff9a', 3); }
+} catch(e){} }
+setInterval(() => { if (gameStarted) cloudSave(false); }, 45000);
+document.addEventListener('visibilitychange', () => { if (document.hidden && gameStarted) cloudSave(true); });
+// ---- settings: username (locked), display name, sign out ----
+function acctRows(){ if (!acctOn()) return `<div class="srow"><b>NAME</b><input id="sname" maxlength="16" value="${esc(S.name)}"><button class="btn o go" id="sname2">SAVE</button></div>${NET.base() ? '<div class="srow"><b>ACCOUNT</b><button class="btn o go" id="smake">MAKE AN ACCOUNT</button></div>' : ''}`;
+  return `<div class="srow"><b>USERNAME</b><span class="locked">@${esc(S.acct.user)}</span></div><div class="srow"><b>DISPLAY NAME</b><input id="sname" maxlength="16" value="${esc(S.name)}"><button class="btn o go" id="sname2">SAVE</button></div><div class="srow"><b>ACCOUNT</b><button class="btn o red" id="sout">SIGN OUT</button></div>`; }
+function acctWire(){
+  $('#sname2').onclick = async () => { const n = cleanName($('#sname').value), bad = nameRule(n); if (bad) return toast(bad, '#ff8a8a');
+    if (!acctOn()){ S.name = n; save(); buildPlayer(); toast('Name saved'); return; }
+    let r; try { r = await NET.api('/api/display', {token:S.acct.token, display:n}); } catch(e){ return toast("Can't reach the server", '#ff8a8a'); }
+    if (!r.ok) return toast(r.err, '#ff8a8a'); S.name = r.display; save(); buildPlayer(); NET.sendLook && NET.sendLook(); toast('Display name saved'); };
+  if ($('#sout')) $('#sout').onclick = () => { if ($('#sout').dataset.sure){ $('#sout').textContent = 'SAVING...'; signOut(); } else { $('#sout').dataset.sure = 1; $('#sout').textContent = 'TAP AGAIN TO SIGN OUT'; } };
+  if ($('#smake')) $('#smake').onclick = () => { save(); S.acct = null; location.reload(); };
+}
+
 // ================= COOK BURGERS: screens, buttons, panels =================
 const UI = {panel:null, sel:[], sniff:0};
 const $ = s => document.querySelector(s);
@@ -6780,10 +6881,7 @@ function initUI(){
   $('#findChip').addEventListener('click', () => { audioInit(); if (!tutAllow('book')) return; openPanel('recipes'); });
   $('#emos').addEventListener('click', e => { if (e.target.id === 'emos' && performance.now() - (UI.emoT || 0) > 400) closeEmotes(); }); // the tap that opened it doesn't close it
   // start screen
-  if (S.name){ $('#nameIn').value = S.name; }
-  let started = false; const goPlay = () => { if (started) return; const n = cleanName($('#nameIn').value); if (n.length < 3){ $('#nameErr').textContent = 'Pick a username (3 to 16 letters or numbers)'; return; } started = true; $('#nameIn').blur(); const first = !S.name; S.name = n; save(); buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone'); setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); };
-  $('#play').addEventListener('pointerdown', e => { e.preventDefault(); goPlay(); }); $('#play').addEventListener('click', goPlay);
-  $('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('#nameIn').blur(); goPlay(); } });
+  startScreen();
   $('#ver').textContent = 'v' + VERSION;
   if (XMAS()) $('#start').classList.add('xmas');
   updateHud();
@@ -6989,14 +7087,14 @@ PANELS.settings = (b, t) => {
   const g = S.settings.gfx;
   b.innerHTML = `<div class="srow"><b>MUSIC</b><input type="range" min="0" max="1" step=".05" value="${S.settings.music}" id="smus"></div><div class="srow"><b>SOUNDS</b><input type="range" min="0" max="1" step=".05" value="${S.settings.sfx}" id="ssfx"></div>
   <div class="srow"><b>GRAPHICS</b><div>${[['auto','AUTO'],['2','HIGH'],['1','MEDIUM'],['0','LOW']].map(([k, n]) => `<button class="hb ${g === k ? 'on' : ''}" data-g="${k}">${n}</button>`).join('')}</div></div>
-  <div class="srow"><b>USERNAME</b><input id="sname" maxlength="16" value="${esc(S.name)}"><button class="btn o go" id="sname2">SAVE</button></div>
+  ${acctRows()}
   <div class="srow"><b>DEV CODE</b><input id="sdev" maxlength="40" placeholder="owner only" value="${esc(S.devCode || '')}"><button class="btn o go" id="sdev2">SAVE</button></div>
   <div class="sub">Stats: ${S.dwins} duel wins, ${S.dlosses} duel losses, played ${fmtTime(S.played)}, ${S.rebirths} rebirths.</div>
   <button class="btn o" id="help">HOW TO PLAY</button> <button class="btn o" id="rtut">REPLAY TUTORIAL</button> <button class="btn o" id="cred">CREDITS</button><br><br><button class="btn o red" id="reset">RESET SAVE</button><div class="sub">Cook Burgers v${VERSION}</div>`;
   $('#smus').oninput = e => { S.settings.music = +e.target.value; setVolumes(); save(); };
   $('#ssfx').oninput = e => { S.settings.sfx = +e.target.value; setVolumes(); save(); };
   b.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { S.settings.gfx = x.dataset.g; if (x.dataset.g !== 'auto') setGfx(+x.dataset.g); save(); sfx('click', .5); PANELS.settings(b, t); });
-  $('#sname2').onclick = () => { const n = cleanName($('#sname').value); if (n.length >= 3){ S.name = n; save(); buildPlayer(); toast('Username saved'); NET.sendLook && NET.sendLook(); } };
+  acctWire();
   $('#sdev2').onclick = () => { S.devCode = $('#sdev').value.trim(); save(); toast('Saved. It gets checked when you go online'); };
   $('#help').onclick = () => openPanel('help'); $('#cred').onclick = () => openPanel('credits');
   $('#rtut').onclick = () => { closePanel(); if (W.mode !== 'home'){ toast('Go home first'); return; } tutStart(); };
@@ -7005,7 +7103,6 @@ PANELS.settings = (b, t) => {
 PANELS.credits = (b, t) => { t.textContent = 'CREDITS'; b.innerHTML = `<ul><li>Game: ${esc(S.ownerName || 'the Cook Burgers owner')}</li><li>3D characters + animations: Quaternius (Ultimate Animated Character Pack, CC0)</li><li>Ground, wood, stone, metal textures: Poly Haven (CC0)</li><li>Plaza music: "Bossa Town" (OpenGameArt, CC0)</li><li>Christmas music: "Cheerful Christmas Time" (OpenGameArt, CC0)</li><li>3D engine: three.js (MIT)</li></ul><button class="btn o wide" id="back">BACK</button>`; $('#back').onclick = () => openPanel('settings'); };
 PANELS.help = (b, t) => { t.textContent = 'HOW TO PLAY'; b.innerHTML = `<ol class="help"><li><b>ROLL</b> the dice at your base to get a burger recipe.</li><li>Step on the <b>ZONES</b> portal. Burger runners carry the ingredients above their heads. The glowing ones are what you need: follow the yellow arrow and swing your <b>NET</b>.</li><li>Bag full? Tap <b>BAG</b> to drop or sell what you don't need.</li><li>Go home and <b>BOIL</b> it in the pot. The burger jumps on your shelf and makes money forever.</li><li>Pots can give <b>mutations</b> (Gold, Diamond, Rainbow...). Weather makes some mutations more likely.</li><li><b>Merge</b> 2 of the same burger at the same level to level it up. Some pairs make secret burgers.</li><li>Step on the <b>ONLINE</b> portal to join a server: trade with people and DUEL them. Steal their burger from their base, first to 3 points wins it!</li><li>Tap the smiley button for <b>emotes</b> and <b>emojis</b>.</li></ol>`; };
 
-PANELS.servers = (b, t) => { t.textContent = 'PLAY ONLINE'; b.innerHTML = `<div class="center"><h3 class="o" style="color:#b08aff">COMING VERY SOON</h3><div class="sub">The online servers (trading plaza, trades, real duels) are being built right now. This test version is single player.</div><button class="btn o go wide" id="sp">BACK TO SINGLE PLAYER</button></div>`; $('#sp').onclick = closePanel; };
 
 // ---------- menu with real icons ----------
 const MENU = [['shelf','shelf','SHELF','#ff9a3a'],['shop','shop','SHOP','#f2b81f'],['map','zones','ZONES','#3ac8c0'],['servers','online','ONLINE','#9a6aff'],['players','players','PLAYERS','#3ac06a'],['index','index','INDEX','#ff6a9a'],['style','look','LOOK','#3a9aff'],['board','top','TOP','#e8a010'],['news','news','NEW','#ffb84a'],['settings','settings','MORE','#8a8aa8']];
