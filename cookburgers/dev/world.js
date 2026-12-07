@@ -327,7 +327,7 @@ function buildPlayer(){
   const bat = buildBat(); bat.scale.setScalar(k); bat.rotation.set(Math.PI/2, 0, 0); bat.visible = false; u.hand.add(bat); u.bat = bat;
   const mus = buildMustard(); mus.scale.setScalar(k); mus.visible = false; u.hand.add(mus); u.mustard = mus;
   const tag = nameTag(S.display || S.name || 'You', {owner: isOwner()}); tag.position.y = 2.75; p.add(tag); u.tag = tag;
-  if (S.title){ const tt = nameTag(S.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; p.add(tt); }
+  if (S.title){ const tt = nameTag(S.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; p.add(tt); u.ttag = tt; }
   if (isOwner()) addOwnerFx(p);
   if (W.pl) p.position.copy(W.pl.pos);
   W.player = p;

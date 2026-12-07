@@ -110,7 +110,7 @@ function setMyBase(){ const b = PZ.bases[PZ.slot]; if (b) tinyBase(b, {name:S.na
 function setOtherBase(o, remove){ const b = PZ.bases[o.data.slot]; if (!b) return; if (remove) emptyLot(b); else tinyBase(b, o.data); }
 // ---------- other players ----------
 function otherMesh(d){ const m = makeChar(d.look || {}); const tag = nameTag(d.name, {owner:d.owner, col: d.rank === 'admin' ? '#ff8a3a' : d.rank === 'mod' ? '#7afff0' : '#fff'}); tag.position.y = 2.75; m.add(tag); m.userData.tag = tag;
-  if (d.title){ const tt = nameTag(d.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; m.add(tt); }
+  if (d.title){ const tt = nameTag(d.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; m.add(tt); m.userData.ttag = tt; }
   if (d.owner) addOwnerFx(m);
   const k = 1/CH.scale; const jet = buildJetpack(); jet.visible = false; m.userData.bones.Torso.add(jet); jet.scale.setScalar(k); m.userData.jet = jet;
   return m; }

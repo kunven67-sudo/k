@@ -43,7 +43,7 @@ class LocalDuel {
       if (m.t === 'mode'){ this.mode = m.m; this.acc = [false, false]; this.state(); return; }
       if (m.t === 'bet'){ this.bet[0] = m.item; this.acc = [false, false]; this.state(); return; }
       if (m.t === 'accept' && this.bet[0]){ this.acc[0] = true; this.state(); if (TB.mode === 'decline'){ setTimeout(() => { this.phase = 'over'; this.out({t:'end', why:'TestBot said DECLINE'}); }, 1500); return; }
-        setTimeout(() => { if (this.phase !== 'setup') return; this.acc[1] = true; this.phase = 'play'; this.score = [0, 0]; this.out({t:'start', mode:this.mode, bets:this.bet, names:[S.name, TB_NAME]}); setTimeout(() => { S.duelBet = null; }, 50); this.newRound(); this.ai = setInterval(() => this.botTick(), 100); }, 1500); }
+        setTimeout(() => { if (this.phase !== 'setup') return; this.acc[1] = true; this.phase = 'play'; this.score = [0, 0]; this.out({t:'start', mode:this.mode, bets:this.bet, names:[S.name, TB_NAME]}); setTimeout(() => { S.duelBet = null; }, 50); this.face = true; this.newRound(); this.ai = setInterval(() => this.botTick(), 100); }, 1500); }
       return; }
     if (this.phase === 'over'){ if (m.t === 'rematch'){ this.out({t:'remAsk', name:TB_NAME}); setTimeout(() => { this.phase = 'setup'; this.bet = [null, tbBurger()]; this.acc = [false, false]; this.carry = [-1, -1]; this.state(); }, 1200); } return; }
     if (this.phase !== 'play') return;
@@ -60,7 +60,7 @@ class LocalDuel {
     if (along > 0 && along < 15.4) setTimeout(() => { if (!this.live) return; const a2 = (o.x - sx)*vx + (o.z - sz)*vz, s2 = Math.abs((o.x - sx)*vz - (o.z - sz)*vx);
       if (a2 > -.5 && a2 < 16 && s2 < 1.1){ o.mustard = Date.now() + 2500; const c = this.carry.indexOf(1 - i); const msg = {t:'mustard', to:1 - i, dur:2.5}; if (c >= 0){ this.carry[c] = -1; msg.drop = c; } msg.carry = this.carry; this.out(msg); } }, along/14*1000); }
   newRound(){ this.live = false; this.carry = [-1, -1]; this.p.forEach(p => { p.stun = 0; p.mustard = 0; }); this.p[1].x = LD_BX - 3; this.p[1].z = 0;
-    this.out({t:'round', score:this.score, n:this.score[0] + this.score[1] + 1, time:LD_ROUND}); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.live = true; this.out({t:'go', time:LD_ROUND}); this.timer = setTimeout(() => { if (this.live){ this.out({t:'timeup', score:this.score}); this.newRound(); } }, LD_ROUND*1000); }, 3500); }
+    const face = !!this.face; this.face = false; this.out({t:'round', score:this.score, n:this.score[0] + this.score[1] + 1, time:LD_ROUND, face:face ? 1 : 0}); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.live = true; this.out({t:'go', time:LD_ROUND}); this.timer = setTimeout(() => { if (this.live){ this.out({t:'timeup', score:this.score}); this.newRound(); } }, LD_ROUND*1000); }, face ? 7000 : 3500); }
   point(i){ this.live = false; this.score[i]++; clearTimeout(this.timer); this.out({t:'point', who:i, score:this.score}); if (this.score[i] >= LD_WIN) setTimeout(() => this.finish(i, 'score'), 2500); else this.timer = setTimeout(() => this.newRound(), 2500); }
   finish(w, why){ if (this.phase === 'over') return; this.phase = 'over'; this.live = false; clearInterval(this.ai); clearTimeout(this.timer); this.out({t:'over', winner:w, why, bets:this.bet, score:this.score}); }
   // the bot's brain (pick how it plays in the TEST menu)

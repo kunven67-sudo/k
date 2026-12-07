@@ -334,6 +334,22 @@ body.evon #lefthud{top:calc(env(safe-area-inset-top) + 86px)}
 .abnav button,#abx{width:52px;height:52px;border-radius:50%;border:3px solid #2a0a06;background:#f0c860;font-size:24px;color:#2a0a06}
 #abx{position:absolute;top:14px;right:14px;width:46px;height:46px;font-size:20px;background:#ff6a5a}
 .abown{margin:4px 0 8px} .abown .btn .gi{width:22px;height:22px;vertical-align:-5px}
+
+/* CUTSCENES */
+#cutbars{position:fixed;inset:0;pointer-events:none;z-index:75;display:none}
+#cutbars.on{display:block}
+#cutbars .cbt,#cutbars .cbb{position:absolute;left:0;right:0;height:11vh;background:#000;transition:transform .5s cubic-bezier(.3,.8,.3,1)}
+#cutbars .cbt{top:0;transform:translateY(-100%)} #cutbars .cbb{bottom:0;transform:translateY(100%)}
+#cutbars.on .cbt,#cutbars.on .cbb{transform:none}
+.ccap{position:absolute;left:6%;right:6%;bottom:13vh;text-align:center;color:#fff;font-size:22px;line-height:1.25;opacity:0;transform:translateY(10px);transition:opacity .45s,transform .45s;text-shadow:0 3px 0 #000}
+.ccap.on{opacity:1;transform:none}
+.ctitle{position:absolute;left:0;right:0;top:34%;text-align:center;font-size:58px;opacity:0;transform:scale(2.2);transition:none}
+.ctitle.on{animation:ctin .55s cubic-bezier(.2,1.6,.4,1) forwards}
+.ctitle small{display:block;font-size:20px;color:#fff;margin-bottom:4px;letter-spacing:2px}
+.ctitle span{color:#ff9a3a;display:block}
+@keyframes ctin{from{opacity:0;transform:scale(2.2)}to{opacity:1;transform:scale(1)}}
+#cskip{position:absolute;right:14px;top:calc(11vh + 10px);pointer-events:auto;background:rgba(0,0,0,.55);color:#fff;border:2px solid #fff;border-radius:12px;padding:7px 14px;font-size:15px}
+body.incut #hud,body.incut #lefthud,body.incut #menu,body.incut #emos,body.incut #toasts,body.incut #fts{opacity:0!important;pointer-events:none!important;transition:opacity .3s}
 </style></head>
 <body>
 <div id="game"></div>
@@ -5551,7 +5567,7 @@ function buildPlayer(){
   const bat = buildBat(); bat.scale.setScalar(k); bat.rotation.set(Math.PI/2, 0, 0); bat.visible = false; u.hand.add(bat); u.bat = bat;
   const mus = buildMustard(); mus.scale.setScalar(k); mus.visible = false; u.hand.add(mus); u.mustard = mus;
   const tag = nameTag(S.display || S.name || 'You', {owner: isOwner()}); tag.position.y = 2.75; p.add(tag); u.tag = tag;
-  if (S.title){ const tt = nameTag(S.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; p.add(tt); }
+  if (S.title){ const tt = nameTag(S.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; p.add(tt); u.ttag = tt; }
   if (isOwner()) addOwnerFx(p);
   if (W.pl) p.position.copy(W.pl.pos);
   W.player = p;
@@ -6026,7 +6042,7 @@ function finishBoil(){
   sfx('spring', .9); setTimeout(() => sfx(RORDER.indexOf(BID[b.id].r) >= 3 ? 'bell3' : 'bell1', .7), 250);
   refreshShelf(it.k, P);
   if (b.eternal) { eternalCutscene(); }
-  else if (isRare(it)){ rareReveal(it, isNew ? 'NEW BURGER' : 'COOKED'); crazy(it); }
+  else if (isRare(it)){ cutRare(it, isNew ? 'NEW BURGER' : 'COOKED'); crazy(it); }
   else popCard(it, isNew);
   save(); NET.reportSoon && NET.reportSoon(); tutEvent('cooked');
 }
@@ -6348,6 +6364,7 @@ function updateFT(dt){ const v = new THREE.Vector3(); for (let i = FT.length - 1
 W.camPos = new THREE.Vector3(); W.shake = 0;
 function updateCamera(dt){
   let target = W.pl.pos.clone().setY(W.pl.y*.5), off = new THREE.Vector3(0, 9, 10);
+  if (W.cutCam) { W.cutCam(dt); return; }
   if (W.mode === 'cut' && W.cut) { W.cut(dt); return; }
   if (W.camFocus){ target = W.camFocus.clone(); }
   if (W.lookCam){ const p = W.pl.pos; W.pl.face = lerpAng(W.pl.face, 0, Math.min(1, dt*4)); W.camPos.lerp(new THREE.Vector3(p.x, p.y + 2.3, p.z + 6.2), Math.min(1, dt*5)); W.cam.position.copy(W.camPos); W.cam.lookAt(p.x, p.y + .15, p.z); return; } // LOCKER: look at yourself
@@ -6570,7 +6587,7 @@ function setMyBase(){ const b = PZ.bases[PZ.slot]; if (b) tinyBase(b, {name:S.na
 function setOtherBase(o, remove){ const b = PZ.bases[o.data.slot]; if (!b) return; if (remove) emptyLot(b); else tinyBase(b, o.data); }
 // ---------- other players ----------
 function otherMesh(d){ const m = makeChar(d.look || {}); const tag = nameTag(d.name, {owner:d.owner, col: d.rank === 'admin' ? '#ff8a3a' : d.rank === 'mod' ? '#7afff0' : '#fff'}); tag.position.y = 2.75; m.add(tag); m.userData.tag = tag;
-  if (d.title){ const tt = nameTag(d.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; m.add(tt); }
+  if (d.title){ const tt = nameTag(d.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; m.add(tt); m.userData.ttag = tt; }
   if (d.owner) addOwnerFx(m);
   const k = 1/CH.scale; const jet = buildJetpack(); jet.visible = false; m.userData.bones.Torso.add(jet); jet.scale.setScalar(k); m.userData.jet = jet;
   return m; }
@@ -6680,7 +6697,7 @@ function duelMsg(m){
       if (m.t === 'watchStart'){ DUO.left = m.left; DUO.live = true; toast('Watching ' + m.names.join(' vs '), '#7afff0'); }
       if (m.t === 'resume'){ DUO.live = !!m.live; toast('Back in the duel!', '#5aff6a'); }
       return;
-    case 'round': DUO.live = false; DUO.score = m.score; DUO.carry = [-1, -1]; setPedestals(); if (!m.resume) placeForRound(); DUO.left = m.time; DUO.count = 3.4; bigText(m.resume ? 'BACK!' : 'ROUND ' + m.n, '#fff'); sfx('bell2', .6); updateDuelHud(); return;
+    case 'round': DUO.live = false; DUO.score = m.score; DUO.carry = [-1, -1]; setPedestals(); if (!m.resume) placeForRound(); DUO.left = m.time; DUO.count = m.face ? 6.9 : 3.4; if (m.face) duelFaceoff(() => { if (DUO.phase === 'play' && !DUO.live){ bigText('ROUND 1', '#fff'); sfx('bell2', .6); } }); else { bigText(m.resume ? 'BACK!' : 'ROUND ' + m.n, '#fff'); sfx('bell2', .6); } updateDuelHud(); return;
     case 'go': DUO.live = true; DUO.left = m.time; DUO.count = 0; bigText('GO!', '#5aff6a'); sfx('slam', .6); return;
     case 'pause': DUO.live = false; return;
     case 'p': { const side = m.side !== undefined ? m.side : 1 - DUO.side, o = DUO.metas[side]; if (!o) return; const n = o.userData.net; n.tx = m.x; n.tz = m.z; n.ty = m.y || 0; n.tf = m.f; n.a = m.a; return; }
@@ -6706,14 +6723,14 @@ function duelOver(m){
   if (DUO.watch){ bigText(((DUO.names || [])[m.winner] || '?') + ' WINS!', '#ffe23b'); setTimeout(() => { duelLeave(); goHome(); }, 3500); return; }
   const won = m.winner === DUO.side, mine = m.bets[DUO.side], theirs = m.bets[1 - DUO.side];
   if (won){ questAdd('duel', 1); const it = {id:theirs.id, lv:theirs.lv || 1, mut:theirs.mut || null, k:S.nextK++}; if (BID[it.id] && it.id !== 'ownerb'){ S.shelf.push(it); S.book[it.id] = 1; } S.dwins++; crazy(it, 'won');
-    bigText('YOU WIN!', '#5aff6a'); sfx('bell3', 1); setTimeout(() => sfx('boom', .5), 300); }
-  else { const i = S.shelf.findIndex(x => x.k === mine.k); if (i >= 0) S.shelf.splice(i, 1); S.dlosses++; bigText('YOU LOST', '#ff5a5a'); sfx('slam', .8); }
+    sfx('bell3', 1); setTimeout(() => sfx('boom', .5), 300); }
+  else { const i = S.shelf.findIndex(x => x.k === mine.k); if (i >= 0) S.shelf.splice(i, 1); S.dlosses++; sfx('slam', .8); }
   S.duelBet = null; refreshShelf(); save(); NET.reportSoon(); addRecent(DUO.opp);
   const show = won ? theirs : mine, left = m.why === 'gave up' || m.why === 'left';
   const e = document.createElement('div'); e.id = 'duelover'; e.className = 'bigpop';
   e.innerHTML = `<div class="pc"><div class="pt o" style="color:${won ? '#5aff6a' : '#ff5a5a'}">${won ? 'YOU WIN!' : 'YOU LOST'}</div><div class="sub">${left ? (won ? esc(DUO.opp) + ' left the duel' : 'You left the duel') : m.score[DUO.side] + ' - ' + m.score[1 - DUO.side]}</div>${thumb('b', show.id, show.mut, 'bigth')}<div class="sub">${won ? 'You took their ' + esc(BID[theirs.id].n) + '!' : esc(DUO.opp) + ' took your ' + esc(BID[mine.id].n)}</div>
     ${won && S.emotes.takel ? '<button class="btn o go" id="dl">TAKE THE L</button> ' : ''}${left ? '' : '<button class="btn o buy" id="drem">REMATCH</button> '}<button class="btn o" id="dhome">BACK TO SINGLE PLAYER</button></div>`;
-  document.body.appendChild(e);
+  e.style.display = 'none'; document.body.appendChild(e); duelEndCut(won, () => { if (e.isConnected) e.style.display = ''; });  // winner pose / loser slump first
   if ($('#dl')) $('#dl').onclick = () => { e.style.display = 'none'; doEmote('takel'); setTimeout(() => e.style.display = '', 4500); };
   if ($('#drem')) $('#drem').onclick = () => { dSend({t:'rematch'}); $('#drem').textContent = 'WAITING...'; $('#drem').classList.add('off'); };
   $('#dhome').onclick = () => { e.remove(); duelLeave(); goHome(); };
@@ -6877,7 +6894,7 @@ function startScreen(){
 let gameStarted = false;
 function enterGame(){ if (gameStarted) return; gameStarted = true; buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone');
   if (acctOn()){ acctCheck(); NET.noRetry = false; if (NET.connectHub) NET.connectHub(); }
-  setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); }
+  setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); const go = () => rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); if (S.tut === 0 && !S.introSeen) cutIntro(go); else go(); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); }
 // still signed in? (token can be gone if the account got deleted, or banned)
 function acctCheck(){ NET.api('/api/whoami', {token:S.acct.token}).then(r => { if (r.ok){ if (r.display !== S.name){ S.name = r.display; save(); buildPlayer(); } S.isOwner = r.owner; return; }
   if (r.banned){ showBig('BANNED', r.err, '#ff5a5a'); return; } showBig('SIGN IN AGAIN', r.err || 'Please sign in again', '#ff8a8a', () => signOut()); }).catch(() => {}); }
@@ -6916,7 +6933,7 @@ const PARTIES = [
   {id:'giant', n:'GIANT MODE', info:'Everyone turns giant'}];
 const PARTY = {id:null, end:0, t:0, drops:[], save:null};
 function partyNow(){ if (!abuseOn()) return null; if (PARTY.id && Date.now() < PARTY.end) return PARTY.id; const a = NET.abuse; return a && a.party || null; }
-function partyStart(id, secs){ PARTY.id = id; PARTY.end = Date.now() + secs*1000; partyIntro(id); partyWas = '__new'; }
+function partyStart(id, secs){ PARTY.id = id; PARTY.end = Date.now() + secs*1000; partyIntro(id); cutParty(id); partyWas = '__new'; }
 // the drop: screen flash + big title + boom (the "party start" moment)
 function partyIntro(id){ const P = PARTIES.find(x => x.id === id); if (!P) return; const e = document.createElement('div'); e.className = 'partyin'; e.innerHTML = `<div class="o">${P.n}</div><small class="o">${esc(P.info)}</small>`; document.body.appendChild(e);
   sfx('bell3', 1); setTimeout(() => sfx('bell2', 1, 1.5), 250); if (W.player) burst(W.player.position.clone().add(new THREE.Vector3(0, 2, 0)), 0xff6af0, 60); setTimeout(() => e.remove(), 3200); }
@@ -7082,6 +7099,94 @@ function animPet(g, t, dt){ const u = g.userData, pet = u.petObj; if (!pet) retu
   else { pet.position.y = Math.abs(Math.sin(t*2.2))*.05; pet.rotation.set(0, Math.sin(t*.7)*.2, 0); }
   pet.children.forEach(c => { if (c.userData.foot) c.position.z = .04 + (mv || em ? Math.sin(t*14 + c.userData.foot*1.6)*.07 : 0); }); }
 
+// ================= COOK BURGERS: CUTSCENES (movie bars, camera moves, captions, SKIP) =================
+// W.cutCam takes over the camera. "freeze" scenes also stop the game (W.mode = 'cut'), others just move the camera.
+const CUT = {o:null};
+function cutUI(on, skippable){ let e = $('#cutbars'); if (!e){ e = document.createElement('div'); e.id = 'cutbars'; e.innerHTML = '<i class="cbt"></i><i class="cbb"></i><div class="ccap o" id="ccap"></div><div class="ctitle o" id="ctitle"></div><button id="cskip" class="o">SKIP &gt;&gt;</button>'; document.body.appendChild(e); }
+  e.className = on ? 'on' : ''; document.body.classList.toggle('incut', on); $('#cskip').style.display = on && skippable ? '' : 'none'; if (!on){ $('#ccap').className = 'ccap o'; $('#ctitle').className = 'ctitle o'; } }
+function cutCap(txt){ const c = $('#ccap'); if (!c) return; c.className = 'ccap o'; void c.offsetWidth; if (txt){ c.textContent = txt; c.className = 'ccap o on'; } }
+function cutTitle(html, col, pos){ const c = $('#ctitle'); c.innerHTML = html; c.style.color = col || '#ffe23b'; c.style.top = pos === 'top' ? '14%' : ''; c.className = 'ctitle o'; void c.offsetWidth; c.className = 'ctitle o on'; }
+// camera keys: [time, camX, camY, camZ, lookX, lookY, lookZ] - smooth moves between them
+function camKeys(keys, t){ let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++; const a = keys[i], b = keys[Math.min(i + 1, keys.length - 1)];
+  const k = b[0] > a[0] ? Math.max(0, Math.min(1, (t - a[0])/(b[0] - a[0]))) : 1, e = k*k*(3 - 2*k), L = (j) => a[j] + (b[j] - a[j])*e;
+  W.cam.position.set(L(1), L(2), L(3)); W.cam.lookAt(L(4), L(5), L(6)); }
+function runCut(o){ if (CUT.o) cutEnd(true); CUT.o = o; o.t = 0; o.fired = new Set();
+  if (o.freeze){ o.prev = W.mode; W.mode = 'cut'; } cutUI(true, o.skip !== false); o.tags = [W.player, ...DUO.metas].filter(Boolean).flatMap(g => [g.userData.tag, g.userData.ttag, g.userData.ownerFx && g.userData.ownerFx.badge]).filter(x => x && x.visible); o.tags.forEach(x => x.visible = false);
+  $('#cskip').onclick = () => { sfx('click', .5); cutEnd(); };
+  W.cutCam = dt => { if (!CUT.o) return; o.t += dt; (o.events || []).forEach((ev, i) => { if (o.t >= ev[0] && !o.fired.has(i)){ o.fired.add(i); try { ev[1](); } catch(e){ console.warn(e); } } });
+    o.cam(o.t, dt); if (o.tick) o.tick(o.t, dt); if (o.t >= o.dur) cutEnd(); }; }
+function cutEnd(silent){ const o = CUT.o; if (!o) return; CUT.o = null; W.cutCam = null; if (o.freeze && W.mode === 'cut') W.mode = o.prev; cutUI(false); (o.tags || []).forEach(x => x.visible = true); if (o.clean) o.clean(); W.camPos.copy(W.cam.position); if (!silent && o.onEnd) o.onEnd(); }
+// ---------- 1. INTRO STORY (first time you play) ----------
+function cutIntro(onEnd){ if (W.mode !== 'home'){ onEnd && onEnd(); return; }
+  const b = W.bases[0], B = new THREE.Vector3(b.x, 0, b.z), P = W.pl.pos; P.set(B.x, 0, B.z + 5); W.pl.face = 0; W.pl.vel.set(0, 0, 0);
+  const pot = b.pot.getWorldPosition(new THREE.Vector3()), runners = [], ings = ['patty','cheese','lettuce','tomato','onion','pickle','bacon','egg'].filter(i => ING[i]);
+  const spawn = () => ings.forEach((ing, i) => { const r = makeRunner(ing); r.userData.holder.visible = false; r.userData.glow.visible = false; r.position.copy(pot); r.scale.setScalar(.85);
+    const a = -1.2 + i/(ings.length - 1)*2.4; r.userData.c = {v:new THREE.Vector3(Math.sin(a)*7.5, 0, Math.cos(a)*7.5 + 1), vy:7 + Math.random()*3, y:pot.y, d:i*.13}; W.scene.add(r); runners.push(r); });
+    const k = (t, cx, cy, cz, lx, ly, lz) => [t, B.x + cx, cy, B.z + cz, B.x + lx, ly, B.z + lz];
+  runCut({freeze:true, dur:16.5, onEnd,
+    cam: t => camKeys([k(0, 0, 34, 46, 0, 0, 0), k(3.6, 0, 15, 24, 0, 1, 0), k(3.8, -12, 4.2, 3.5, pot.x - B.x + 1.5, 1, pot.z - B.z + 2), k(7.4, -10, 3, 9, pot.x - B.x + 3, .8, pot.z - B.z + 6),
+      k(7.5, 0, 1.8, P.z - B.z + 4.6, 0, 1.45, P.z - B.z), k(10.4, 1.2, 1.7, P.z - B.z + 3.7, 0, 1.5, P.z - B.z), k(10.5, 4, 2.4, P.z - B.z + 4.5, 0, 1.4, P.z - B.z),
+      k(13.4, -4.5, 3.2, P.z - B.z + 6, 0, 1.4, P.z - B.z), k(13.5, 0, 6, P.z - B.z + 12, 0, 1.8, P.z - B.z), k(16.5, 0, 14, P.z - B.z + 20, 0, 3, P.z - B.z)], t),
+    events:[[.2, () => cutCap('Burger Town. Every kitchen was ready to open...')], [3.8, () => { cutCap('...until the ingredients grew legs.'); sfx('boom', .6, 1.2); spawn(); }],
+      [5.2, () => { cutCap('And RAN AWAY.'); sfx('spring', .8, .7); }], [7.5, () => { W.pl.face = 0; showEmoji(W.player, 'shock'); emojiSound('shock'); cutCap('Every chef in town gave up.'); }],
+      [9, () => cutCap('Every chef... except YOU.')], [10.5, () => { startEmote(W.player, 'flex'); cutCap('Catch them. Cook them. Build the best kitchen in the world.'); }],
+      [13.5, () => { stopEmote(W.player); cutCap(''); cutTitle('COOK<span>BURGERS</span>'); sfx('boom', .9, .8, true); setTimeout(() => sfx('bell3', .9), 350); W.shake = .3; burst(P.clone().setY(2), new THREE.Color(0xffe23b), 40); }]],
+    tick: (t, dt) => runners.forEach(r => { const c = r.userData.c, lt = t - 3.8 - c.d; if (lt < 0){ r.visible = false; return; } r.visible = true;
+      c.vy -= 22*dt; c.y = Math.max(0, c.y + c.vy*dt); if (c.y <= 0) c.vy = 0; r.position.x += c.v.x*dt; r.position.z += c.v.z*dt; r.position.y = c.y + (c.y <= 0 ? Math.abs(Math.sin(lt*14))*.18 : 0);
+      r.rotation.y = Math.atan2(c.v.x, c.v.z); r.userData.legs.forEach((l, j) => { l.rotation.x = Math.sin(lt*16 + j*Math.PI)*.8; }); }),
+    clean: () => { runners.forEach(r => W.scene.remove(r)); stopEmote(W.player); S.introSeen = 1; save(); }}); }
+// ---------- 2. RARE CATCH (camera zoom + the burger rises out of the pot) ----------
+function cutRare(it, kind){ const bd = BID[it.id]; if (!bd || W.mode !== 'home' || CUT.o){ rareReveal(it, kind); return; }
+  const pot = W.bases[0].pot.getWorldPosition(new THREE.Vector3()), col = new THREE.Color(it.mut && mutOf(it.mut) ? mutOf(it.mut).col : RAR[bd.r].col);
+  const g = new THREE.Group(), bb = buildBurger(it.id, {mut:it.mut}); bb.scale.setScalar(1.1); g.add(bb); g.position.copy(pot); W.scene.add(g);
+  const glow = sprite(SOFT, col, 1, 0); glow.scale.setScalar(3.4); g.add(glow);
+  const beams = []; for (let i = 0; i < 8; i++){ const m = new THREE.Mesh(new THREE.PlaneGeometry(.35, 9), new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide})); m.position.y = 4.5; m.rotation.y = i/8*Math.PI; g.add(m); beams.push(m); }
+  const c0 = W.cam.position.clone(), dir = new THREE.Vector3(c0.x - pot.x, 0, c0.z - pot.z).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const at = (d, h, s) => pot.clone().addScaledVector(dir, d).addScaledVector(side, s).setY(pot.y + h);
+  const p1 = at(7.5, 3.6, 2.2), p2 = at(6, 2.7, -1.4), p3 = at(5.6, 3.3, .4);
+  sfx('ui_whoosh', .8); W.slowmo = 0;
+  runCut({freeze:true, dur:3.4, skip:false, onEnd:() => rareReveal(it, kind),
+    cam: t => camKeys([[0, c0.x, c0.y, c0.z, pot.x, pot.y, pot.z], [.7, p1.x, p1.y, p1.z, pot.x, pot.y + .6, pot.z], [2.2, p2.x, p2.y, p2.z, pot.x, pot.y + 1.9, pot.z], [3.4, p3.x, p3.y, p3.z, pot.x, pot.y + 2.5, pot.z]], t),
+    events:[[.6, () => { sfx('spring', .7, .6); }], [1.4, () => { sfx('bell2', .8, .8); }], [2.2, () => { sfx('boom', .7, 1.1, true); W.shake = .25; burst(pot.clone().setY(pot.y + 2.2), col, 40); }], [2.6, () => sfx('bell3', .9)]],
+    tick: (t, dt) => { const r = Math.min(1, Math.max(0, (t - .5)/1.7)), e = 1 - Math.pow(1 - r, 3); g.position.y = pot.y + e*2.2; bb.rotation.y += dt*(2 + t*3); bb.scale.setScalar(.4 + e*.9 + (t > 2.2 ? Math.sin((t - 2.2)*12)*.06*Math.max(0, 1 - (t - 2.2)) : 0));
+      glow.material.opacity = Math.min(1, t/1.2)*.45; beams.forEach((m, i) => { m.material.opacity = Math.min(.28, Math.max(0, t - .4)*.3); m.rotation.y += dt*.8; m.scale.y = .3 + e*.7; }); },
+    clean: () => W.scene.remove(g)}); }
+// ---------- 3. DUEL: face-off before round 1, winner pose / loser slump at the end ----------
+function duelFaceoff(then){ if (DUO.watch && !DUO.metas[0] || !DUO.metas[1 - (DUO.watch ? 0 : DUO.side)]){ then && then(); return; }
+  const me = DUO.watch ? DUO.metas[0] : W.player, them = DUO.metas[DUO.watch ? 1 : 1 - DUO.side]; W.pl.frozen = 7;
+  const pm = me.position.clone(), pt = them.position.clone(), mid = pm.clone().add(pt).multiplyScalar(.5);
+  const fr = (g, d) => { const f = g.position.clone(), o = mid.clone().sub(f).setY(0).normalize(); return [f.x + o.x*4.4 + o.z*d, 2, f.z + o.z*4.4 - o.x*d, f.x, 1.25, f.z]; };
+  const back = pm.clone().sub(pt).setY(0).normalize(), sd = new THREE.Vector3(-back.z, 0, back.x), vs = pm.clone().addScaledVector(back, 3.6).addScaledVector(sd, .6);
+  const nm = DUO.watch ? (DUO.names || [])[0] : S.name, on = DUO.watch ? (DUO.names || [])[1] : DUO.opp, dw = (DUO.setup && DUO.setup.oppDw) || '';
+  runCut({freeze:false, dur:3.5, skip:false, onEnd:then,
+    cam: t => camKeys([[0, ...fr(me, .8)], [1.1, ...fr(me, -.6)], [1.2, ...fr(them, -.8)], [2.3, ...fr(them, .6)], [2.4, vs.x, 3.9, vs.z, pt.x, 1.1, pt.z], [3.5, vs.x - back.x*.8, 3.7, vs.z - back.z*.8, pt.x, 1.1, pt.z]], t),
+    events:[[0, () => { cutTitle(`<small>${DUO.watch ? '' : 'YOU'}</small>${esc(nm || '')}`, '#7afff0', 'top'); sfx('slam', .6); if (!DUO.watch) startEmote(me, 'flex'); }],
+      [1.2, () => { cutTitle(`<small>CHALLENGER</small>${esc(on || '?')}`, '#ff5a6a', 'top'); sfx('slam', .6, .85); startEmote(them, 'flex'); }],
+      [2.4, () => { cutTitle('VS', '#ffe23b'); sfx('boom', .8, 1, true); W.shake = .2; stopEmote(me); stopEmote(them); }]],
+    clean: () => { stopEmote(me); stopEmote(them); }}); }
+function duelEndCut(won, then){ if (DUO.watch || !W.player){ then && then(); return; } const P = W.player.position.clone(); let f = W.pl.face;
+  if (W.mode === 'duel'){ f = Math.atan2(DUEL_POS.x - P.x, DUEL_POS.z - P.z); W.pl.face = f; P.x += Math.sin(f)*4; P.z += Math.cos(f)*4; W.pl.pos.x = P.x; W.pl.pos.z = P.z; W.pl.vel.set(0, 0, 0); }  // step out in front of your burger stand
+  // in a duel the camera looks from the middle of the arena (your burger stand is behind you)
+  W.pl.frozen = 5; if (won){ startEmote(W.player, S.emotes && S.emotes.floss ? 'floss' : 'cheer'); const o = DUO.metas[1 - DUO.side]; if (o) startEmote(o, 'afk_sit'); }
+  else { startEmote(W.player, 'afk_sit'); showEmoji(W.player, 'sad'); emojiSound('sad'); const o = DUO.metas[1 - DUO.side]; if (o) startEmote(o, 'cheer'); }
+  runCut({freeze:false, dur:3.6, skip:true, onEnd:then,
+    cam: t => { const a = f + (won ? t*.55 : -.3), r = won ? 5.6 - t*.3 : 3.8 + t*.35, h = won ? 1.6 + t*.35 : 1.7 + t*.25; W.cam.position.set(P.x + Math.sin(a)*r, h, P.z + Math.cos(a)*r); W.cam.lookAt(P.x, won ? 1.3 : .7, P.z); },
+    events:[[.1, () => { cutTitle(won ? 'YOU WIN!' : 'YOU LOST', won ? '#5aff6a' : '#ff5a5a', 'top'); }], ...(won ? [[.3, () => burst(P.clone().setY(2.4), new THREE.Color(0xffe23b), 50)], [1.4, () => burst(P.clone().setY(2.6), new THREE.Color(0x5aff6a), 40)]] : [])],
+    clean: () => { stopEmote(W.player); DUO.metas.forEach(m => m && stopEmote(m)); W.pl.frozen = 0; }}); }
+// ---------- 4. ADMIN ABUSE PARTY DROP (camera only, you can still move after) ----------
+function cutParty(id){ if (CUT.o || W.mode === 'cut' || !W.player) return; const P = W.player.position.clone();
+  runCut({freeze:false, dur:2.6, skip:false,
+    cam: t => { const up = t < 1.3, k = up ? t/1.3 : Math.min(1, (t - 1.3)/.35), a = t*2.2; const h = up ? 3 + k*k*22 : 25 - k*k*16, r = up ? 6 + k*8 : 14 - k*4;
+      W.cam.position.set(P.x + Math.sin(a)*r, h, P.z + Math.cos(a)*r); W.cam.lookAt(P.x, 1, P.z); if (!up && k >= 1) W.cam.position.y += Math.sin(t*40)*.15*Math.max(0, 2.6 - t); },
+    events:[[0, () => sfx('ui_whoosh', .8, .7)], [1.3, () => { sfx('boom', 1, .8, true); W.shake = .5; burst(P.clone().setY(1), new THREE.Color(0xff4af0), 60); burst(P.clone().setY(1), new THREE.Color(0x4affea), 60); }]]}); }
+// the TEST menu can play every cutscene
+const CUTS = {intro:{n:'Intro story', run:() => { if (W.mode !== 'home') return toast('Go home first', '#ff8a8a'); cutIntro(); }},
+  rare:{n:'Rare catch', run:() => { if (W.mode !== 'home') return toast('Go home first', '#ff8a8a'); const b = luckPool('M')[0]; cutRare({id:b.id, lv:1, mut:'rainbow'}, 'TEST'); }},
+  faceoff:{n:'Duel face-off', run:() => toast('Use BOTS > DUEL REQUEST: the face-off plays before round 1', '#9ad8ff', 4)},
+  win:{n:'Duel win pose', run:() => duelEndCut(true)}, lose:{n:'Duel lose slump', run:() => duelEndCut(false)},
+  party:{n:'Party drop', run:() => cutParty('disco')}};
+function playCut(id){ const c = CUTS[id]; if (c) c.run(); }
+
 // ================= COOK BURGERS: owner TEST menu (private) - bots you control, fake duel server, test every animation =================
 // Everything here runs only on your phone. Nothing goes to the server, nobody sees it, and your save is put back after every test.
 const TB = {mode:'normal', bet:'random', trade:'fair', accept:'fast', snap:null, duel:null};
@@ -7127,7 +7232,7 @@ class LocalDuel {
       if (m.t === 'mode'){ this.mode = m.m; this.acc = [false, false]; this.state(); return; }
       if (m.t === 'bet'){ this.bet[0] = m.item; this.acc = [false, false]; this.state(); return; }
       if (m.t === 'accept' && this.bet[0]){ this.acc[0] = true; this.state(); if (TB.mode === 'decline'){ setTimeout(() => { this.phase = 'over'; this.out({t:'end', why:'TestBot said DECLINE'}); }, 1500); return; }
-        setTimeout(() => { if (this.phase !== 'setup') return; this.acc[1] = true; this.phase = 'play'; this.score = [0, 0]; this.out({t:'start', mode:this.mode, bets:this.bet, names:[S.name, TB_NAME]}); setTimeout(() => { S.duelBet = null; }, 50); this.newRound(); this.ai = setInterval(() => this.botTick(), 100); }, 1500); }
+        setTimeout(() => { if (this.phase !== 'setup') return; this.acc[1] = true; this.phase = 'play'; this.score = [0, 0]; this.out({t:'start', mode:this.mode, bets:this.bet, names:[S.name, TB_NAME]}); setTimeout(() => { S.duelBet = null; }, 50); this.face = true; this.newRound(); this.ai = setInterval(() => this.botTick(), 100); }, 1500); }
       return; }
     if (this.phase === 'over'){ if (m.t === 'rematch'){ this.out({t:'remAsk', name:TB_NAME}); setTimeout(() => { this.phase = 'setup'; this.bet = [null, tbBurger()]; this.acc = [false, false]; this.carry = [-1, -1]; this.state(); }, 1200); } return; }
     if (this.phase !== 'play') return;
@@ -7144,7 +7249,7 @@ class LocalDuel {
     if (along > 0 && along < 15.4) setTimeout(() => { if (!this.live) return; const a2 = (o.x - sx)*vx + (o.z - sz)*vz, s2 = Math.abs((o.x - sx)*vz - (o.z - sz)*vx);
       if (a2 > -.5 && a2 < 16 && s2 < 1.1){ o.mustard = Date.now() + 2500; const c = this.carry.indexOf(1 - i); const msg = {t:'mustard', to:1 - i, dur:2.5}; if (c >= 0){ this.carry[c] = -1; msg.drop = c; } msg.carry = this.carry; this.out(msg); } }, along/14*1000); }
   newRound(){ this.live = false; this.carry = [-1, -1]; this.p.forEach(p => { p.stun = 0; p.mustard = 0; }); this.p[1].x = LD_BX - 3; this.p[1].z = 0;
-    this.out({t:'round', score:this.score, n:this.score[0] + this.score[1] + 1, time:LD_ROUND}); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.live = true; this.out({t:'go', time:LD_ROUND}); this.timer = setTimeout(() => { if (this.live){ this.out({t:'timeup', score:this.score}); this.newRound(); } }, LD_ROUND*1000); }, 3500); }
+    const face = !!this.face; this.face = false; this.out({t:'round', score:this.score, n:this.score[0] + this.score[1] + 1, time:LD_ROUND, face:face ? 1 : 0}); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.live = true; this.out({t:'go', time:LD_ROUND}); this.timer = setTimeout(() => { if (this.live){ this.out({t:'timeup', score:this.score}); this.newRound(); } }, LD_ROUND*1000); }, face ? 7000 : 3500); }
   point(i){ this.live = false; this.score[i]++; clearTimeout(this.timer); this.out({t:'point', who:i, score:this.score}); if (this.score[i] >= LD_WIN) setTimeout(() => this.finish(i, 'score'), 2500); else this.timer = setTimeout(() => this.newRound(), 2500); }
   finish(w, why){ if (this.phase === 'over') return; this.phase = 'over'; this.live = false; clearInterval(this.ai); clearTimeout(this.timer); this.out({t:'over', winner:w, why, bets:this.bet, score:this.score}); }
   // the bot's brain (pick how it plays in the TEST menu)

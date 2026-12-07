@@ -95,7 +95,7 @@ function finishBoil(){
   sfx('spring', .9); setTimeout(() => sfx(RORDER.indexOf(BID[b.id].r) >= 3 ? 'bell3' : 'bell1', .7), 250);
   refreshShelf(it.k, P);
   if (b.eternal) { eternalCutscene(); }
-  else if (isRare(it)){ rareReveal(it, isNew ? 'NEW BURGER' : 'COOKED'); crazy(it); }
+  else if (isRare(it)){ cutRare(it, isNew ? 'NEW BURGER' : 'COOKED'); crazy(it); }
   else popCard(it, isNew);
   save(); NET.reportSoon && NET.reportSoon(); tutEvent('cooked');
 }
@@ -417,6 +417,7 @@ function updateFT(dt){ const v = new THREE.Vector3(); for (let i = FT.length - 1
 W.camPos = new THREE.Vector3(); W.shake = 0;
 function updateCamera(dt){
   let target = W.pl.pos.clone().setY(W.pl.y*.5), off = new THREE.Vector3(0, 9, 10);
+  if (W.cutCam) { W.cutCam(dt); return; }
   if (W.mode === 'cut' && W.cut) { W.cut(dt); return; }
   if (W.camFocus){ target = W.camFocus.clone(); }
   if (W.lookCam){ const p = W.pl.pos; W.pl.face = lerpAng(W.pl.face, 0, Math.min(1, dt*4)); W.camPos.lerp(new THREE.Vector3(p.x, p.y + 2.3, p.z + 6.2), Math.min(1, dt*5)); W.cam.position.copy(W.camPos); W.cam.lookAt(p.x, p.y + .15, p.z); return; } // LOCKER: look at yourself

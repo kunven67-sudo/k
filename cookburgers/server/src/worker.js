@@ -324,7 +324,7 @@ export class Duel extends DurableObject {
       if (m.t === 'mode' && (m.m === 'b' || m.m === 'bm')) { this.mode = m.m; this.acc = [false, false]; this.lock = [now + 2000, now + 2000]; this.state(); return; }
       if (m.t === 'bet') { const it = item(m.item); if (!it || it.id === OWNER_BURGER) return; this.bet[i] = it; this.acc = [false, false]; this.lock = [now + 2000, now + 2000]; this.state(); return; }
       if (m.t === 'accept') { if (now < this.lock[i] || !this.bet[i]) return; this.acc[i] = true; this.lock[1 - i] = Math.max(this.lock[1 - i], now + 2000); // the other one waits 2 seconds
-        if (this.acc[0] && this.acc[1] && this.bet[0] && this.bet[1]) { this.phase = 'play'; this.score = [0, 0]; this.all({t: 'start', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name)}); this.info(); this.newRound(); }
+        if (this.acc[0] && this.acc[1] && this.bet[0] && this.bet[1]) { this.phase = 'play'; this.score = [0, 0]; this.faceoff = true; this.all({t: 'start', mode: this.mode, bets: this.bet, names: this.pl.map(q => q && q.name)}); this.info(); this.newRound(); }
         else this.state(); return; }
       return;
     }
@@ -350,9 +350,10 @@ export class Duel extends DurableObject {
   }
   newRound() {
     this.live = false; this.carry = [-1, -1]; this.pausedLeft = 0; this.pl.forEach(p => { if (p) { p.stun = 0; p.mustard = 0; } });
-    this.all({t: 'round', score: this.score, n: this.score[0] + this.score[1] + 1, time: ROUND});
+    const face = !!this.faceoff; this.faceoff = false;  // first round of a match: 3.5s more for the face-off cutscene
+    this.all({t: 'round', score: this.score, n: this.score[0] + this.score[1] + 1, time: ROUND, face: face ? 1 : 0});
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.startClock(ROUND); }, 3500);
+    this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.startClock(ROUND); }, face ? 7000 : 3500);
   }
   startClock(secs) { this.live = true; this.roundEnd = Date.now() + secs * 1000; this.all({t: 'go', time: secs}); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.phase === 'play' && this.live) { this.all({t: 'timeup', score: this.score}); this.newRound(); } }, secs * 1000); }
   pauseRound() { if (!this.live) return; this.pausedLeft = Math.max(1, (this.roundEnd - Date.now()) / 1000); this.live = false; clearTimeout(this.timer); this.all({t: 'pause'}); }

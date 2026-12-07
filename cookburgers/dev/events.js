@@ -6,7 +6,7 @@ const PARTIES = [
   {id:'giant', n:'GIANT MODE', info:'Everyone turns giant'}];
 const PARTY = {id:null, end:0, t:0, drops:[], save:null};
 function partyNow(){ if (!abuseOn()) return null; if (PARTY.id && Date.now() < PARTY.end) return PARTY.id; const a = NET.abuse; return a && a.party || null; }
-function partyStart(id, secs){ PARTY.id = id; PARTY.end = Date.now() + secs*1000; partyIntro(id); partyWas = '__new'; }
+function partyStart(id, secs){ PARTY.id = id; PARTY.end = Date.now() + secs*1000; partyIntro(id); cutParty(id); partyWas = '__new'; }
 // the drop: screen flash + big title + boom (the "party start" moment)
 function partyIntro(id){ const P = PARTIES.find(x => x.id === id); if (!P) return; const e = document.createElement('div'); e.className = 'partyin'; e.innerHTML = `<div class="o">${P.n}</div><small class="o">${esc(P.info)}</small>`; document.body.appendChild(e);
   sfx('bell3', 1); setTimeout(() => sfx('bell2', 1, 1.5), 250); if (W.player) burst(W.player.position.clone().add(new THREE.Vector3(0, 2, 0)), 0xff6af0, 60); setTimeout(() => e.remove(), 3200); }

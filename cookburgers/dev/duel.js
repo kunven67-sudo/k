@@ -49,7 +49,7 @@ function duelMsg(m){
       if (m.t === 'watchStart'){ DUO.left = m.left; DUO.live = true; toast('Watching ' + m.names.join(' vs '), '#7afff0'); }
       if (m.t === 'resume'){ DUO.live = !!m.live; toast('Back in the duel!', '#5aff6a'); }
       return;
-    case 'round': DUO.live = false; DUO.score = m.score; DUO.carry = [-1, -1]; setPedestals(); if (!m.resume) placeForRound(); DUO.left = m.time; DUO.count = 3.4; bigText(m.resume ? 'BACK!' : 'ROUND ' + m.n, '#fff'); sfx('bell2', .6); updateDuelHud(); return;
+    case 'round': DUO.live = false; DUO.score = m.score; DUO.carry = [-1, -1]; setPedestals(); if (!m.resume) placeForRound(); DUO.left = m.time; DUO.count = m.face ? 6.9 : 3.4; if (m.face) duelFaceoff(() => { if (DUO.phase === 'play' && !DUO.live){ bigText('ROUND 1', '#fff'); sfx('bell2', .6); } }); else { bigText(m.resume ? 'BACK!' : 'ROUND ' + m.n, '#fff'); sfx('bell2', .6); } updateDuelHud(); return;
     case 'go': DUO.live = true; DUO.left = m.time; DUO.count = 0; bigText('GO!', '#5aff6a'); sfx('slam', .6); return;
     case 'pause': DUO.live = false; return;
     case 'p': { const side = m.side !== undefined ? m.side : 1 - DUO.side, o = DUO.metas[side]; if (!o) return; const n = o.userData.net; n.tx = m.x; n.tz = m.z; n.ty = m.y || 0; n.tf = m.f; n.a = m.a; return; }
@@ -75,14 +75,14 @@ function duelOver(m){
   if (DUO.watch){ bigText(((DUO.names || [])[m.winner] || '?') + ' WINS!', '#ffe23b'); setTimeout(() => { duelLeave(); goHome(); }, 3500); return; }
   const won = m.winner === DUO.side, mine = m.bets[DUO.side], theirs = m.bets[1 - DUO.side];
   if (won){ questAdd('duel', 1); const it = {id:theirs.id, lv:theirs.lv || 1, mut:theirs.mut || null, k:S.nextK++}; if (BID[it.id] && it.id !== 'ownerb'){ S.shelf.push(it); S.book[it.id] = 1; } S.dwins++; crazy(it, 'won');
-    bigText('YOU WIN!', '#5aff6a'); sfx('bell3', 1); setTimeout(() => sfx('boom', .5), 300); }
-  else { const i = S.shelf.findIndex(x => x.k === mine.k); if (i >= 0) S.shelf.splice(i, 1); S.dlosses++; bigText('YOU LOST', '#ff5a5a'); sfx('slam', .8); }
+    sfx('bell3', 1); setTimeout(() => sfx('boom', .5), 300); }
+  else { const i = S.shelf.findIndex(x => x.k === mine.k); if (i >= 0) S.shelf.splice(i, 1); S.dlosses++; sfx('slam', .8); }
   S.duelBet = null; refreshShelf(); save(); NET.reportSoon(); addRecent(DUO.opp);
   const show = won ? theirs : mine, left = m.why === 'gave up' || m.why === 'left';
   const e = document.createElement('div'); e.id = 'duelover'; e.className = 'bigpop';
   e.innerHTML = `<div class="pc"><div class="pt o" style="color:${won ? '#5aff6a' : '#ff5a5a'}">${won ? 'YOU WIN!' : 'YOU LOST'}</div><div class="sub">${left ? (won ? esc(DUO.opp) + ' left the duel' : 'You left the duel') : m.score[DUO.side] + ' - ' + m.score[1 - DUO.side]}</div>${thumb('b', show.id, show.mut, 'bigth')}<div class="sub">${won ? 'You took their ' + esc(BID[theirs.id].n) + '!' : esc(DUO.opp) + ' took your ' + esc(BID[mine.id].n)}</div>
     ${won && S.emotes.takel ? '<button class="btn o go" id="dl">TAKE THE L</button> ' : ''}${left ? '' : '<button class="btn o buy" id="drem">REMATCH</button> '}<button class="btn o" id="dhome">BACK TO SINGLE PLAYER</button></div>`;
-  document.body.appendChild(e);
+  e.style.display = 'none'; document.body.appendChild(e); duelEndCut(won, () => { if (e.isConnected) e.style.display = ''; });  // winner pose / loser slump first
   if ($('#dl')) $('#dl').onclick = () => { e.style.display = 'none'; doEmote('takel'); setTimeout(() => e.style.display = '', 4500); };
   if ($('#drem')) $('#drem').onclick = () => { dSend({t:'rematch'}); $('#drem').textContent = 'WAITING...'; $('#drem').classList.add('off'); };
   $('#dhome').onclick = () => { e.remove(); duelLeave(); goHome(); };
