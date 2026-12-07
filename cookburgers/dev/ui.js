@@ -273,7 +273,7 @@ PANELS.help = (b, t) => { t.textContent = 'HOW TO PLAY'; b.innerHTML = `<ol clas
 
 
 // ---------- menu with real icons ----------
-const MENU = [['shelf','shelf','SHELF','#ff9a3a'],['shop','shop','SHOP','#f2b81f'],['map','zones','ZONES','#3ac8c0'],['servers','online','ONLINE','#9a6aff'],['players','players','PLAYERS','#3ac06a'],['index','index','INDEX','#ff6a9a'],['style','look','LOOK','#3a9aff'],['board','top','TOP','#e8a010'],['news','news','NEW','#ffb84a'],['settings','settings','MORE','#8a8aa8']];
+const MENU = [['shelf','shelf','SHELF','#ff9a3a'],['shop','shop','SHOP','#f2b81f'],['map','zones','ZONES','#3ac8c0'],['servers','online','ONLINE','#9a6aff'],['players','players','PLAYERS','#3ac06a'],['index','index','INDEX','#ff6a9a'],['casino','casino','LUCK','#ff4a8a'],['style','look','LOOK','#3a9aff'],['board','top','TOP','#e8a010'],['news','news','NEW','#ffb84a'],['settings','settings','MORE','#8a8aa8']];
 function buildMenu(){ const m = $('#menu'); m.innerHTML = MENU.map(([p, ic, n, c]) => `<button data-p="${p}" style="--c:${c}">${icon(ic)}<i class="o">${n}</i></button>`).join('') + `<button data-p="admin" id="adminBtn" style="display:none">${icon('admin')}<i class="o">ADMIN</i></button>`;
   $('#bookBtn .bi').outerHTML = icon('recipes');
   m.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { audioInit(); if (!tutAllow('menu')) return; sfx('click', .6); openPanel(b.dataset.p); })); }

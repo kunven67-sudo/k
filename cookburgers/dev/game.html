@@ -155,6 +155,24 @@ li{margin:5px 0}
 #play{font-size:34px;width:100%;padding:12px;animation:pulse 1s infinite alternate}
 @keyframes pulse{to{transform:scale(1.06)}}
 #nameErr{font-size:14px;min-height:18px}
+.crateo{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(40,10,70,.85),rgba(10,0,20,.95));transition:opacity .4s}.crateo.out{opacity:0}
+.crateo .ct{font-size:34px;color:var(--c);margin-bottom:18px}
+.crateo .strip{position:relative;width:100%;height:150px;overflow:hidden;background:#1a0b2b;border-top:5px solid var(--c);border-bottom:5px solid var(--c)}
+.crateo .mark{position:absolute;left:50%;top:0;bottom:0;width:6px;margin-left:-3px;background:#ffe23b;z-index:2;box-shadow:0 0 18px #ffe23b}
+.crateo .cards{display:flex;height:100%;align-items:center;transition:transform 5.6s cubic-bezier(.08,.78,.12,1);transform:translateX(50%)}
+.crateo .cc{flex:none;width:104px;height:124px;margin:0 4px;border-radius:14px;background:linear-gradient(#2a1a40,#120a20);border:4px solid var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 -30px 40px -20px var(--r)}
+.crateo .cc .th{width:78px;height:78px}.crateo .cc b{font-size:12px;color:var(--r)}
+.crateo .cc.win{animation:cwin .6s ease infinite alternate;box-shadow:0 0 40px var(--r)}@keyframes cwin{to{transform:scale(1.12)}}
+.crow .crate3d{width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,var(--c),#5a2a0a);border:3px solid #1a0b2b;position:relative;box-shadow:inset 0 0 0 6px rgba(255,255,255,.18)}
+.crow .crate3d i{position:absolute;left:0;right:0;top:44%;height:7px;background:#1a0b2b}
+.slotm{background:linear-gradient(#ff4a8a,#a01a4a);border:5px solid #1a0b2b;border-radius:22px;padding:12px;margin:6px 0 10px;box-shadow:0 6px 0 #1a0b2b}
+.reels{display:flex;gap:8px;justify-content:center}.reel{width:84px;height:80px;overflow:hidden;background:#fff8e8;border:4px solid #1a0b2b;border-radius:12px;transition:transform .15s}.reel.stop{transform:scale(1.08)}
+.reel .sym{height:80px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 -14px 20px -12px var(--r)}.reel .sym .th{width:64px;height:64px}
+#slotMsg{text-align:center;color:#fff;font-size:18px;margin-top:8px}#slotMsg.big{font-size:22px;color:#ffe23b}#slotMsg.jack{animation:cwin .3s infinite alternate}
+.wheelbox{position:relative;width:min(78vw,300px);margin:6px auto 10px}.wheelbox svg{width:100%;display:block}
+.wheelbox .pin{position:absolute;left:50%;top:-6px;margin-left:-14px;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:28px solid #ffe23b;z-index:2;filter:drop-shadow(0 3px 0 #1a0b2b)}
+.wt{font-family:LO;font-size:13px;fill:#fff;paint-order:stroke;stroke:#1a0b2b;stroke-width:3px}
+.bigwin div{color:#ffe23b;font-size:64px}
 .partyin{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;animation:pin 3.2s forwards;background:radial-gradient(circle,rgba(255,106,240,.55),rgba(80,20,160,.75))}
 .partyin div{font-size:56px;color:#ffe23b;text-align:center;animation:pzoom .5s cubic-bezier(.2,1.6,.4,1)}.partyin small{font-size:20px;color:#fff;margin-top:8px}
 @keyframes pin{0%{opacity:0;background-color:#fff}6%{opacity:1}80%{opacity:1}100%{opacity:0}}@keyframes pzoom{from{transform:scale(3) rotate(-8deg)}to{transform:none}}
