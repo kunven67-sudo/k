@@ -174,6 +174,20 @@ export const Snd = {
     step();
   },
   setMus(v) { this.musVol = v; if (this.music) this.music.volume = v; },
+  // wing buzz for flying bugs (a real buzz is just a fast saw wave through a filter, wobbling)
+  buzz(vol, hz) {
+    if (!this.ctx) return;
+    if (!this.bz) {
+      const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+      o.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 18; f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.value = 900;
+      const tg = c.createGain(); tg.gain.value = 0.65; lfo.frequency.value = 23; lg.gain.value = 0.35; lfo.connect(lg); lg.connect(tg.gain); g.gain.value = 0;
+      o.connect(f); o2.connect(f); f.connect(tg); tg.connect(g); g.connect(this.master); o.start(); o2.start(); lfo.start();
+      this.bz = { o, o2, g, f, v: 0 };
+    }
+    const t = this.ctx.currentTime, b = this.bz;
+    b.v += (vol - b.v) * 0.15;
+    b.g.gain.setTargetAtTime(b.v * 0.22, t, 0.05); b.o.frequency.setTargetAtTime(hz, t, 0.08); b.o2.frequency.setTargetAtTime(hz * 1.01, t, 0.08); b.f.frequency.setTargetAtTime(hz * 4, t, 0.1);
+  },
   pauseAll() { this.paused = true; if (this.music) this.music.pause(); if (this.ctx) this.ctx.suspend(); },
   resumeAll() { this.paused = false; if (this.music) this.music.play().catch(() => {}); if (this.ctx) this.ctx.resume(); },
 };
@@ -187,16 +201,19 @@ export const Save = {
   d: null,
   fresh() {
     return { mass: 1, protein: 0, up: { arms: 0, chest: 0, legs: 0, jaws: 0 }, opening: false, step: 0, door: false, queen: false,
-      tier: 1, tierDone: false, mus: 0.6, sfx: 0.9, vib: true, q: 'auto', eaten: 0, kos: 0, firstGym: false, playTime: 0 };
+      tier: 1, tierDone: false, mus: 0.6, sfx: 0.9, vib: true, q: 'auto', eaten: 0, kos: 0, firstGym: false, playTime: 0,
+      sk: {}, spE: 0, spAt: 1, spQ: false, spN: false, gear: { own: [], on: {} }, sword: 0, swLv: 0, wep: 'fist',
+      ench: { fire: 0, zap: 0, ice: 0, poison: 0, steal: 0 }, el: null, gore: 'real', nest: false, scars: [], fins: 0, seenTree: false };
   },
-  load() { try { this.d = Object.assign(this.fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { this.d = this.fresh(); } this.d.up = Object.assign({ arms: 0, chest: 0, legs: 0, jaws: 0 }, this.d.up); },
+  load() { try { this.d = Object.assign(this.fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { this.d = this.fresh(); } this.d.up = Object.assign({ arms: 0, chest: 0, legs: 0, jaws: 0 }, this.d.up);
+    const f = this.fresh(); this.d.ench = Object.assign(f.ench, this.d.ench); this.d.gear = Object.assign(f.gear, this.d.gear); this.d.gear.on = this.d.gear.on || {}; this.d.sk = this.d.sk || {}; this.d.scars = this.d.scars || []; },
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch (e) {} },
   reset() { const keep = { mus: this.d.mus, sfx: this.d.sfx, vib: this.d.vib, q: this.d.q }; this.d = Object.assign(this.fresh(), keep); this.save(); },
 };
 
 // ---------- input (touch joystick + buttons, keyboard for testing on PC) ----------
 export const Input = {
-  mx: 0, my: 0, camDX: 0, camDY: 0, punch: false, jump: false, dash: false, eatHeld: false,
+  mx: 0, my: 0, camDX: 0, camDY: 0, punch: false, jump: false, dash: false, grab: false, swap: false, eatHeld: false,
   keys: {}, joyId: null, camId: null, joyO: { x: 0, y: 0 }, camLast: { x: 0, y: 0 }, enabled: true,
   init() {
     const joy = document.getElementById('joy'), knob = document.getElementById('knob');
@@ -253,12 +270,14 @@ export const Input = {
       b.addEventListener('touchstart', on, { passive: false }); b.addEventListener('touchend', off, { passive: false });
       b.addEventListener('mousedown', on); b.addEventListener('mouseup', off); b.addEventListener('mouseleave', e => b.classList.remove('down'));
     };
-    btn('bPunch', 'punch'); btn('bJump', 'jump'); btn('bDash', 'dash');
+    btn('bPunch', 'punch'); btn('bJump', 'jump'); btn('bDash', 'dash'); btn('bGrab', 'grab'); btn('bSwap', 'swap');
     window.addEventListener('keydown', e => {
       Snd.unlock(); this.keys[e.code] = true;
       if (e.code === 'KeyJ' || e.code === 'Enter') this.punch = true;
       if (e.code === 'Space') this.jump = true;
       if (e.code === 'KeyK' || e.code === 'ShiftLeft') this.dash = true;
+      if (e.code === 'KeyL') this.grab = true;
+      if (e.code === 'KeyF' || e.code === 'Tab') { this.swap = true; e.preventDefault(); }
     });
     window.addEventListener('keyup', e => this.keys[e.code] = false);
   },
@@ -272,6 +291,6 @@ export const Input = {
     const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; }
     return { x, y, d: Math.min(1, d) };
   },
-  clear() { this.punch = this.jump = this.dash = false; },
+  clear() { this.punch = this.jump = this.dash = this.grab = this.swap = false; },
   reset() { this.mx = this.my = 0; this.joyId = this.camId = null; this.clear(); document.getElementById('joy').classList.remove('on'); },
 };

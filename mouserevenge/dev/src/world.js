@@ -73,10 +73,11 @@ export const FOOD = {
   croissant: { need: 2.3, value: 2.2, bites: 5, respawn: 90, glb: 'croissant', name: 'Croissant' },
   buns: { need: 2.6, value: 3.0, bites: 6, respawn: 100, glb: 'hamburger_buns', name: 'Burger buns' },
   cake: { need: 3.0, value: 9, bites: 9, respawn: 120, glb: 'carrot_cake', name: 'Carrot cake' },
+  honey: { need: 2.0, value: 1.8, bites: 3, respawn: 999, name: 'Honeycomb' },
 };
 const crumbMat = new THREE.MeshStandardMaterial({ color: 0xd9a35c, roughness: 0.9 });
 const crumbGeo = new THREE.DodecahedronGeometry(1, 0), crumbVars = [];
-let cheeseMesh = null, peaMesh = null;
+let cheeseMesh = null, peaMesh = null, honeyMesh = null;
 function makeFoodMesh(kind) {
   const F = FOOD[kind];
   if (F.glb) { const m = models[F.glb]; if (m) { const o = m.clone(); o.scale.setScalar(20); return o; } }
@@ -95,6 +96,15 @@ function makeFoodMesh(kind) {
       cheeseMesh = P.build(VC_TOON(), outlineMat(0.02));
     }
     const g = new THREE.Group(); const c = cheeseMesh.clone(); g.add(c); return g;
+  }
+  if (kind === 'honey') {
+    if (!honeyMesh) {
+      const P = new Parts();
+      for (let i = 0; i < 7; i++) { const a = i / 6 * Math.PI * 2, r = i ? 0.36 : 0; P.add(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 6), 0xf0a818, [Math.cos(a) * r, 0.25, Math.sin(a) * r], [1, 1, 1], [0, Math.PI / 6, 0]); P.add(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 6), 0xffd24a, [Math.cos(a) * r, 0.505, Math.sin(a) * r], [1, 1, 1], [0, Math.PI / 6, 0]); }
+      for (let i = 0; i < 4; i++) P.add(G.sph(8, 6), 0xffb820, [Math.cos(i * 1.7) * 0.5, 0.06, Math.sin(i * 1.7) * 0.5], [0.12, 0.04, 0.12]);
+      honeyMesh = P.build(VC_TOON(), outlineMat(0.02));
+    }
+    const g = new THREE.Group(); const c = honeyMesh.clone(); c.scale.setScalar(2.2); g.add(c); return g;
   }
   if (kind === 'pea') {
     if (!peaMesh) { peaMesh = new Parts().add(G.sph(), 0x6cc23a, [0, 0.2, 0], [0.2, 0.2, 0.2]).build(VC_TOON(), outlineMat(0.015)); }
@@ -160,7 +170,7 @@ export function buildWorld() {
     if (cab) { const f = footprint(cab); cab.position.z += (-39.5 - f.z0); cab.updateMatrixWorld(true); const f2 = footprint(cab); addBox(f2.x0, f2.x1, f2.z0, f2.z1, true, f2.y1); }
   }
   const table = place('WoodenTable_01', -2, 8, Math.PI / 2);
-  if (table) legsOf(table, 2.2, 1.4);
+  if (table) { legsOf(table, 2.2, 1.4); W.tableTop = footprint(table).y1; }
   const c1 = place('painted_wooden_chair_01', -2, 28, Math.PI);
   if (c1) legsOf(c1, 1.2, 0.9);
   const c2 = place('painted_wooden_chair_01', -2, -12, 0);
