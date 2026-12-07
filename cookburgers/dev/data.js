@@ -1,7 +1,23 @@
 // ================= COOK BURGERS: game data =================
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const PANELS = {}; // every menu screen (filled in by ui.js, net.js, plaza.js, duel.js)
 const UPDATES = [
+  {v:'0.3.0', date:'2026-12-08', items:[
+    'ACCOUNTS: username + password, display name you can change, your save is online. New phone? Sign in and it is all back',
+    'INTRO MOVIE: why the ingredients ran away',
+    'CUTSCENES: rare burgers rise out of the pot, duel face-off before round 1, win pose / lose slump, party drop',
+    'LUCK: burger crates, slot machine and a free lucky wheel every day',
+    'DAILY: 7 day reward streak + 3 daily quests (all 3 = free golden crate)',
+    'BURGER PETS that follow you and copy your emotes',
+    'EMOTE MIRROR: see an emote on YOUR character before you buy it',
+    'PHOTO MODE: turn the camera, pick a pose, filters, freeze, save the picture',
+    'Emote music, emoji sounds, new emotes, better Take the L, Floss, Default Dance, Electro Shuffle',
+    'LOCKER: 22 hats, faces, back items, eye color, AFK styles you can buy',
+    'Christmas: Santa hat, candy cane, gingerbread burger + pet, gingerbread slice on the wheel',
+    'Pick what the arrow finds + see spawn chances, catching is harder',
+    'REPORT A BUG button, bad words blocked in names',
+    'Fixed: answering trade / duel / friend requests, duel result screen not showing, runners walking through things, the tutorial finger'
+  ]},
   {v:'0.2.0', date:'2026-12-06', items:[
     'BIG LOOKS UPGRADE: real 3D characters with real animations, real grass/wood/stone, soft lighting, glow',
     'No bots anymore. You always start in your own single player world',

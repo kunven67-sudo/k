@@ -1,7 +1,7 @@
 // ================= COOK BURGERS: online (game server, friends, requests, trades, admin) =================
 const NET = {on:false, hub:null, hubOK:false, counts:null, board:null, rank:null, abuse:null, notice:null, status:{}, live:[], retry:0, queue:[]};
 // where the game server is: the web game uses its own address, the Android app gets it from the app
-NET.base = () => window.CB_SERVER || (/^https?:/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname) || /[?&]local=1/.test(location.search) ? location.origin : null);
+NET.base = () => /[?&]local=1/.test(location.search) && /^https?:/.test(location.protocol) ? location.origin : window.CB_SERVER || (/^https?:/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname) || /[?&]local=1/.test(location.search) ? location.origin : null);
 NET.ws = path => NET.base().replace(/^http/, 'ws') + path;
 NET.api = (path, body) => fetch(NET.base() + path, body ? {method:'POST', body:JSON.stringify(body)} : {}).then(r => r.json());
 NET.init = () => {

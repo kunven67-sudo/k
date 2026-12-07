@@ -1,1 +1,66 @@
-<!doctype html><title>Cook Burgers</title><a href="/play/">PLAY</a>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cook Burgers</title><meta name="description" content="Catch runaway ingredients, cook crazy burgers, trade and duel online.">
+<meta name="theme-color" content="#2a1440"><link rel="icon" href="/icon.png">
+<style>
+@font-face{font-family:LO;src:url(/font.woff2) format('woff2')}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:LO,system-ui,sans-serif;color:#fff;background:#2a1440 radial-gradient(circle at 50% 0,#6a2a8a,#2a1440 60%);min-height:100vh;overflow-x:hidden}
+.o{text-shadow:-2px -2px 0 #1a0b2b,2px -2px 0 #1a0b2b,-2px 2px 0 #1a0b2b,2px 2px 0 #1a0b2b,0 3px 0 #1a0b2b,0 4px 6px rgba(0,0,0,.35)}
+.top{text-align:center;padding:42px 18px 10px;position:relative}
+.logo{font-size:min(19vw,92px);line-height:.86;color:#ffe23b;transform:rotate(-4deg);animation:wob 1.6s ease-in-out infinite alternate;display:inline-block}
+.logo span{display:block;color:#ff9a3a}
+@keyframes wob{to{transform:rotate(3deg) scale(1.04)}}
+.tag{font-size:19px;margin:20px auto 6px;max-width:440px;line-height:1.3;color:#ffe9c8}
+.btns{display:flex;flex-direction:column;gap:14px;align-items:center;margin:26px 0 8px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:min(88vw,360px);padding:17px 10px;border-radius:20px;border:4px solid #1a0b2b;font-family:LO;font-size:24px;text-decoration:none;color:#fff;box-shadow:0 7px 0 #1a0b2b;transition:transform .1s}
+.btn:active{transform:translateY(5px);box-shadow:0 2px 0 #1a0b2b}
+.go{background:linear-gradient(#5aff6a,#1fb84a)} .app{background:linear-gradient(#ffb84a,#ff7a1a)}
+.btn small{display:block;font-size:13px;opacity:.9}
+.btn svg{width:30px;height:30px;fill:#fff;filter:drop-shadow(0 2px 0 #1a0b2b)}
+.note{font-family:system-ui,sans-serif;font-size:13px;color:#d8c8f0;text-align:center;max-width:380px;margin:4px auto 0;line-height:1.4;padding:0 14px}
+.shots{display:flex;gap:14px;overflow-x:auto;padding:30px 18px 14px;scroll-snap-type:x mandatory;scrollbar-width:none}.shots::-webkit-scrollbar{display:none}
+.shots figure{flex:none;margin:0;width:min(62vw,260px);scroll-snap-align:center;text-align:center}
+.shots img{width:100%;border-radius:18px;border:4px solid #1a0b2b;box-shadow:0 8px 0 #1a0b2b;display:block;background:#3a2050;aspect-ratio:9/16;object-fit:cover}
+.shots figcaption{margin-top:12px;font-size:17px}
+.feat{max-width:520px;margin:18px auto 40px;padding:0 18px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.feat div{background:#fff6e0;color:#2a1440;border:4px solid #1a0b2b;border-radius:18px;padding:12px;box-shadow:0 5px 0 #1a0b2b}
+.feat b{display:block;font-size:17px;margin-bottom:4px} .feat span{font-family:system-ui,sans-serif;font-size:13px;font-weight:600;color:#5a3a7a;line-height:1.3}
+.how{max-width:440px;margin:0 auto 40px;padding:0 18px;font-family:system-ui,sans-serif;font-size:14px;color:#e8dcff;line-height:1.5}
+.how h2{font-family:LO;font-size:22px;color:#ffe23b;margin:0 0 8px}
+footer{text-align:center;font-family:system-ui,sans-serif;font-size:12px;color:#a890c8;padding:0 0 30px}
+.snow{position:fixed;inset:0;pointer-events:none;z-index:-1}
+</style></head><body>
+<canvas class="snow" id="snow"></canvas>
+<div class="top"><div class="logo o">COOK<span>BURGERS</span></div>
+<div class="tag">The ingredients grew legs and ran away. Catch them, cook crazy burgers, trade with friends and duel for their best burger.</div></div>
+<div class="btns">
+  <a class="btn o go" href="/play/"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>PLAY NOW<small>in your browser</small></span></a>
+  <a class="btn o app" href="/cook-burgers.apk" download><svg viewBox="0 0 24 24"><path d="M17.6 9.48l1.84-3.18a.4.4 0 00-.7-.4l-1.87 3.23a11.4 11.4 0 00-9.74 0L5.26 5.9a.4.4 0 00-.7.4L6.4 9.48A10.8 10.8 0 001 18h22a10.8 10.8 0 00-5.4-8.52zM7 15.25a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5zm10 0a1.25 1.25 0 110-2.5 1.25 1.25 0 010 2.5z"/></svg><span>GET THE ANDROID APP<small>free · no ads</small></span></a>
+</div>
+<div class="note">Android: open the downloaded file and press Install. If your phone asks, allow installs from your browser once.</div>
+<div class="shots">
+  <figure><img src="/shots/1.jpg" alt="Your kitchen" loading="lazy"><figcaption class="o">YOUR KITCHEN</figcaption></figure>
+  <figure><img src="/shots/2.jpg" alt="Rare burger" loading="lazy"><figcaption class="o">RARE BURGERS</figcaption></figure>
+  <figure><img src="/shots/3.jpg" alt="Duel face-off" loading="lazy"><figcaption class="o">DUEL FOR BURGERS</figcaption></figure>
+  <figure><img src="/shots/4.jpg" alt="Trading plaza" loading="lazy"><figcaption class="o">PLAY ONLINE</figcaption></figure>
+  <figure><img src="/shots/5.jpg" alt="Your look" loading="lazy"><figcaption class="o">YOUR LOOK</figcaption></figure>
+</div>
+<div class="feat">
+  <div><b class="o" style="color:#ffe23b">85 BURGERS</b><span>Common to Aura, secret merges and one burger that is almost impossible.</span></div>
+  <div><b class="o" style="color:#7afff0">WEATHER</b><span>Rain, snow, gold rush, meteor showers. Cook in it for mutations.</span></div>
+  <div><b class="o" style="color:#ff6a8a">DUELS</b><span>Bet a burger, steal theirs from their base. First to 3 wins it.</span></div>
+  <div><b class="o" style="color:#9aff8a">TRADE</b><span>Trading plaza servers with real players and a 2 second anti-scam rule.</span></div>
+  <div><b class="o" style="color:#ffb84a">LUCK</b><span>Burger crates, a slot machine and a free lucky wheel every day.</span></div>
+  <div><b class="o" style="color:#c89aff">LOOKS</b><span>Hats, faces, capes, pets that copy your emotes, photo mode.</span></div>
+</div>
+<div class="how"><h2 class="o">YOUR SAVE IS SAFE</h2>Make an account with a username and password and your burgers are saved online. New phone? Sign in and everything is back.</div>
+<footer>Cook Burgers</footer>
+<script>
+// soft snow
+const c = document.getElementById('snow'), x = c.getContext('2d'); let F = [];
+function fit(){ c.width = innerWidth; c.height = innerHeight; F = Array.from({length:Math.round(innerWidth/9)}, () => ({x:Math.random()*c.width, y:Math.random()*c.height, r:1 + Math.random()*2.4, v:.3 + Math.random()*.9})); }
+fit(); addEventListener('resize', fit);
+(function f(){ x.clearRect(0, 0, c.width, c.height); x.fillStyle = 'rgba(255,255,255,.75)'; for (const p of F){ p.y += p.v; p.x += Math.sin(p.y/40)*.3; if (p.y > c.height) p.y = -5; x.beginPath(); x.arc(p.x, p.y, p.r, 0, 7); x.fill(); } requestAnimationFrame(f); })();
+</script>
+</body></html>

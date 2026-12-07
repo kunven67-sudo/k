@@ -22,6 +22,10 @@ src = src.replace('url(/*FONT*/font.woff2)', 'url(data:font/woff2;base64,' + fon
 assert '<!--ASSETS-->' in src and '/*JS*/' in src
 src = src.replace('<!--ASSETS-->', '<script>' + three + '</script>\n<script>window.SND=' + json.dumps(snd) + ';window.TEX=' + json.dumps(tex) + ';window.GLB=' + json.dumps(glb) + ';</script>')
 src = src.replace('/*JS*/', js)
+# the game server address (the app has no web address of its own): server/server-url.txt, made by server/deploy.sh
+surl = os.path.join(here, '..', 'server', 'server-url.txt')
+if os.path.exists(surl):
+    src = src.replace('<script>' + three, '<script>window.CB_SERVER=' + json.dumps(open(surl).read().strip()) + ';</script>\n<script>' + three, 1)
 out = os.path.join(here, '..', 'assets', 'index.html')
 os.makedirs(os.path.dirname(out), exist_ok=True)
 open(out, 'w', encoding='utf-8').write(src)
