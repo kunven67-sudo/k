@@ -38,14 +38,14 @@ function initUI(){
   jz.addEventListener('pointerup', up); jz.addEventListener('pointercancel', up);
   const tap = (sel, fn) => $(sel).addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); audioInit(); fn(); });
   tap('#act', actionPress); tap('#jump', secondPress);
-  tap('#emo', () => { if (!tutAllow('menu')) return; openEmotes(); });
+  tap('#emo', () => { if (!tutAllow('menu')) return; UI.emoT = performance.now(); openEmotes(); });
   const fly = $('#fly'); fly.addEventListener('pointerdown', e => { e.preventDefault(); IN.fly = 1; }); fly.addEventListener('pointerup', () => IN.fly = 0); fly.addEventListener('pointercancel', () => IN.fly = 0); fly.addEventListener('pointerleave', () => IN.fly = 0);
   document.querySelectorAll('#menu [data-p]').forEach(b => b.addEventListener('click', () => { audioInit(); if (!tutAllow('menu')) return; sfx('click', .6); openPanel(b.dataset.p); }));
   $('#bag').addEventListener('click', () => { audioInit(); if (!tutAllow('menu')) return; sfx('click', .6); openPanel('bag'); });
   $('#pclose').addEventListener('click', () => { sfx('click', .5); closePanel(); });
   $('#panelbg').addEventListener('click', e => { if (e.target.id === 'panelbg') closePanel(); });
   $('#recipes').addEventListener('click', e => { const c = e.target.closest('[data-r]'); if (c && tutAllow('menu')) openPanel('recipe', c.dataset.r); });
-  $('#emos').addEventListener('click', e => { if (e.target.id === 'emos') closeEmotes(); });
+  $('#emos').addEventListener('click', e => { if (e.target.id === 'emos' && performance.now() - (UI.emoT || 0) > 400) closeEmotes(); }); // the tap that opened it doesn't close it
   // start screen
   if (S.name){ $('#nameIn').value = S.name; }
   let started = false; const goPlay = () => { if (started) return; const n = cleanName($('#nameIn').value); if (n.length < 3){ $('#nameErr').textContent = 'Pick a username (3 to 16 letters or numbers)'; return; } started = true; $('#nameIn').blur(); const first = !S.name; S.name = n; save(); buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone'); setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); if (S.tut === 0) tutStart(); else tutShow(); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); };
@@ -109,6 +109,11 @@ function openEmotes(tab){ tab = tab || UI.emoTab || 'emote'; UI.emoTab = tab; co
 }
 function closeEmotes(){ $('#emos').className = ''; }
 const EMOTE_ICON = {
+  default:'<svg viewBox="0 0 40 40"><circle cx="20" cy="8" r="5" fill="#ffd2a8" stroke="#1a0b2b" stroke-width="2.5"/><path d="M20 13v12M20 25l-7 10M20 25l7 10M20 17l-9 6M20 17l9-6" stroke="#1a0b2b" stroke-width="3.5" stroke-linecap="round"/></svg>',
+  floss:'<svg viewBox="0 0 40 40"><path d="M8 14l24 12M8 26l24-12" stroke="#ff6af0" stroke-width="5" stroke-linecap="round"/></svg>',
+  electro:'<svg viewBox="0 0 40 40"><path d="M22 3L8 23h11l-3 14 16-22H21z" fill="#ffe23b" stroke="#1a0b2b" stroke-width="2.5" stroke-linejoin="round"/></svg>',
+  scenario:'<svg viewBox="0 0 40 40"><path d="M4 26c6-12 10-12 16 0s10 12 16 0" fill="none" stroke="#3ad6ff" stroke-width="5" stroke-linecap="round"/></svg>',
+  boneless:'<svg viewBox="0 0 40 40"><path d="M4 32h32" stroke="#1a0b2b" stroke-width="3"/><ellipse cx="20" cy="27" rx="14" ry="4" fill="#ffd2a8" stroke="#1a0b2b" stroke-width="2.5"/><circle cx="30" cy="25" r="4" fill="#ffd2a8" stroke="#1a0b2b" stroke-width="2.5"/></svg>',
   wave:'<svg viewBox="0 0 40 40"><path d="M14 30V12c0-3 4-3 4 0v8-12c0-3 4-3 4 0v12-10c0-3 4-3 4 0v12-7c0-3 4-3 4 0v12c0 6-4 10-10 10s-8-3-10-6l-4-8c-1-3 2-4 4-2z" fill="#ffd2a8" stroke="#1a0b2b" stroke-width="2.5" stroke-linejoin="round"/></svg>',
   cheer:'<svg viewBox="0 0 40 40"><circle cx="20" cy="12" r="6" fill="#ffd2a8" stroke="#1a0b2b" stroke-width="2.5"/><path d="M20 18v12M20 30l-6 8M20 30l6 8M20 21L9 8M20 21l11-13" stroke="#1a0b2b" stroke-width="3.5" stroke-linecap="round"/></svg>',
   dance:'<svg viewBox="0 0 40 40"><path d="M14 6v20a5 4 0 1 1-3-4V10l16-4v16a5 4 0 1 1-3-4V9z" fill="#ff6af0" stroke="#1a0b2b" stroke-width="2.5" stroke-linejoin="round"/></svg>',

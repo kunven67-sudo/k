@@ -90,6 +90,7 @@ function woodSign(text, col='#fff', w=5, posts=true){
 }
 // ---------- home: your own world (single player). Just your base, nobody else ----------
 function buildHome(){
+  W.homeObs = [];
   const home = new THREE.Group(); W.home = home; W.scene.add(home);
   const xmas = XMAS();
   const gm = realMat('grass_ground', xmas ? 0x8ad870 : 0x6fd04a, 14, {roughness:1}); home.add(groundPlane(96, 70, gm));
@@ -103,9 +104,9 @@ function buildHome(){
     for (let z=-32; z<=32; z+=2.75) for (const x of [-44, 44]){ const p = ms(G.box, fw); p.scale.set(.22,1.2,.22); p.position.set(x,.6,z); g.add(p); }
     for (const z of [-32, 32]) for (const y of [.45, .9]){ const r = ms(G.box, fw); r.scale.set(88,.12,.1); r.position.set(0,y,z); g.add(r); }
     for (const x of [-44, 44]) for (const y of [.45, .9]){ const r = ms(G.box, fw); r.scale.set(.1,.12,64); r.position.set(x,y,0); g.add(r); }
-    for (let i=0;i<40;i++){ const x = (Math.random()-.5)*84, z = Math.random() < .5 ? -29 + Math.random()*7 : 17 + Math.random()*12; if (Math.abs(x) < 13 && z > -14 && z < 22) continue; tree(g, x, z, Math.random() < .3 ? 1 : 0); }
-    for (let i=0;i<30;i++){ const x = (Math.random()-.5)*84, z = (Math.random()-.5)*58; if (Math.abs(x) < 12 && Math.abs(z) < 14 || Math.abs(z - 11) < 2) continue; bush(g, x, z); }
-    for (let i=0;i<16;i++){ const x = (Math.random()-.5)*84, z = (Math.random()-.5)*58; if (Math.abs(x) < 12 && Math.abs(z) < 14 || Math.abs(z - 11) < 2) continue; rock(g, x, z, .4 + Math.random()*.6, 0xa8a8b0); }
+    for (let i=0;i<40;i++){ const x = (Math.random()-.5)*84, z = Math.random() < .5 ? -29 + Math.random()*7 : 17 + Math.random()*12; if (Math.abs(x) < 13 && z > -14 && z < 22) continue; tree(g, x, z, Math.random() < .3 ? 1 : 0); W.homeObs.push([x, z, .7]); }
+    for (let i=0;i<30;i++){ const x = (Math.random()-.5)*84, z = (Math.random()-.5)*58; if (Math.abs(x) < 12 && Math.abs(z) < 14 || Math.abs(z - 11) < 2) continue; bush(g, x, z); W.homeObs.push([x, z, .8]); }
+    for (let i=0;i<16;i++){ const x = (Math.random()-.5)*84, z = (Math.random()-.5)*58; if (Math.abs(x) < 12 && Math.abs(z) < 14 || Math.abs(z - 11) < 2) continue; const rs = .4 + Math.random()*.6; rock(g, x, z, rs, 0xa8a8b0); W.homeObs.push([x, z, rs*1.1]); }
   }));
   const away = () => { const x = (Math.random()-.5)*86, z = (Math.random()-.5)*62; if (Math.abs(x) < 10.2 && Math.abs(z) < 9.4 || Math.abs(z - 11) < 1.6 || (Math.abs(z - 7.4) < 2.6 && Math.abs(x) < 6)) return null; return [x, z]; };
   scatter(home, TUFT, windMat(), 4200, away, xmas ? [0x6ab84a, 0x7ac85a, 0x5aa83a] : [0x58c03a, 0x6ad04a, 0x4aa834, 0x7ad85a]);
@@ -244,6 +245,7 @@ function animPortal(pg, t, dt){ if (!pg) return; pg.userData.swirl.rotation.z -=
 const ZONE_GROUND = {farm:['leafy_grass', 0x7ad850], city:['asphalt_02', 0x9a9aa8], beach:['coast_sand_01', 0xffe0a0], volcano:['volcanic_rock_tiles', 0x8a5a4a], snow:['snow_02', 0xf4f9ff], space:['moon_01', 0x9a9ab8]};
 function buildZone(zi){
   if (W.zone){ W.scene.remove(W.zone); }
+  W.zoneObs = [];
   const Z = ZONES[zi]; const zg = new THREE.Group(); zg.position.copy(ZONE_POS); W.zone = zg; W.scene.add(zg); W.zoneI = zi;
   const kind = Z.props;
   if (ZONE_GROUND[kind]){ const [tx, tint] = ZONE_GROUND[kind]; zg.add(groundPlane(80, 80, realMat(tx, tint, kind === 'city' ? 8 : 10, {roughness: kind === 'snow' ? .6 : .95}))); }
@@ -251,8 +253,8 @@ function buildZone(zi){
   zg.add(staticGroup((g) => {
     const fc = {farm:0x8a5a2a, city:0x5a5a66, beach:0xb88a5a, volcano:0x3a2222, snow:0xe8f0ff, space:0x8a8aa8, glitch:0xff3af0}[kind];
     for (let a=0;a<48;a++){ const ang = a/48*6.28; const p = ms(G.box, tm(fc)); p.scale.set(.3, 1.3, .3); p.position.set(Math.cos(ang)*26, .65, Math.sin(ang)*26); g.add(p); const r = ms(G.box, tm(fc)); r.scale.set(3.5, .14, .12); r.position.set(Math.cos(ang + .065)*26, .9, Math.sin(ang + .065)*26); r.rotation.y = -ang - .065 + Math.PI/2; g.add(r); const r2 = r.clone(); r2.position.y = .45; g.add(r2); }
-    for (let i=0;i<46;i++){ const a = Math.random()*6.28, r = 18 + Math.random()*16; const x = Math.cos(a)*r, z = Math.sin(a)*r; if (z > 13 && Math.abs(x) < 6) continue; prop(g, kind, x, z); }
-    for (let i=0;i<26;i++){ const a = Math.random()*6.28, r = 5 + Math.random()*13; const x = Math.cos(a)*r, z = Math.sin(a)*r; if (z > 12 && Math.abs(x) < 5) continue; smallProp(g, kind, x, z); }
+    for (let i=0;i<46;i++){ const a = Math.random()*6.28, r = 18 + Math.random()*16; const x = Math.cos(a)*r, z = Math.sin(a)*r; if (z > 13 && Math.abs(x) < 6) continue; prop(g, kind, x, z); W.zoneObs.push([x, z, kind === 'city' ? 2.6 : kind === 'volcano' || kind === 'farm' ? 1.8 : 1.3]); }
+    for (let i=0;i<26;i++){ const a = Math.random()*6.28, r = 5 + Math.random()*13; const x = Math.cos(a)*r, z = Math.sin(a)*r; if (z > 12 && Math.abs(x) < 5) continue; smallProp(g, kind, x, z); W.zoneObs.push([x, z, .6]); }
   }));
   const free = () => { const a = Math.random()*6.28, r = Math.random()*25; const x = Math.cos(a)*r, z = Math.sin(a)*r; return z > 15 && Math.abs(x) < 3 ? null : [x, z]; };
   if (kind === 'farm' || kind === 'beach') scatter(zg, TUFT, windMat(), 2200, free, kind === 'farm' ? [0x58c03a, 0x6ad04a, 0x4aa834] : [0x9ac85a, 0xb8d87a]);

@@ -210,6 +210,11 @@ function buildBurger(id, o={}){
   let y = look.shape === 'pancake' || look.shape === 'cookie' ? .16 : .2;
   const lay = (look.flip ? look.lay.split('').reverse().join('') : look.lay);
   for (const ch of lay){ addLayer(g, ch, y, look, blocky); y += LAYH[ch] || .1; }
+  // every ingredient in the recipe shows on the burger: the ones without their own layer get a ring of little pieces
+  const LAYOF = {patty:'P', cheese:'C', lettuce:'L', tomato:'T', onion:'O', pickle:'K', bacon:'B', egg:'E', sauce:'S', chicken:'H', fish:'F', mushroom:'M', noodle:'N', pizza:'Z', cream:'W'};
+  if (!o.noExtras) for (const ing of [...new Set(def.ing)]){ if (ing === 'core' || (LAYOF[ing] && lay.includes(LAYOF[ing])) || !ING[ing]) continue;
+    const n = 6; for (let k=0;k<n;k++){ const a = k/n*Math.PI*2 + y*3; const pc = ingMesh(ing); pc.scale.multiplyScalar(.62); pc.position.set(Math.cos(a)*.47, y + .07, Math.sin(a)*.47); if (!pc.isSprite) pc.rotation.y += a; g.add(pc); }
+    y += .15; }
   c.mid = y*.55;
   const top = ms(topG, bunMat(look, true)); top.position.y = y; g.add(top);
   c.topY = y;

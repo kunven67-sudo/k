@@ -111,34 +111,65 @@ function armTo(g, side, x, y, z, px=0, py=-1, pz=-.3){ const b = g.userData.bone
 function legTo(g, side, x, y, z){ const b = g.userData.bones; g.userData.model.updateMatrixWorld(true); ik2(b['UpperLeg' + side], b['LowerLeg' + side], null, cpt(g, x, y, z), cdir(g, 0, 0, 1)); }
 // ---------- emotes ----------
 const EMOTES = [
-  {id:'wave', n:'Wave', price:0},
-  {id:'cheer', n:'Cheer', price:0},
-  {id:'dance', n:'Burger Dance', price:5000},
-  {id:'flex', n:'Flex', price:15000},
-  {id:'spin', n:'Spin', price:3000},
+  {id:'wave', n:'Wave', price:0, snd:'ej_bing'},
+  {id:'cheer', n:'Cheer', price:0, snd:'ui_levelup'},
+  {id:'default', n:'Default Dance', price:2000, music:'em_default', loop:1},
+  {id:'dance', n:'Burger Dance', price:5000, music:'em_burger'},
+  {id:'floss', n:'Floss', price:8000, music:'em_floss', loop:1},
+  {id:'electro', n:'Electro Shuffle', price:12000, music:'em_electro'},
+  {id:'scenario', n:'Scenario', price:20000, music:'em_scenario'},
+  {id:'boneless', n:'Boneless', price:30000, music:'em_boneless'},
+  {id:'flex', n:'Flex', price:15000, snd:'ui_learn'},
+  {id:'spin', n:'Spin', price:3000, snd:'ui_whoosh'},
   {id:'takel', n:'Take the L', price:50000, music:'takel'},
   {id:'snowball', n:'Snowball', price:0, ev:'xmas2026'},
 ];
-function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (id === 'cheer') playShot(g, 'Victory'); }
-function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); if (u.onEmoteEnd) u.onEmoteEnd(); }
+// how long each emote plays (music emotes stop when the music does)
+const EMOTE_LEN = {wave:3, cheer:2.6, default:7.2, dance:16, floss:9, electro:16, scenario:16, boneless:12, flex:3, spin:1.6, takel:12.5, spinglitch:3, snowball:1.1};
+function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (id === 'cheer') playShot(g, 'Victory'); if (id === 'takel') addLHand(g); }
+function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); if (u.lhand){ u.lhand.visible = false; } if (u.onEmoteEnd) u.onEmoteEnd(); }
+// the L: index finger up + thumb out, on the right fist (only shows during Take the L)
+function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .26, 4, 8), m); idx.position.set(0, .2, .04); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.042, .16, 4, 8), m); th.rotation.z = Math.PI/2; th.position.set(-.15, .04, .04); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }
+const ss = t => t*t*(3 - 2*t);
 function emotePose(g, dt){
-  const u = g.userData, t = (u.emoteT += dt), m = u.model, b = u.bones;
+  const u = g.userData, t = (u.emoteT += dt), m = u.model, b = u.bones, end = EMOTE_LEN[u.emote] || 4;
   switch (u.emote){
-    case 'wave': armTo(g, 'R', -.78, 2.3, .15, -1, -.3, 0); b.LowerArmR.rotateZ(Math.sin(t*9)*.45); if (t > 3) stopEmote(g); break;
-    case 'cheer': if (t > CH.clips.Victory.duration) stopEmote(g); break;
+    case 'wave': armTo(g, 'R', -.78, 2.3, .15, -1, -.3, 0); b.LowerArmR.rotateZ(Math.sin(t*9)*.45); break;
+    case 'cheer': break;
+    case 'default': { // arms swing across the chest, knees bounce, side steps
+      const c = t*Math.PI*2/1.2, k = Math.sin(c); m.position.y = -Math.abs(Math.sin(c))*.1; m.position.x = Math.sin(c/2)*.15;
+      armTo(g, 'R', -.1 + k*.35, 1.55 + Math.abs(k)*.25, .45, 0, -1, -.5); armTo(g, 'L', .1 + k*.35, 1.55 + Math.abs(k)*.25, .45, 0, -1, -.5);
+      legTo(g, k > 0 ? 'L' : 'R', (k > 0 ? .22 : -.22), .22*Math.abs(k), .15); break; }
     case 'dance': { const k = Math.sin(t*7.5); m.position.x = k*.12; m.rotation.z = -k*.08; m.position.y = Math.abs(Math.cos(t*7.5))*.12;
-      armTo(g, 'R', -.5, 1.55 + k*.45, .35, 0, -1, -1); armTo(g, 'L', .5, 1.55 - k*.45, .35, 0, -1, -1); if (t > 6) stopEmote(g); break; }
-    case 'flex': { const k = Math.min(1, t*4); armTo(g, 'R', -.6, 1.95*k + 1.1*(1-k), .12, -1, -.25, 0); armTo(g, 'L', .6, 1.95*k + 1.1*(1-k), .12, 1, -.25, 0); m.position.y = Math.sin(t*10)*.02; if (t > 3) stopEmote(g); break; }
-    case 'spin': m.rotation.y = t*14; m.position.y = Math.sin(Math.min(1, t/1.6)*Math.PI)*.6; if (t > 1.6) stopEmote(g); break;
-    case 'spinglitch': m.rotation.y = t*30; m.position.y = Math.abs(Math.sin(t*3))*1.4; if (t > 3) stopEmote(g); break;
-    case 'takel': { // R hand makes the L on the forehead, L hand on the hip, hop + side kicks (one cycle = 0.79s like the real one)
-      const c = (t % .79) / .79, hop = Math.abs(Math.sin(c*Math.PI*2)); m.position.y = hop*.16;
-      const kick = Math.sin(c*Math.PI*2); m.rotation.z = kick*.07;
-      armTo(g, 'R', -.12, 2.02, .38, -1, .2, .2); armTo(g, 'L', .44, 1.02, .02, 1, -.9, -.2);
-      legTo(g, kick > 0 ? 'L' : 'R', (kick > 0 ? .55 : -.55)*Math.abs(kick) + (kick > 0 ? .2 : -.2), .1 + Math.abs(kick)*.35, .05);
-      if (t > 12.5) stopEmote(g); break; }
-    case 'snowball': { if (t < .5) armTo(g, 'R', -.4, 1.2 + t*1.6, -.5, 0, -1, -1); else if (t < .75) armTo(g, 'R', -.3, 1.9, .7, 0, -1, 0); if (t >= .5 && !u.threw){ u.threw = 1; throwSnowball(g); } if (t > 1.1){ u.threw = 0; stopEmote(g); } break; }
+      armTo(g, 'R', -.5, 1.55 + k*.45, .35, 0, -1, -1); armTo(g, 'L', .5, 1.55 - k*.45, .35, 0, -1, -1); break; }
+    case 'floss': { // fists swing side to side, one in front one behind, hips go the other way
+      const c = Math.sin(t*Math.PI*2/.75), sw = c*.45; m.position.x = -c*.12; m.rotation.z = c*.06;
+      armTo(g, 'R', sw - .15, 1.0, c > 0 ? .35 : -.35, 0, -1, 0); armTo(g, 'L', sw + .15, 1.0, c > 0 ? -.35 : .35, 0, -1, 0); break; }
+    case 'electro': { // shuffle: feet slide out and in, arms pump
+      const c = t*Math.PI*2/.5, k = Math.sin(c); m.position.y = Math.abs(Math.sin(c))*.08; m.position.x = Math.sin(c/4)*.25;
+      legTo(g, 'L', .2 + Math.max(0, k)*.35, .05 + Math.max(0, k)*.12, .1); legTo(g, 'R', -.2 - Math.max(0, -k)*.35, .05 + Math.max(0, -k)*.12, .1);
+      armTo(g, 'R', -.45, 1.5 + k*.25, .25, 0, -1, -1); armTo(g, 'L', .45, 1.5 - k*.25, .25, 0, -1, -1); break; }
+    case 'scenario': { // arms sweep up + down like a wave, knee kicks
+      const c = t*Math.PI*2/.9, k = Math.sin(c); m.position.y = Math.abs(k)*.1; m.rotation.y = k*.25;
+      armTo(g, 'R', -.55, 1.4 + k*.7, .2, -1, 0, 0); armTo(g, 'L', .55, 1.4 - k*.7, .2, 1, 0, 0); legTo(g, k > 0 ? 'R' : 'L', k > 0 ? -.2 : .2, .35*Math.abs(k), .35*Math.abs(k)); break; }
+    case 'boneless': { // falls flat like a noodle, wiggles
+      const k = Math.min(1, t*2.5); m.rotation.x = -k*Math.PI/2*.95; m.position.y = k*.25; m.position.z = -k*.9; armTo(g, 'R', -.7, 1.3 + Math.sin(t*9)*.2, .4, 0, -1, 0); armTo(g, 'L', .7, 1.3 + Math.cos(t*9)*.2, .4, 0, -1, 0); break; }
+    case 'flex': { const k = Math.min(1, t*4); armTo(g, 'R', -.6, 1.95*k + 1.1*(1-k), .12, -1, -.25, 0); armTo(g, 'L', .6, 1.95*k + 1.1*(1-k), .12, 1, -.25, 0); m.position.y = Math.sin(t*10)*.02; break; }
+    case 'spin': m.rotation.y = t*14; m.position.y = Math.sin(Math.min(1, t/1.6)*Math.PI)*.6; break;
+    case 'spinglitch': m.rotation.y = t*30; m.position.y = Math.abs(Math.sin(t*3))*1.4; break;
+    case 'takel': { // copied from the real move: hop with knees tucked, big side kick left, hop, big side kick right (0.79s), leaning into the kick
+      const ph = (t % .79) / .79;
+      const K = [[0, .2, 0, 'T', 'T'], [.17, -.05, -.13, 'K', 'P'], [.40, -.08, -.15, 'K', 'P'], [.50, .2, 0, 'T', 'T'], [.67, -.05, .13, 'P', 'K'], [.90, -.08, .15, 'P', 'K'], [1, .2, 0, 'T', 'T']];
+      let i = 0; while (i < K.length - 2 && ph > K[i + 1][0]) i++; const A = K[i], B2 = K[i + 1], q = ss(Math.min(1, Math.max(0, (ph - A[0])/(B2[0] - A[0]))));
+      const lerp = (x, y) => x + (y - x)*q, foot = (s, k) => k === 'T' ? [s*.18, .42, -.12] : k === 'K' ? [s*.85, .62, .18] : [s*.24, 0, .03];
+      m.position.y = Math.max(0, lerp(A[1], B2[1]) + .06); m.rotation.z = lerp(A[2], B2[2]);
+      const fl = [0, 1, 2].map(j => lerp(foot(1, A[3])[j], foot(1, B2[3])[j])), fr = [0, 1, 2].map(j => lerp(foot(-1, A[4])[j], foot(-1, B2[4])[j]));
+      legTo(g, 'L', fl[0], fl[1], fl[2]); legTo(g, 'R', fr[0], fr[1], fr[2]);
+      armTo(g, 'R', -.1, 2.0, .42, -1, .25, .05); armTo(g, 'L', .5, 1.08, .05, 1, -.6, -.35);
+      b.Head.rotateZ(-m.rotation.z*.6); break; }
+    case 'snowball': { if (t < .5) armTo(g, 'R', -.4, 1.2 + t*1.6, -.5, 0, -1, -1); else if (t < .75) armTo(g, 'R', -.3, 1.9, .7, 0, -1, 0); if (t >= .5 && !u.threw){ u.threw = 1; throwSnowball(g); } if (t > 1.1) u.threw = 0; break; }
   }
+  if (t > end && u.emote !== 'boneless' || u.emote === 'boneless' && t > end) stopEmote(g);
 }
 // ---------- emoji bubble over the head (our own drawn ones) ----------
 const EMOJI_TEX = {};

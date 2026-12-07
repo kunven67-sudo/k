@@ -39,8 +39,8 @@ function pzMsg(m){
     case 'del': { const o = PZ.others.get(m.id); if (o){ W.scene.remove(o.mesh); if (o.base) setOtherBase(o, true); PZ.others.delete(m.id); } return; }
     case 'p': { const o = PZ.others.get(m.id); if (!o) return; o.tx = m.x; o.tz = m.z; o.ty = m.y || 0; o.tf = m.f; o.a = m.a; return; }
     case 'act': { const o = PZ.others.get(m.id); if (!o) return;
-      if (m.k === 'emote'){ startEmote(o.mesh, m.v); const E = EMOTES.find(e => e.id === m.v); if (E && E.music && o.mesh.position.distanceTo(W.pl.pos) < 14) playEmoteSound(E.music); }
-      if (m.k === 'emoji') showEmoji(o.mesh, m.v); if (m.k === 'jump') o.mesh.userData.squash = .15; return; }
+      if (m.k === 'emote'){ startEmote(o.mesh, m.v); emoteSound(EMOTES.find(e => e.id === m.v), false, o.mesh.position); }
+      if (m.k === 'emoji'){ showEmoji(o.mesh, m.v); if (o.mesh.position.distanceTo(W.pl.pos) < 16) emojiSound(m.v, .5); } if (m.k === 'jump') o.mesh.userData.squash = .15; return; }
     case 'look': { const o = PZ.others.get(m.p.id); if (!o) return; const pos = o.mesh.position.clone(); W.scene.remove(o.mesh); Object.assign(o.data, m.p); o.mesh = otherMesh(o.data); o.mesh.position.copy(pos); W.scene.add(o.mesh); setOtherBase(o); return; }
     case 'present': addPresent(m.g); return;
     case 'giftGone': { const g = PZ.presents.get(m.id); if (g){ W.scene.remove(g); PZ.presents.delete(m.id); } return; }

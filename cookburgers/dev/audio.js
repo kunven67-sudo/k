@@ -3,7 +3,9 @@ const AU = {ctx:null, buf:{}, cur:null, curName:'', ready:false};
 function audioInit(){
   if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
   const C = AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
-  AU.master = C.createGain(); AU.master.connect(C.destination);
+  // louder: everything goes through a limiter so it can be loud without crackling
+  AU.comp = C.createDynamicsCompressor(); AU.comp.threshold.value = -14; AU.comp.ratio.value = 6; AU.comp.attack.value = .003; AU.comp.release.value = .2; AU.comp.connect(C.destination);
+  AU.master = C.createGain(); AU.master.gain.value = 1.7; AU.master.connect(AU.comp);
   AU.sfxG = C.createGain(); AU.sfxG.connect(AU.master); AU.musG = C.createGain(); AU.musG.connect(AU.master);
   setVolumes();
   // small room reverb for hits
@@ -14,7 +16,7 @@ function audioInit(){
   let left = keys.length;
   keys.forEach(k => { fetch(SND[k]).then(r => r.arrayBuffer()).then(a => C.decodeAudioData(a)).then(b => { AU.buf[k] = b; if (k === AU.want) playMusic(k, true); }).catch(() => {}).finally(() => { if (--left === 0) AU.ready = true; }); });
 }
-function setVolumes(){ if (!AU.ctx) return; AU.sfxG.gain.value = S.settings.sfx; AU.musG.gain.value = S.settings.music * .55; }
+function setVolumes(){ if (!AU.ctx) return; AU.sfxG.gain.value = S.settings.sfx*1.2; AU.musG.gain.value = S.settings.music * .9; }
 function sfx(name, vol=1, rate=1, rev=false){
   const b = AU.buf[name]; if (!b || !AU.ctx) return;
   const s = AU.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (1 + (Math.random()-.5)*.06);
@@ -36,8 +38,8 @@ window.__pauseMusic = () => { if (AU.ctx) AU.ctx.suspend(); };
 window.__resumeMusic = () => { if (AU.ctx) AU.ctx.resume(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.__pauseMusic(); else window.__resumeMusic(); });
 // emote music (Take the L): the background music gets quiet while it plays
-function playEmoteSound(name){ stopEmoteSound(); const b = AU.buf[name]; if (!b || !AU.ctx) return; const C = AU.ctx; const s = C.createBufferSource(); s.buffer = b; const g = C.createGain(); g.gain.value = .9; s.connect(g); g.connect(AU.sfxG); s.start(); AU.emo = s;
-  AU.musG.gain.setTargetAtTime(S.settings.music*.55*.15, C.currentTime, .15); s.onended = () => { if (AU.emo === s) stopEmoteSound(); }; }
-function stopEmoteSound(){ if (!AU.ctx) return; if (AU.emo){ try { AU.emo.stop(); } catch(e){} AU.emo = null; } AU.musG.gain.setTargetAtTime(S.settings.music*.55, AU.ctx.currentTime, .3); }
+function playEmoteSound(name, loop){ stopEmoteSound(); const b = AU.buf[name]; if (!b || !AU.ctx) return; const C = AU.ctx; const s = C.createBufferSource(); s.buffer = b; s.loop = !!loop; const g = C.createGain(); g.gain.value = .9; s.connect(g); g.connect(AU.sfxG); s.start(); AU.emo = s;
+  AU.musG.gain.setTargetAtTime(S.settings.music*.9*.15, C.currentTime, .15); s.onended = () => { if (AU.emo === s) stopEmoteSound(); }; }
+function stopEmoteSound(){ if (!AU.ctx) return; if (AU.emo){ try { AU.emo.stop(); } catch(e){} AU.emo = null; } AU.musG.gain.setTargetAtTime(S.settings.music*.9, AU.ctx.currentTime, .3); }
 // sound at a spot in the world: quieter when far from you (other players online)
 function sfxAt(name, pos, vol=1, rate=1){ const d = W.pl ? W.pl.pos.distanceTo(pos) : 0; const v = vol * Math.max(0, 1 - d/28); if (v > .03) sfx(name, v, rate); }

@@ -14,7 +14,7 @@ function newSave(){
     bag:{}, recipes:[], seen:{lettuce:1, tomato:1, cheese:1, onion:1, patty:1}, book:{classic:1}, dice:'basic', pot:'rusty', net:'stick',
     owned:{basic:1, rusty:1, stick:1}, upg:{shelf:0, bag:0, boots:0, boil:0}, look:{body:'casual', skin:0xffd2a8, shirt:0x2a6ad0, pants:0x3a2a5a, hat:0xe8c020, hatType:'cap', hair:0x4a2a1a},
     played:0, last:Date.now(), cores:0, dwins:0, dlosses:0, settings:{music:.7, sfx:.9, gfx:'auto'}, best:0, eternals:0,
-    tut:0, tips:{}, emotes:{wave:1, cheer:1}, emojis:{happy:1, sad:1, angry:1, gg:1, thumb:1}, baseCol:'wood', decor:{}, decorOn:[], jetpack:0, gift:'', devCode:'', token:''};
+    tut:0, tips:{}, emotes:{wave:1, cheer:1}, emojis:{happy:1, sad:1, angry:1, gg:1, thumb:1}, baseCol:'wood', decor:{}, decorOn:[], jetpack:0, gift:'', devCode:'', token:'', stats:{}, recent:[], friends:[], blocked:[], track:null};
 }
 let S;
 // the Android app keeps the save outside the web page too (so online + offline share one save)
@@ -23,7 +23,7 @@ function load(){
   try { S = Object.assign(newSave(), JSON.parse(readSave() || '{}')); } catch(e){ S = newSave(); }
   // old saves (0.1.x): bots are gone, new stuff gets defaults
   delete S.bots; delete S.book_; if (S.v < 2){ S.v = 2; if (S.played > 600 || S.shelf.length > 2) S.tut = 99; S.dwins = 0; S.dlosses = 0; delete S.wins; delete S.losses; }
-  const d = newSave(); for (const k of ['look','settings','emotes','emojis','tips','decor']) S[k] = Object.assign({}, d[k], S[k] || {});
+  const d = newSave(); for (const k of ['look','settings','emotes','emojis','tips','decor','stats']) S[k] = Object.assign({}, d[k], S[k] || {});
   if (!BODIES.some(b => b.id === S.look.body)) S.look.body = 'casual';
   if (!S.token){ S.token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); }
   S.shelf = S.shelf.filter(it => BID[it.id]); S.recipes = S.recipes.filter(id => BID[id]);
@@ -50,9 +50,9 @@ function rollRecipe(){
   if (S.tut > 0 && S.tut < 99 && !S.recipes.includes('classic')) return BID.classic;
   const D = DICE.find(d => d.id === S.dice); const boost = D.boost * (S.perks.luck ? 1.6 : 1);
   // holiday burgers (only while the event is on)
-  const ev = activeEvent(); if (ev && Math.random() < .18){ const hl = B.filter(b => b.look.ev === ev.id && !S.recipes.includes(b.id)); if (hl.length){ let tot = 0; const ws = hl.map(b => { const w = RAR[b.r].w * Math.pow(boost, RORDER.indexOf(b.r)*.25); tot += w; return w; }); let x = Math.random()*tot, i = 0; while (x > ws[i]) { x -= ws[i]; i++; } return hl[i]; } }
+  const ev = activeEvent(); if (ev && Math.random() < .18){ const hl = B.filter(b => b.look.ev === ev.id); if (hl.length){ let tot = 0; const ws = hl.map(b => { const w = RAR[b.r].w * Math.pow(boost, RORDER.indexOf(b.r)*.25); tot += w; return w; }); let x = Math.random()*tot, i = 0; while (x > ws[i]) { x -= ws[i]; i++; } return hl[i]; } }
   const mz = maxZone() + 1;
-  const pool = B.filter(b => !b.look.secret && !b.look.eternal && !b.look.ev && b.ing.length && b.ing.every(i => ING[i].z <= mz) && !S.recipes.includes(b.id));
+  const pool = B.filter(b => !b.look.secret && !b.look.eternal && !b.look.ev && b.ing.length && b.ing.every(i => ING[i].z <= mz));
   const byR = {}; pool.forEach(b => (byR[b.r] = byR[b.r] || []).push(b));
   let tot = 0; const ws = RORDER.slice(0,6).map((r,k) => { const w = byR[r] ? RAR[r].w * Math.pow(boost, k*.25) : 0; tot += w; return w; });
   let x = Math.random()*tot, ri = 0; while (x > ws[ri]) { x -= ws[ri]; ri++; }
@@ -147,14 +147,14 @@ function movePlayer(dt, bounds, groundAt){
   const mv = Math.hypot(IN.x, IN.z) > .15 && sp;
   // SECRET: run, jump, then pull back the other way while in the air = MOONWALK when you land
   const air = p.y > p.ground + .05 || p.vy > 0;
-  if (air && mv){ const dot = IN.x*Math.sin(p.face) + IN.z*Math.cos(p.face); if (dot < -.4) p.moonAir += dt; }
-  if (mv && !(p.moon > 0) && !air){ const want = Math.atan2(IN.x, IN.z); p.face = lerpAng(p.face, want, Math.min(1, dt*14)); }
+  if (air && mv && p.jumpFace !== undefined){ const dot = IN.x*Math.sin(p.jumpFace) + IN.z*Math.cos(p.jumpFace); if (dot < -.4) p.moonAir += dt; }
+  if (mv && !(p.moon > 0)){ const want = Math.atan2(IN.x, IN.z); p.face = lerpAng(p.face, want, Math.min(1, dt*14)); }
   if (p.moon > 0){ p.moon -= dt; if (mv){ const want = Math.atan2(IN.x, IN.z) + Math.PI; p.face = lerpAng(p.face, want, Math.min(1, dt*14)); } }
   if (p.jet && IN.fly && p.fuel > 0){ p.vy = Math.min(p.vy + 60*dt, 7); p.fuel -= dt; W.jetOn = 1; } else W.jetOn = 0;
   p.vy -= 30*dt; p.y += p.vy*dt;
   bounds(p.pos, p);
   p.ground = groundAt ? groundAt(p.pos, p) : 0;
-  if (p.y < p.ground){ if (p.vy < -6){ W.player.userData.squash = .25; } if (p.moonAir > .12){ p.moon = 5; sfx('spring', .4, .7); } p.moonAir = 0; p.y = p.ground; p.vy = 0; }
+  if (p.y < p.ground){ if (p.vy < -6){ W.player.userData.squash = .25; } if (p.moonAir > .12){ p.moon = 5; p.face = p.jumpFace; sfx('spring', .4, .7); S.stats.moon = 1; } p.moonAir = 0; p.jumpFace = undefined; p.y = p.ground; p.vy = 0; }
   if (p.fuel !== undefined && p.y === p.ground) p.fuel = Math.min(p.fuelMax || 4, p.fuel + dt*.8);
 }
 function lerpAng(a, b, t){ let d = b - a; while (d > Math.PI) d -= Math.PI*2; while (d < -Math.PI) d += Math.PI*2; return a + d*t; }
@@ -163,12 +163,14 @@ function homeBounds(v, p){
   const b = W.bases[0], lx = v.x - b.x, lz = v.z - b.z;
   if (Math.abs(lx) < 8.4 && lz < -3.7 && lz > -8.6){ v.z = b.z - 3.7; }
   for (const [ox, oz, h] of [[-4.2, 2, 99], [4.2, 2, 1.0]]){ if (p && p.y > h) continue; const dx = lx - ox, dz = lz - oz, d = Math.hypot(dx, dz); if (d < 1.7 && d > 0){ v.x = b.x + ox + dx/d*1.7; v.z = b.z + oz + dz/d*1.7; } }
+  pushOut(v, W.homeObs, {x:0, z:0}, .45);
   if (W.xtree){ const dx = v.x - W.xtree.position.x, dz = v.z - W.xtree.position.z, d = Math.hypot(dx, dz); if (d < 2.6 && d > 0){ v.x = W.xtree.position.x + dx/d*2.6; v.z = W.xtree.position.z + dz/d*2.6; } }
 }
 // standing on the dice table (that's how the spin glitch happens)
 function homeGround(v, p){ const b = W.bases[0]; if (Math.hypot(v.x - b.x - 4.2, v.z - b.z - 2) < 1.45 && p.y > 1.0) return 1.24; return 0; }
-function zoneBounds(v){ const lx = v.x - ZONE_POS.x, lz = v.z - ZONE_POS.z, d = Math.hypot(lx, lz); if (d > 24){ v.x = ZONE_POS.x + lx/d*24; v.z = ZONE_POS.z + lz/d*24; } }
-function jumpPress(){ if (W.mode === 'cut') return; const p = W.pl; if (p.y <= p.ground + .01 && !(p.frozen > 0) && !(p.stun > 0)){ p.vy = 10; sfx('spring', .35, 1.4); W.player.userData.squash = .15; NET.act && NET.act('jump'); } }
+function zoneBounds(v){ const lx = v.x - ZONE_POS.x, lz = v.z - ZONE_POS.z, d = Math.hypot(lx, lz); if (d > 24){ v.x = ZONE_POS.x + lx/d*24; v.z = ZONE_POS.z + lz/d*24; } pushOut(v, W.zoneObs, ZONE_POS, .45); }
+function pushOut(v, list, o, rad){ if (!list) return false; let hit = false; for (const [x, z, r] of list){ const dx = v.x - o.x - x, dz = v.z - o.z - z, d = Math.hypot(dx, dz), R = r + rad; if (d < R && d > 0){ v.x = o.x + x + dx/d*R; v.z = o.z + z + dz/d*R; hit = true; } } return hit; }
+function jumpPress(){ if (W.mode === 'cut') return; const p = W.pl; if (p.y <= p.ground + .01 && !(p.frozen > 0) && !(p.stun > 0)){ p.vy = 10; p.jumpFace = p.face; sfx('spring', .35, 1.4); W.player.userData.squash = .15; NET.act && NET.act('jump'); } }
 // ---------- what the big button does ----------
 function context(){
   if (W.mode === 'duel') return typeof duelContext === 'function' ? duelContext() : null;
@@ -202,16 +204,17 @@ function doRoll(){
   const D = DICE.find(d => d.id === S.dice); W.diceCd = D.cd; W.diceAnim = {t:0, res:rollRecipe()}; sfx('wood', .8); setTimeout(() => sfx('wood', .6, 1.2), 250); setTimeout(() => sfx('wood', .5, 1.4), 500);
 }
 function diceDone(res){
+  if (S.recipes.includes(res.id)){ toast('Rolled ' + res.n + ' again. You already have that recipe!', '#ffb8b8', 3); sfx('bonk2', .6); updateHud(); const p0 = W.pl; if (W.mode === 'home' && p0.ground > 1 && p0.y <= p0.ground + .05){ p0.vy = 13; startEmote(W.player, 'spinglitch'); S.stats.spin = 1; } return; }
   S.recipes.push(res.id); res.ing.forEach(i => S.seen[i] = 1);
   sfx(RORDER.indexOf(res.r) >= 3 ? 'bell3' : 'bell1', .7);
   toast('Recipe: ' + res.n + '  (' + RAR[res.r].name + ')' + (res.look.ev ? '  LIMITED!' : ''), RAR[res.r].col); updateHud(); save();
   // SECRET: standing on the dice table when the dice lands = spin glitch
-  const p = W.pl; if (W.mode === 'home' && p.ground > 1 && p.y <= p.ground + .05){ p.vy = 13; startEmote(W.player, 'spinglitch'); sfx('spring', .7, .6); }
+  const p = W.pl; if (W.mode === 'home' && p.ground > 1 && p.y <= p.ground + .05){ p.vy = 13; startEmote(W.player, 'spinglitch'); sfx('spring', .7, .6); S.stats.spin = 1; }
   tutEvent('rolled');
 }
 // ---------- zones ----------
 function clearRunners(){ (W.runners || []).forEach(r => W.scene.remove(r)); W.runners = []; }
-function portalGlitch(){ if (Math.random() < .03){ W.pl.neck = 45; sfx('spring', .6, .5); } } // SECRET: long neck
+function portalGlitch(){ if (Math.random() < .03){ W.pl.neck = 45; sfx('spring', .6, .5); S.stats.neck = 1; } } // SECRET: long neck
 function goZone(zi){
   closePanel(); fade(() => { clearRunners(); W.mode = 'zone'; buildZone(zi); W.pl.pos.set(ZONE_POS.x, 0, ZONE_POS.z + 16); W.pl.vel.set(0,0,0); W.pl.y = 0; W.home.visible = false; W.zone.visible = true; setSky(zi); playMusic('music_zone'); toast(ZONES[zi].n.toUpperCase(), '#fff'); portalGlitch(); tutEvent('zone'); });
 }
@@ -225,22 +228,29 @@ function zonePool(zi){
   return pool;
 }
 function neededIngs(){ const need = {}; for (const id of S.recipes) BID[id].ing.forEach(i => need[i] = (need[i]||0) + 1); const out = []; for (const k in need) if ((S.bag[k]||0) < need[k]) out.push(k); return out; }
+// every runner is a roll: common ingredients show up a lot, rare ones barely. What you need is only a bit more likely
+function zoneChances(zi){
+  const list = [], tut = S.tut > 0 && S.tut < 99, need = new Set(neededIngs());
+  const own = Object.keys(ING).filter(k => ING[k].z === zi && !ING[k].eclipse && !ING[k].ev);
+  own.forEach((i, n) => { if (zi > 0 && n >= 2 && !S.seen[i]) return; let w = n < 2 ? 10 : n < 4 ? 5 : 3; if (i === 'gold' || i === 'diamond') w = 1; list.push({i, w}); });
+  if (zi > 0) Object.keys(ING).filter(k => ING[k].z === 0 && !ING[k].ev && !ING[k].eclipse).forEach(i => list.push({i, w:.6}));
+  if (XMAS()) Object.keys(ING).filter(k => ING[k].ev === 'xmas2026').forEach(i => list.push({i, w:1.6}));
+  list.forEach(o => { if (need.has(o.i)) o.w *= tut ? 12 : 1.8; });
+  const tot = list.reduce((a, o) => a + o.w, 0); list.forEach(o => o.p = o.w/tot); return list.sort((a, b) => b.p - a.p);
+}
 function spawnRunner(){
-  const zi = W.zoneI; const need = neededIngs().filter(i => (ING[i].z === zi && (S.seen[i] || zi === 0)) || (ING[i].ev && eventOn(ING[i].ev)));
-  let ing; const tut = S.tut > 0 && S.tut < 99;
-  if (zi === 6 && isEclipse() && !W.runners.some(r => r.userData.ing === 'core') && Math.random() < .08) ing = 'core';
-  else if (need.length && Math.random() < (tut ? .85 : .5)) ing = need[Math.floor(Math.random()*need.length)];
-  else if (XMAS() && Math.random() < .2){ const xi = Object.keys(ING).filter(k => ING[k].ev === 'xmas2026'); ing = xi[Math.floor(Math.random()*xi.length)]; }
-  else { const p = zonePool(zi); ing = p[Math.floor(Math.random()*p.length)]; if ((ing === 'gold' || ing === 'diamond') && Math.random() < .7) ing = p[0]; }
+  const zi = W.zoneI; let ing; const tut = S.tut > 0 && S.tut < 99;
+  if (zi === 6 && isEclipse() && !W.runners.some(r => r.userData.ing === 'core') && Math.random() < .04) ing = 'core';
+  else { const L = zoneChances(zi); let x = Math.random(); for (const o of L){ if ((x -= o.p) <= 0){ ing = o.i; break; } } if (!ing && L.length) ing = L[0].i; }
   if (!ing) return;
   const r = makeRunner(ing); const a = Math.random()*6.28, d = 8 + Math.random()*12;
   r.position.set(ZONE_POS.x + Math.cos(a)*d, 0, ZONE_POS.z + Math.sin(a)*d);
   if (r.position.distanceTo(W.pl.pos) < 7) r.position.x = ZONE_POS.x - (r.position.x - ZONE_POS.x);
-  r.userData.speed = (3.1 + zi*.4) * (ing === 'core' ? 1.5 : 1) * (tut ? .7 : 1); r.scale.setScalar(.01); r.userData.grow = 0;
+  r.userData.speed = (3.7 + zi*.45) * (ing === 'core' ? 1.5 : 1) * (tut ? .7 : 1) * (ING[ing].z < zi ? .85 : 1); r.scale.setScalar(.01); r.userData.grow = 0;
   W.scene.add(r); W.runners.push(r);
 }
 function updateRunners(dt){
-  W.zoneSpawnT -= dt; if (W.runners.length < 11 && W.zoneSpawnT <= 0){ spawnRunner(); W.zoneSpawnT = .6; }
+  W.zoneSpawnT -= dt; if (W.runners.length < 9 && W.zoneSpawnT <= 0){ spawnRunner(); W.zoneSpawnT = 1.1; }
   const need = new Set(neededIngs()); const P = W.pl.pos; let best = null, bd = 1e9;
   for (let i = W.runners.length - 1; i >= 0; i--){
     const r = W.runners[i], u = r.userData;
@@ -251,18 +261,19 @@ function updateRunners(dt){
     let speed;
     u.tired = Math.max(0, u.tired - dt);
     if (u.tired > 0){ speed = .9; if (u.think <= 0){ u.dir += (Math.random()-.5)*1.5; u.think = .6; } u.stamina = Math.min(1, u.stamina + dt*.3); }
-    else if (d < 5.5){ const fa = Math.atan2(dx, dz) + Math.sin(u.t*2.3)*.5; u.dir = lerpAng(u.dir, fa, Math.min(1, dt*6)); speed = u.speed; u.stamina -= dt/2.6; if (u.stamina <= 0){ u.tired = 2.4; u.stamina = 0; floatText('*huff*', r.position.clone().setY(2.9), '#bff6ff'); } }
+    else if (d < 5.5){ const fa = Math.atan2(dx, dz) + Math.sin(u.t*2.3)*.5; u.dir = lerpAng(u.dir, fa, Math.min(1, dt*6)); speed = u.speed; u.stamina -= dt/3.6; if (u.stamina <= 0){ u.tired = 1.7; u.stamina = 0; floatText('*huff*', r.position.clone().setY(2.9), '#bff6ff'); } }
     else { if (u.think <= 0){ u.dir += (Math.random()-.5)*2.4; u.think = 1 + Math.random()*2; } speed = 1.3; u.stamina = Math.min(1, u.stamina + dt*.25); }
     const lx = r.position.x - ZONE_POS.x, lz = r.position.z - ZONE_POS.z; if (Math.hypot(lx, lz) > 21) u.dir = lerpAng(u.dir, Math.atan2(-lx, -lz), Math.min(1, dt*8));
     speed *= (1 - (u.slow > 0 ? .6 : 0));
     r.position.x += Math.sin(u.dir)*speed*dt; r.position.z += Math.cos(u.dir)*speed*dt;
+    if (pushOut(r.position, W.zoneObs, ZONE_POS, .55)) u.dir += (Math.random() < .5 ? 1 : -1)*dt*8;
     r.rotation.y = lerpAng(r.rotation.y, u.dir, Math.min(1, dt*10));
     const hf = speed > 2 ? 13 : 7, hop = Math.abs(Math.sin(u.t*hf));
     const bb = r.children[0]; bb.position.y = .5 + hop*(u.tired > 0 ? .1 : .38); const sq = 1 - (1 - hop)*.22; bb.scale.set(.85*(2 - sq), .85*sq*1.05, .85*(2 - sq));
     u.legs.forEach((l, k) => { l.rotation.x = Math.sin(u.t*hf + k*Math.PI)*.7; });
     u.holder.position.y = 2.25 + hop*.38 + Math.sin(u.t*3)*.08; u.icon.rotation.y += dt*2;
     u.holder.quaternion.copy(r.quaternion).invert().multiply(W.cam.quaternion); // bubble + icon always face you
-    const isNeed = need.has(u.ing) || u.ing === 'core';
+    const isNeed = S.track && need.has(S.track) ? u.ing === S.track : (need.has(u.ing) || u.ing === 'core');
     u.glow.material.opacity += ((isNeed ? .55 : 0) - u.glow.material.opacity) * Math.min(1, dt*5); u.ring.material.opacity = isNeed ? .6 + Math.sin(u.t*6)*.3 : 0;
     if (isNeed && d < bd){ bd = d; best = r; }
   }
@@ -318,7 +329,7 @@ function animShelves(t, dt){
     if (W.mode !== 'home') continue;
     for (const m of base.items){
       const u = m.userData;
-      if (u.fly){ u.fly.t += dt*1.6; const k = Math.min(1, u.fly.t), to = base.slots[u.slot]; m.position.lerpVectors(u.fly.from, to, k); m.position.y += Math.sin(k*Math.PI)*3; m.rotation.y = k*Math.PI*4; if (k >= 1){ delete u.fly; sfx('plop2', .7); u.pop = 0; if (Math.random() < .02) u.giant = 0; } continue; }
+      if (u.fly){ u.fly.t += dt*1.6; const k = Math.min(1, u.fly.t), to = base.slots[u.slot]; m.position.lerpVectors(u.fly.from, to, k); m.position.y += Math.sin(k*Math.PI)*3; m.rotation.y = k*Math.PI*4; if (k >= 1){ delete u.fly; sfx('plop2', .7); u.pop = 0; if (Math.random() < .02){ u.giant = 0; S.stats.giant = 1; } } continue; }
       // SECRET: giant burger (rare). Blows up huge, then pops back. Does nothing else.
       if (u.giant !== undefined){ u.giant += dt; const g2 = u.giant < .4 ? 1 + u.giant/.4*5 : u.giant < 5 ? 6 + Math.sin(u.giant*8)*.15 : Math.max(1, 6 - (u.giant - 5)*40); m.scale.setScalar(g2); if (u.giant > 5 && g2 <= 1){ delete u.giant; m.scale.setScalar(1); sfx('plop', 1, .6); } }
       else if (u.pop !== undefined){ u.pop += dt*3; const k = Math.min(1, u.pop); const s = 1 + Math.sin(k*Math.PI)*.4; m.scale.set(s, 2 - s, s); if (k >= 1){ delete u.pop; m.scale.setScalar(1); } }
@@ -433,8 +444,12 @@ function updateBalls(dt){ for (let i = W.balls.length - 1; i >= 0; i--){ const b
   if (hit || b.t > 3){ for (let k=0;k<8;k++){ const p = sprite(SOFT, 0xffffff, 0, .9); p.scale.setScalar(.25); p.position.copy(b.s.position); p.userData.v = new THREE.Vector3((Math.random()-.5)*4, Math.random()*4, (Math.random()-.5)*4); W.scene.add(p); W.splats = W.splats || []; W.splats.push({p, t:0}); } sfx('plop2', .6, 1.3); W.scene.remove(b.s); W.balls.splice(i, 1); } }
   for (let i = (W.splats || []).length - 1; i >= 0; i--){ const q = W.splats[i]; q.t += dt; q.p.userData.v.y -= 12*dt; q.p.position.addScaledVector(q.p.userData.v, dt); q.p.material.opacity = .9 - q.t*1.5; if (q.t > .6){ W.scene.remove(q.p); W.splats.splice(i, 1); } } }
 // ---------- emotes + emojis for you ----------
-function doEmote(id){ if (W.mode === 'cut' || W.pl.y > W.pl.ground + .1) return; startEmote(W.player, id); const E = EMOTES.find(e => e.id === id); if (E && E.music) playEmoteSound(E.music); W.player.userData.onEmoteEnd = () => stopEmoteSound(); NET.act && NET.act('emote', id); }
-function doEmoji(id){ showEmoji(W.player, id); sfx('plop', .5, 1.4); NET.act && NET.act('emoji', id); }
+function doEmote(id){ if (W.mode === 'cut' || W.pl.y > W.pl.ground + .1) return; startEmote(W.player, id); const E = EMOTES.find(e => e.id === id); emoteSound(E, true); W.player.userData.onEmoteEnd = () => stopEmoteSound(); W.afkT = 0; NET.act && NET.act('emote', id); }
+function emoteSound(E, mine, pos){ if (!E) return; if (E.music){ if (mine || !pos || pos.distanceTo(W.pl.pos) < 14) playEmoteSound(E.music, E.loop); } else if (E.snd) sfx(E.snd, .8); }
+// every emoji makes a sound (cartoon pops and boings, no voices)
+const EMOJI_SND = {happy:['ej_bing', 1], laugh:['ej_bing', 1.15], love:['ej_bing2', 1], cool:['ej_bloop', .9], sad:['ej_blung', .85], zzz:['ej_blung', .7], angry:['ej_bung', .9], skull:['ej_bung', .75], clown:['ej_bung', 1.25], shock:['ej_plup', 1.3], gg:['ej_bloop', 1.1], thumb:['ej_plup', 1], fire:['ej_bloop', 1.2], money:['ej_bing2', 1.2], crown:['ui_learn', 1], santa:['ej_bing2', .9], tree:['ej_bing2', 1.1], present:['ej_plup', 1.1], flake:['ej_bing', 1.3]};
+function emojiSound(id, vol=.8){ const s = EMOJI_SND[id] || ['ej_plup', 1]; sfx(s[0], vol, s[1]); }
+function doEmoji(id){ showEmoji(W.player, id); emojiSound(id); W.afkT = 0; NET.act && NET.act('emoji', id); }
 // ---------- cutscenes ----------
 function cutscene(title, sub, col, dur, onEnd){
   W.prevMode = W.mode; W.mode = 'cut'; let t = 0; const c = W.pl.pos.clone();
