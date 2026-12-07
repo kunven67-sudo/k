@@ -326,7 +326,8 @@ function buildPlayer(){
   const net = buildNet(); net.scale.setScalar(k*.9); net.rotation.set(Math.PI/2, 0, 0); net.position.set(0, .1*k, 0); u.hand.add(net); u.net = net;
   const bat = buildBat(); bat.scale.setScalar(k); bat.rotation.set(Math.PI/2, 0, 0); bat.visible = false; u.hand.add(bat); u.bat = bat;
   const mus = buildMustard(); mus.scale.setScalar(k); mus.visible = false; u.hand.add(mus); u.mustard = mus;
-  const tag = nameTag(S.name || 'You', {owner: isOwner()}); tag.position.y = 2.75; p.add(tag); u.tag = tag;
+  const tag = nameTag(S.display || S.name || 'You', {owner: isOwner()}); tag.position.y = 2.75; p.add(tag); u.tag = tag;
+  if (S.title){ const tt = nameTag(S.title, {col:'#ffe23b'}); tt.scale.set(2, .5, 1); tt.position.y = 2.42; p.add(tt); }
   if (isOwner()) addOwnerFx(p);
   if (W.pl) p.position.copy(W.pl.pos);
   W.player = p;

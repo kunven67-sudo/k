@@ -42,6 +42,7 @@ const RAR = {
   A:{name:'Aura', col:'#7afff0', inc:5000, w:.25},
   S:{name:'Secret', col:'#ff3a3a', inc:25000, w:0},
   X:{name:'ETERNAL', col:'#fff2a0', inc:250000, w:0},
+  O:{name:'OWNER', col:'#ffd21f', inc:100000, w:0},
 };
 const RORDER = ['C','R','E','L','M','A','S','X'];
 // ingredients: shape = how the little icon looks
@@ -211,6 +212,8 @@ bg('royalplain','Royal Plain Burger','S',[],{lay:'PLT', bun:'gold', d:['diacrown
 bg('kingdragon','Dragon Emperor Burger','S',[],{lay:'PSPSP', bun:0x8a1a1a, d:['dragonwings','crown','flames'], aura:[0xff3a1a,0xffc81f,0xffffff], secret:['dragon','goldking']});
 // The best
 bg('eternal','ETERNAL STACK','X',['core'],{eternal:1});
+// only the owner has this one. 1 of 1. Can't be traded, bet, sold or given
+bg('ownerb','OWNER Burger','O',[],{lay:'PCPCP', bun:'gold', seeds:0, d:['diacrown','sparkles'], aura:'rainbow', owner:1});
 // LIMITED: Christmas 2026 (roll them only during the event; after that they are gone forever)
 bg('gingerb','Gingerbread Burger','R',['ginger','ginger','patty'],{lay:'PCP', bun:0xb0682e, seeds:0, d:['gingerman','icing'], ev:'xmas2026'});
 bg('candyb','Candy Cane Burger','E',['candycane','candycane','patty'],{lay:'PSP', bun:'candy', sauce:0xff2a3a, seeds:0, d:['canes'], ev:'xmas2026'});

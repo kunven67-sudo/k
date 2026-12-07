@@ -26,11 +26,15 @@ function makeChar(look, opt={}){
   const mats = {};
   model.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
     const n = o.material.name; o.material = o.material.clone(); o.material.roughness = .6; o.material.metalness = 0; mats[n] = o.material; } });
-  const bones = {}; model.traverse(o => { if (o.isBone) bones[o.name.replace('.', '')] = o; });
+  const bones = {}, bind = {}; model.traverse(o => { if (o.isBone){ bones[o.name.replace('.', '')] = o; bind[o.name.replace('.', '')] = o.quaternion.clone(); } });
   const mixer = new THREE.AnimationMixer(model), acts = {};
   for (const k in CH.clips){ const a = mixer.clipAction(CH.clips[k]); acts[k] = a; }
   ['Punch','SwordSlash','Shoot_OneHanded','RecieveHit','PickUp','Jump','Victory','Defeat'].forEach(k => { if (acts[k] && k !== 'Victory'){ acts[k].setLoop(THREE.LoopOnce, 1); acts[k].clampWhenFinished = true; } });
-  const u = {model, mats, bones, mixer, acts, base:null, shot:null, shotT:0, emote:null, emoteT:0, squash:0, look, body};
+  // feet in this model are pinned to the floor (not children of the legs): remember how each foot sits on its shin so posed legs carry their feet
+  model.updateMatrixWorld(true); const foot = {};
+  for (const s of ['L', 'R']){ const lo = bones['LowerLeg' + s], ft = bones['Foot' + s]; if (!lo || !ft) continue; const lp = lo.getWorldPosition(new THREE.Vector3()), fp = ft.getWorldPosition(new THREE.Vector3()), lq = lo.getWorldQuaternion(new THREE.Quaternion()), fq = ft.getWorldQuaternion(new THREE.Quaternion());
+    foot[s] = {off: fp.clone().sub(lp).applyQuaternion(lq.clone().invert()), rel: lq.clone().invert().multiply(fq)}; }
+  const u = {model, mats, bones, bind, foot, mixer, acts, base:null, shot:null, shotT:0, emote:null, emoteT:0, squash:0, look, body};
   g.userData = u;
   playBase(g, 'Idle', 0);
   // hand holder (net / bat / mustard ride on the right fist)
@@ -42,7 +46,6 @@ function makeChar(look, opt={}){
 const SKINS = [0xffd2a8,0xf0b888,0xd89a6a,0xa86a42,0x7a4a2a,0x4a2a1a];
 const HAIRS = [0x1a1210,0x4a2a1a,0x8a5a2a,0xe8c060,0xd8481a,0xf4f4f8,0xff6af0,0x3a8aff];
 const COLS = [0xe0263f,0xff8a1a,0xffd21f,0x3ac06a,0x2a6ad0,0x7a3aff,0xff6af0,0xffffff,0x2a2a30,0x8a5a3a,0x3affff,0xff5a8a];
-const HATS = ['none','cap','beanie','chef','crown','headband','santa'];
 function applyLook(g, look){
   const u = g.userData, M = u.mats, c = (k, v) => { if (M[k]) M[k].color.setHex(v); };
   c('Skin', look.skin ?? 0xffd2a8); c('Hair', look.hair ?? 0x4a2a1a);
@@ -54,20 +57,8 @@ function applyLook(g, look){
   if (u.hat){ u.headAnchor.remove(u.hat); u.hat = null; }
   const ht = look.hatType || 'none';
   if (ht !== 'none' && !(u.body === 'chef' && ht === 'chef')){ u.hat = buildHat(ht, look.hat ?? 0xe8c020); u.headAnchor.add(u.hat); }
-}
-// hats sit on the Head bone (bone space is in model units, so scale back up)
-function buildHat(type, col){
-  const g = new THREE.Group(), m = tm(col), white = tm(0xffffff), s = 1/CH.scale;
-  const H = new THREE.Group(); H.scale.setScalar(s*.92); H.position.set(0, .5*s, .03*s); g.add(H);
-  if (type === 'cap'){ const cap = ms(new THREE.SphereGeometry(.52,24,12,0,6.3,0,1.45), m); H.add(cap); const bill = ms(new THREE.CylinderGeometry(.4,.4,.05,20,1,false,-Math.PI/2,Math.PI), m); bill.position.set(0,.04,.3); bill.rotation.x = .1; H.add(bill); const b = ms(G.sph, m); b.scale.setScalar(.06); b.position.y = .52; H.add(b); }
-  if (type === 'beanie'){ const b = ms(new THREE.SphereGeometry(.54,24,12,0,6.3,0,1.6), m); H.add(b); const rim = ms(new THREE.TorusGeometry(.52,.08,8,24), m); rim.rotation.x = Math.PI/2; rim.position.y = .04; H.add(rim); const p = ms(G.sph, white); p.scale.setScalar(.15); p.position.y = .58; H.add(p); }
-  if (type === 'chef'){ const band = ms(new THREE.CylinderGeometry(.46,.44,.24,20), white); band.position.y = .2; H.add(band); for (let i=0;i<6;i++){ const puff = ms(G.sph, white); puff.scale.setScalar(.27); const a = i*1.05; puff.position.set(Math.cos(a)*.22,.48,Math.sin(a)*.22); H.add(puff); } const top = ms(G.sph, white); top.scale.setScalar(.3); top.position.y = .58; H.add(top); }
-  if (type === 'crown' || type === 'owner'){ const gold = tm(0xffc81f, {metalness:.85, roughness:.25, emissive:0x3a2600}); const cr = ms(new THREE.CylinderGeometry(.38,.34,.26,8,1,true), gold); cr.material.side = THREE.DoubleSide; cr.position.y = .22; H.add(cr);
-    for (let i=0;i<8;i++){ const a = i/8*6.28; const p = ms(G.cone, gold); p.scale.set(.07,.18,.07); p.position.set(Math.cos(a)*.36,.43,Math.sin(a)*.36); H.add(p); const j = ms(G.sph, tm(i%2 ? 0xe0263f : 0x3a8aff, {roughness:.1, emissive: type === 'owner' ? (i%2 ? 0x8a0010 : 0x0a2a8a) : 0})); j.scale.setScalar(.05); j.position.set(Math.cos(a)*.37,.22,Math.sin(a)*.37); H.add(j); } }
-  if (type === 'headband'){ const b3 = ms(new THREE.CylinderGeometry(.5,.5,.12,24,1,true), m); b3.position.y = .02; H.add(b3); for (const sx of [-1,1]){ const t2 = ms(G.box, m); t2.scale.set(.06,.32,.03); t2.position.set(sx*.08,-.1,-.5); t2.rotation.z = sx*.4; H.add(t2); } }
-  if (type === 'santa'){ const red = tm(0xd8101a); const c = ms(new THREE.ConeGeometry(.46,.8,20), red); c.position.set(0,.42,-.05); c.rotation.x = -.35; H.add(c); const rim = ms(new THREE.TorusGeometry(.46,.1,8,24), white); rim.rotation.x = Math.PI/2; rim.position.y = .04; H.add(rim); const p = ms(G.sph, white); p.scale.setScalar(.12); p.position.set(0,.74,-.34); H.add(p); }
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return g;
+  if (u.faceObj){ u.headAnchor.remove(u.faceObj); u.faceObj = null; } if (look.face && look.face !== 'none'){ u.faceObj = buildFace(look.face); u.headAnchor.add(u.faceObj); }
+  if (u.backObj){ u.bones.Torso.remove(u.backObj); u.backObj = null; } if (look.back && look.back !== 'none'){ u.backObj = buildBack(look.back); u.bones.Torso.add(u.backObj); }
 }
 // ---------- animation ----------
 function playBase(g, name, fade=.18){ const u = g.userData; if (u.base === name) return; const a = u.acts[name]; if (!a) return; const old = u.base && u.acts[u.base];
@@ -84,7 +75,8 @@ function animChar(g, dt, st){
   if (u.emote && st.moving && u.emote !== 'spinglitch'){ stopEmote(g); }
   if (u.shot){ u.shotT -= dt; if (u.shotT <= 0){ u.acts[u.shot].fadeOut(.12); u.shot = null; } }
   u.mixer.update(dt * (st.moonwalk ? -1 : 1) * (st.moving ? (st.speedK || 1) : 1));
-  if (u.emote) emotePose(g, dt);
+  if (u.emote){ u.legs = 0; emotePose(g, dt); if (u.legs) fixFeet(g); }
+  animCos(g, T);
   // jiggle: squash when landing / jumping
   if (u.squash > 0){ u.squash -= dt; const k = Math.max(0, u.squash)/.25; u.model.scale.set(CH.scale*(1 + k*.18), CH.scale*(1 - k*.22), CH.scale*(1 + k*.18)); }
   else u.model.scale.setScalar(CH.scale);
@@ -103,12 +95,27 @@ function ik2(up, low, end, target, pole){
   aimBone(up, elbowDir); const elbow = a.clone().add(elbowDir.multiplyScalar(l1));
   aimBone(low, target.clone().sub(elbow));
 }
+// ---------- real joint bending (no twisting, no stretching) ----------
+// turn a bone from its rest pose around axes in the character's own space (x = their left, y = up, z = forward), in order
+function poseBone(g, name, rots){ const u = g.userData, b = u.bones[name]; if (!b) return; if (/Leg/.test(name)) u.legs = 1; u.model.updateMatrixWorld(true);
+  const pw = b.parent.getWorldQuaternion(new THREE.Quaternion()), cw = g.getWorldQuaternion(new THREE.Quaternion());
+  const toLocal = pw.clone().invert().multiply(cw); // character space -> parent space
+  let q = u.bind[name].clone();
+  for (const [ax, ang] of rots){ const a = new THREE.Vector3(...ax).applyQuaternion(toLocal).normalize(); q = new THREE.Quaternion().setFromAxisAngle(a, ang).multiply(q); }
+  b.quaternion.copy(q); b.updateMatrixWorld(true); }
+// put the pinned foot back on the end of the shin (no stretched legs)
+function fixFeet(g){ const u = g.userData; u.model.updateMatrixWorld(true);
+  for (const s of ['L', 'R']){ const F = u.foot[s], lo = u.bones['LowerLeg' + s], ft = u.bones['Foot' + s]; if (!F) continue;
+    const lq = lo.getWorldQuaternion(new THREE.Quaternion()), p = lo.getWorldPosition(new THREE.Vector3()).add(F.off.clone().applyQuaternion(lq));
+    ft.position.copy(ft.parent.worldToLocal(p)); ft.quaternion.copy(ft.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(lq.multiply(F.rel))); ft.updateMatrixWorld(true); } }
+// knee / elbow: bend around the bone's OWN hinge (keeps the joint natural)
+function bendBone(g, name, axis, ang){ const u = g.userData, b = u.bones[name]; if (!b) return; if (/Leg/.test(name)) u.legs = 1; b.quaternion.copy(u.bind[name]).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...axis), ang)); b.updateMatrixWorld(true); }
 // local point in the character's own space (x left, y up, z forward; feet = 0) -> world
 function cpt(g, x, y, z){ return g.localToWorld(new THREE.Vector3(x, y, z)); }
 function cdir(g, x, y, z){ return new THREE.Vector3(x, y, z).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())).normalize(); }
 function armTo(g, side, x, y, z, px=0, py=-1, pz=-.3){ const b = g.userData.bones, S2 = side === 'R' ? 'R' : 'L';
   g.userData.model.updateMatrixWorld(true); ik2(b['UpperArm' + S2], b['LowerArm' + S2], b['Fist' + S2], cpt(g, x, y, z), cdir(g, px, py, pz)); }
-function legTo(g, side, x, y, z){ const b = g.userData.bones; g.userData.model.updateMatrixWorld(true); ik2(b['UpperLeg' + side], b['LowerLeg' + side], null, cpt(g, x, y, z), cdir(g, 0, 0, 1)); }
+function legTo(g, side, x, y, z){ g.userData.legs = 1; const b = g.userData.bones; g.userData.model.updateMatrixWorld(true); ik2(b['UpperLeg' + side], b['LowerLeg' + side], null, cpt(g, x, y, z), cdir(g, 0, 0, 1)); }
 // ---------- emotes ----------
 const EMOTES = [
   {id:'wave', n:'Wave', price:0, snd:'ej_bing'},
@@ -117,59 +124,77 @@ const EMOTES = [
   {id:'dance', n:'Burger Dance', price:5000, music:'em_burger'},
   {id:'floss', n:'Floss', price:8000, music:'em_floss', loop:1},
   {id:'electro', n:'Electro Shuffle', price:12000, music:'em_electro'},
-  {id:'scenario', n:'Scenario', price:20000, music:'em_scenario'},
-  {id:'boneless', n:'Boneless', price:30000, music:'em_boneless'},
   {id:'flex', n:'Flex', price:15000, snd:'ui_learn'},
   {id:'spin', n:'Spin', price:3000, snd:'ui_whoosh'},
   {id:'takel', n:'Take the L', price:50000, music:'takel'},
   {id:'snowball', n:'Snowball', price:0, ev:'xmas2026'},
 ];
 // how long each emote plays (music emotes stop when the music does)
-const EMOTE_LEN = {wave:3, cheer:2.6, default:7.2, dance:16, floss:9, electro:16, scenario:16, boneless:12, flex:3, spin:1.6, takel:12.5, spinglitch:3, snowball:1.1};
+const EMOTE_LEN = {debug:1e9, afk_sit:1e9, afk_sleep:1e9, afk_phone:1e9, afk_juggle:1e9, afk_meditate:1e9, wave:3, cheer:2.6, default:7.2, dance:16, floss:9, electro:16, flex:3, spin:1.6, takel:12.5, spinglitch:3, snowball:1.1};
 function startEmote(g, id){ const u = g.userData; stopEmote(g); u.emote = id; u.emoteT = 0; if (id === 'cheer') playShot(g, 'Victory'); if (id === 'takel') addLHand(g); }
-function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); if (u.lhand){ u.lhand.visible = false; } if (u.onEmoteEnd) u.onEmoteEnd(); }
+function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote === 'cheer' && u.shot === 'Victory'){ u.acts.Victory.fadeOut(.2); u.shot = null; } u.emote = null; u.model.position.set(0,0,0); u.model.rotation.set(0,0,0); if (u.lhand){ u.lhand.visible = false; } if (u.phone) u.phone.visible = false; if (u.jug) u.jug.forEach(x => x.visible = false); if (u.onEmoteEnd) u.onEmoteEnd(); }
 // the L: index finger up + thumb out, on the right fist (only shows during Take the L)
 function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .26, 4, 8), m); idx.position.set(0, .2, .04); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.042, .16, 4, 8), m); th.rotation.z = Math.PI/2; th.position.set(-.15, .04, .04); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }
 const ss = t => t*t*(3 - 2*t);
+// keys: [time 0..1, {y, rz, ry, x, R:[hand x,y,z, pole x,y,z], L:[...], LL:[turn, out, fwd, knee], LR:[...]}]
+const LEG0 = {L:[0, .03, 0, .04], R:[0, -.03, 0, .04]};
+function playKeys(g, keys, ph){ const u = g.userData, m = u.model; let i = 0; while (i < keys.length - 2 && ph > keys[i + 1][0]) i++;
+  const [t0, A] = keys[i], [t1, B] = keys[i + 1], q = ss(Math.min(1, Math.max(0, (ph - t0)/(t1 - t0)))), L = (a, b) => (a ?? 0) + ((b ?? 0) - (a ?? 0))*q, LV = (a, b, d) => (a || d).map((x, n) => x + ((b || d)[n] - x)*q);
+  m.position.y = L(A.y, B.y); m.position.x = L(A.x, B.x); m.rotation.z = L(A.rz, B.rz); m.rotation.y = L(A.ry, B.ry);
+  if (A.R || B.R){ const v = LV(A.R, B.R, A.R || B.R); armTo(g, 'R', v[0], v[1], v[2], v[3], v[4], v[5]); }
+  if (A.L || B.L){ const v = LV(A.L, B.L, A.L || B.L); armTo(g, 'L', v[0], v[1], v[2], v[3], v[4], v[5]); }
+  for (const [s, k] of [['L', 'LL'], ['R', 'LR']]){ if (!A[k] && !B[k]) continue; const v = LV(A[k], B[k], LEG0[s]); poseBone(g, 'UpperLeg' + s, [[[0, 1, 0], v[0]], [[0, 0, 1], v[1]], [[1, 0, 0], v[2]]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], v[3]); } }
+// the moves (copied from the real emotes, frame by frame)
+const MOVES = {
+  // floss: straight arms swing side to side, one in front of the hips + one behind, hips go the other way. 0.64s
+  floss: (() => { const side = (s, rFront) => ({x:-s*.08, rz:s*.05, R:[s*.55, .98, rFront ? .32 : -.3, 0, -1, 0], L:[s*.55, .98, rFront ? -.3 : .32, 0, -1, 0], LL:[0, .05 - s*.03, 0, .1], LR:[0, -.05 - s*.03, 0, .1]});
+    return [[0, side(1, true)], [.5, side(-1, false)], [1, side(1, true)]]; })(),
+  // default dance: arms swing across the chest + knee pops, then arms down + side steps. 1.6s
+  default: (() => { const chest = (s) => ({y:-.03, ry:s*.12, R:[s*.25, 1.12, .5, 0, -1, -.4], L:[s*.25, 1.02, .46, 0, -1, -.4]}); const kn = (s) => s > 0 ? {LL:[0, .1, -.9, 1.5]} : {LR:[0, -.1, -.9, 1.5]};
+    return [[0, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})], [.12, Object.assign(chest(-1), kn(1), {y:.05})], [.25, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})], [.37, Object.assign(chest(-1), kn(-1), {y:.05})], [.5, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})],
+      [.62, {x:.12, rz:-.05, R:[-.32, .85, .22, 0, -1, -.3], L:[.3, .82, -.12, 0, -1, -.3], LL:[0, .22, -.15, .35], LR:[0, -.04, 0, .05]}], [.75, {x:-.12, rz:.05, R:[-.3, .82, -.12, 0, -1, -.3], L:[.32, .85, .22, 0, -1, -.3], LL:[0, .04, 0, .05], LR:[0, -.22, -.15, .35]}],
+      [.87, {x:.12, rz:-.05, R:[-.32, .85, .22, 0, -1, -.3], L:[.3, .82, -.12, 0, -1, -.3], LL:[0, .22, -.15, .35], LR:[0, -.04, 0, .05]}], [1, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})]]; })(),
+  // electro shuffle: hands up by the head shaking + knee pops, then arms pump low + feet slide out and in. 2s
+  electro: (() => { const up = (s) => ({y:.02, R:[-.5 + s*.06, 2.45, .05, -1, 0, 0], L:[.5 + s*.06, 2.45, .05, 1, 0, 0]}); const pop = (s) => s > 0 ? {LL:[0, .12, -.6, 1.1], LR:LEG0.R} : {LL:LEG0.L, LR:[0, -.12, -.6, 1.1]};
+    const low = (s) => ({y:-.06, R:[-.32, .92 + s*.12, .22, 0, -1, -.5], L:[.32, .92 - s*.12, .22, 0, -1, -.5]}); const slide = (o) => ({LL:[o ? .5 : 0, o ? .38 : .05, 0, .2], LR:[o ? -.5 : 0, o ? -.38 : -.05, 0, .2]});
+    return [[0, Object.assign(up(1), pop(1))], [.1, Object.assign(up(-1), pop(-1))], [.2, Object.assign(up(1), pop(1))], [.3, Object.assign(up(-1), pop(-1))], [.4, Object.assign(up(1), pop(1))],
+      [.5, Object.assign(low(1), slide(true))], [.6, Object.assign(low(-1), slide(false))], [.7, Object.assign(low(1), slide(true))], [.8, Object.assign(low(-1), slide(false))], [.9, Object.assign(low(1), slide(true))], [1, Object.assign(up(1), pop(1))]]; })(),
+};
+const MOVE_LEN = {floss:.48, default:1.6, electro:2};
 function emotePose(g, dt){
-  const u = g.userData, t = (u.emoteT += dt), m = u.model, b = u.bones, end = EMOTE_LEN[u.emote] || 4;
+  const u = g.userData; if (window.__emoT !== undefined) u.emoteT = window.__emoT; const t = (u.emoteT += dt), m = u.model, b = u.bones, end = EMOTE_LEN[u.emote] || 4;
   switch (u.emote){
     case 'wave': armTo(g, 'R', -.78, 2.3, .15, -1, -.3, 0); b.LowerArmR.rotateZ(Math.sin(t*9)*.45); break;
     case 'cheer': break;
-    case 'default': { // arms swing across the chest, knees bounce, side steps
-      const c = t*Math.PI*2/1.2, k = Math.sin(c); m.position.y = -Math.abs(Math.sin(c))*.1; m.position.x = Math.sin(c/2)*.15;
-      armTo(g, 'R', -.1 + k*.35, 1.55 + Math.abs(k)*.25, .45, 0, -1, -.5); armTo(g, 'L', .1 + k*.35, 1.55 + Math.abs(k)*.25, .45, 0, -1, -.5);
-      legTo(g, k > 0 ? 'L' : 'R', (k > 0 ? .22 : -.22), .22*Math.abs(k), .15); break; }
+    case 'debug': if (window.__pose) window.__pose(g, t, m, b); break;
+    case 'default': case 'floss': case 'electro': playKeys(g, MOVES[u.emote], (t % MOVE_LEN[u.emote]) / MOVE_LEN[u.emote]); break;
     case 'dance': { const k = Math.sin(t*7.5); m.position.x = k*.12; m.rotation.z = -k*.08; m.position.y = Math.abs(Math.cos(t*7.5))*.12;
       armTo(g, 'R', -.5, 1.55 + k*.45, .35, 0, -1, -1); armTo(g, 'L', .5, 1.55 - k*.45, .35, 0, -1, -1); break; }
-    case 'floss': { // fists swing side to side, one in front one behind, hips go the other way
-      const c = Math.sin(t*Math.PI*2/.75), sw = c*.45; m.position.x = -c*.12; m.rotation.z = c*.06;
-      armTo(g, 'R', sw - .15, 1.0, c > 0 ? .35 : -.35, 0, -1, 0); armTo(g, 'L', sw + .15, 1.0, c > 0 ? -.35 : .35, 0, -1, 0); break; }
-    case 'electro': { // shuffle: feet slide out and in, arms pump
-      const c = t*Math.PI*2/.5, k = Math.sin(c); m.position.y = Math.abs(Math.sin(c))*.08; m.position.x = Math.sin(c/4)*.25;
-      legTo(g, 'L', .2 + Math.max(0, k)*.35, .05 + Math.max(0, k)*.12, .1); legTo(g, 'R', -.2 - Math.max(0, -k)*.35, .05 + Math.max(0, -k)*.12, .1);
-      armTo(g, 'R', -.45, 1.5 + k*.25, .25, 0, -1, -1); armTo(g, 'L', .45, 1.5 - k*.25, .25, 0, -1, -1); break; }
-    case 'scenario': { // arms sweep up + down like a wave, knee kicks
-      const c = t*Math.PI*2/.9, k = Math.sin(c); m.position.y = Math.abs(k)*.1; m.rotation.y = k*.25;
-      armTo(g, 'R', -.55, 1.4 + k*.7, .2, -1, 0, 0); armTo(g, 'L', .55, 1.4 - k*.7, .2, 1, 0, 0); legTo(g, k > 0 ? 'R' : 'L', k > 0 ? -.2 : .2, .35*Math.abs(k), .35*Math.abs(k)); break; }
-    case 'boneless': { // falls flat like a noodle, wiggles
-      const k = Math.min(1, t*2.5); m.rotation.x = -k*Math.PI/2*.95; m.position.y = k*.25; m.position.z = -k*.9; armTo(g, 'R', -.7, 1.3 + Math.sin(t*9)*.2, .4, 0, -1, 0); armTo(g, 'L', .7, 1.3 + Math.cos(t*9)*.2, .4, 0, -1, 0); break; }
     case 'flex': { const k = Math.min(1, t*4); armTo(g, 'R', -.6, 1.95*k + 1.1*(1-k), .12, -1, -.25, 0); armTo(g, 'L', .6, 1.95*k + 1.1*(1-k), .12, 1, -.25, 0); m.position.y = Math.sin(t*10)*.02; break; }
     case 'spin': m.rotation.y = t*14; m.position.y = Math.sin(Math.min(1, t/1.6)*Math.PI)*.6; break;
     case 'spinglitch': m.rotation.y = t*30; m.position.y = Math.abs(Math.sin(t*3))*1.4; break;
-    case 'takel': { // copied from the real move: hop with knees tucked, big side kick left, hop, big side kick right (0.79s), leaning into the kick
+    case 'takel': { // copied pose by pose from the real emote: tuck hop -> side kick (their left) -> tuck hop -> side kick (their right). 0.79s per cycle
       const ph = (t % .79) / .79;
-      const K = [[0, .2, 0, 'T', 'T'], [.17, -.05, -.13, 'K', 'P'], [.40, -.08, -.15, 'K', 'P'], [.50, .2, 0, 'T', 'T'], [.67, -.05, .13, 'P', 'K'], [.90, -.08, .15, 'P', 'K'], [1, .2, 0, 'T', 'T']];
+      // legs: [external turn, out to the side, forward, knee] per leg. T = tucked in the air, K = kick, P = standing straight
+      const LEG = {L:{T:[0, .1, -.5, 1.05], K:[1.4, 1.38, -.3, -1.1], P:[0, .03, 0, .04]}, R:{T:[0, -.1, -.5, 1.05], K:[-1.4, -1.38, -.3, 1.1], P:[0, -.03, 0, .04]}};
+      const K = [[0, .13, 0, 'T', 'T'], [.14, 0, -.05, 'K', 'P'], [.36, 0, -.06, 'K', 'P'], [.5, .13, 0, 'T', 'T'], [.64, 0, .05, 'P', 'K'], [.86, 0, .06, 'P', 'K'], [1, .13, 0, 'T', 'T']];
       let i = 0; while (i < K.length - 2 && ph > K[i + 1][0]) i++; const A = K[i], B2 = K[i + 1], q = ss(Math.min(1, Math.max(0, (ph - A[0])/(B2[0] - A[0]))));
-      const lerp = (x, y) => x + (y - x)*q, foot = (s, k) => k === 'T' ? [s*.18, .42, -.12] : k === 'K' ? [s*.85, .62, .18] : [s*.24, 0, .03];
-      m.position.y = Math.max(0, lerp(A[1], B2[1]) + .06); m.rotation.z = lerp(A[2], B2[2]);
-      const fl = [0, 1, 2].map(j => lerp(foot(1, A[3])[j], foot(1, B2[3])[j])), fr = [0, 1, 2].map(j => lerp(foot(-1, A[4])[j], foot(-1, B2[4])[j]));
-      legTo(g, 'L', fl[0], fl[1], fl[2]); legTo(g, 'R', fr[0], fr[1], fr[2]);
-      armTo(g, 'R', -.1, 2.0, .42, -1, .25, .05); armTo(g, 'L', .5, 1.08, .05, 1, -.6, -.35);
-      b.Head.rotateZ(-m.rotation.z*.6); break; }
+      const lerp = (x, y) => x + (y - x)*q;
+      m.position.y = lerp(A[1], B2[1]); m.rotation.z = lerp(A[2], B2[2]);
+      for (const [s, j] of [['L', 3], ['R', 4]]){ const a0 = LEG[s][A[j]], a1 = LEG[s][B2[j]], v = a0.map((x, n) => x + (a1[n] - x)*q);
+        poseBone(g, 'UpperLeg' + s, [[[0, 1, 0], v[0]], [[0, 0, 1], v[1]], [[1, 0, 0], v[2]]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], v[3]); }
+      // right hand makes the L on the forehead (elbow high out to the side), left hand on the hip
+      armTo(g, 'R', -.12, 2.02, .4, -1, .8, 0); armTo(g, 'L', .42, 1.04, -.04, 1, 0, -.35);
+      b.Head.rotateZ(-m.rotation.z*.8); break; }
+    case 'afk_sit': m.position.y = -.6; for (const s of ['L', 'R']){ const k = s === 'L' ? 1 : -1; poseBone(g, 'UpperLeg' + s, [[[0, 0, 1], k*.18], [[1, 0, 0], -1.45]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], .25); } armTo(g, 'R', -.46, .08, -.38, -1, .2, 0); armTo(g, 'L', .46, .08, -.38, 1, .2, 0); b.Head.rotateY(Math.sin(t*.5)*.25); break;
+    case 'afk_sleep': { const k = Math.min(1, t*1.5); m.rotation.x = -k*Math.PI/2; m.position.y = k*.32; m.position.z = -k*1.05; armTo(g, 'R', -.55, 1.3, .3, -1, 0, 0); armTo(g, 'L', .55, 1.3, .3, 1, 0, 0); if ((u.zzT = (u.zzT || 0) - dt) <= 0){ u.zzT = 3; showEmoji(g, 'zzz'); } break; }
+    case 'afk_phone': { if (!u.phone){ const ph = new THREE.Mesh(new THREE.BoxGeometry(.2, .36, .04), new THREE.MeshStandardMaterial({color:0x1a1a22, emissive:0x3a6aff, emissiveIntensity:.8})); ph.scale.setScalar(1/CH.scale); ph.position.set(0, .1/CH.scale, .05/CH.scale); u.bones.FistR.add(ph); u.phone = ph; } u.phone.visible = true; armTo(g, 'R', -.1, 1.18, .48, -1, -.6, 0); armTo(g, 'L', .14, 1.12, .44, 1, -.6, 0); b.Neck.rotateX(.42); break; }
+    case 'afk_juggle': { if (!u.jug){ u.jug = [0, 1, 2].map(() => { const mb = buildBurger('classic', {mini:1, noExtras:1}); mb.scale.setScalar(.32); g.add(mb); return mb; }); } u.jug.forEach((mb, i) => { mb.visible = true; const a = t*5 + i*2.09; mb.position.set(Math.cos(a)*.42, 2.55 + Math.sin(a)*.4, .55); mb.rotation.y += dt*6; }); const k = Math.sin(t*10); armTo(g, 'R', -.32, 1.55 + k*.18, .5, -1, -.5, 0); armTo(g, 'L', .32, 1.55 - k*.18, .5, 1, -.5, 0); break; }
+    case 'afk_meditate': { m.position.y = .1 + Math.sin(t*2)*.08; for (const s of ['L', 'R']){ const k = s === 'L' ? 1 : -1; poseBone(g, 'UpperLeg' + s, [[[0, 1, 0], -k*.9], [[0, 0, 1], k*.9], [[1, 0, 0], -.9]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], k*1.9); }
+      armTo(g, 'R', -.5, .55 + m.position.y, .3, -1, 0, 0); armTo(g, 'L', .5, .55 + m.position.y, .3, 1, 0, 0); if ((u.mgT = (u.mgT || 0) - dt) <= 0){ u.mgT = .15; const s = sprite(SOFT, 0x9ad8ff, 1, .6); s.scale.setScalar(.4); s.position.set((Math.random()-.5)*1.2, .3, (Math.random()-.5)*1.2); g.add(s); setTimeout(() => g.remove(s), 900); } break; }
     case 'snowball': { if (t < .5) armTo(g, 'R', -.4, 1.2 + t*1.6, -.5, 0, -1, -1); else if (t < .75) armTo(g, 'R', -.3, 1.9, .7, 0, -1, 0); if (t >= .5 && !u.threw){ u.threw = 1; throwSnowball(g); } if (t > 1.1) u.threw = 0; break; }
   }
-  if (t > end && u.emote !== 'boneless' || u.emote === 'boneless' && t > end) stopEmote(g);
+  if (t > end) stopEmote(g);
 }
 // ---------- emoji bubble over the head (our own drawn ones) ----------
 const EMOJI_TEX = {};

@@ -30,9 +30,9 @@ function load(){
 }
 function save(){ S.last = Date.now(); const s = JSON.stringify(S); try { localStorage.setItem(SAVE_KEY, s); } catch(e){} try { if (window.AndroidSave) AndroidSave.set(s); } catch(e){} }
 // ---------- money ----------
-function burgerInc(it){ const d = BID[it.id]; let v = RAR[d.r].inc * Math.pow(2.5, (it.lv||1) - 1); if (it.mut) v *= MUTX[it.mut] || 1; if (it.id === 'eternal') v *= (1 + ((it.layers||1) - 1)*.5) * Math.pow(10, it.stage || 0); return v; }
+function burgerInc(it){ const d = BID[it.id]; let v = RAR[d.r].inc * Math.pow(2.5, (it.lv||1) - 1); if (botdOn(it.id)) v *= 3; if (it.mut) v *= MUTX[it.mut] || 1; if (it.id === 'eternal') v *= (1 + ((it.layers||1) - 1)*.5) * Math.pow(10, it.stage || 0); return v; }
 function rbMult(){ return 1 + .5*S.rebirths; }
-function ips(){ let t = 0; for (const it of S.shelf) t += burgerInc(it); return t * rbMult(); }
+function ips(){ let t = 0; for (const it of S.shelf) t += burgerInc(it); return t * rbMult() * (abuseOn() ? 2 : 1); }
 function fmt(n){ if (n < 1000) return Math.floor(n).toString(); const u = ['K','M','B','T','Qa','Qi','Sx']; let i = -1; while (n >= 1000 && i < u.length-1){ n /= 1000; i++; } return (n < 10 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : Math.floor(n)) + u[i]; }
 function fmtTime(s){ s = Math.floor(s); const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60); return (d ? d + 'd ' : '') + h + 'h ' + m + 'm'; }
 function shelfCap(){ return 8 + S.upg.shelf; }
@@ -95,6 +95,7 @@ function finishBoil(){
   sfx('spring', .9); setTimeout(() => sfx(RORDER.indexOf(BID[b.id].r) >= 3 ? 'bell3' : 'bell1', .7), 250);
   refreshShelf(it.k, P);
   if (b.eternal) { eternalCutscene(); }
+  else if (isRare(it)){ rareReveal(it, isNew ? 'NEW BURGER' : 'COOKED'); crazy(it); }
   else popCard(it, isNew);
   save(); NET.reportSoon && NET.reportSoon(); tutEvent('cooked');
 }
@@ -207,7 +208,7 @@ function diceDone(res){
   if (S.recipes.includes(res.id)){ toast('Rolled ' + res.n + ' again. You already have that recipe!', '#ffb8b8', 3); sfx('bonk2', .6); updateHud(); const p0 = W.pl; if (W.mode === 'home' && p0.ground > 1 && p0.y <= p0.ground + .05){ p0.vy = 13; startEmote(W.player, 'spinglitch'); S.stats.spin = 1; } return; }
   S.recipes.push(res.id); res.ing.forEach(i => S.seen[i] = 1);
   sfx(RORDER.indexOf(res.r) >= 3 ? 'bell3' : 'bell1', .7);
-  toast('Recipe: ' + res.n + '  (' + RAR[res.r].name + ')' + (res.look.ev ? '  LIMITED!' : ''), RAR[res.r].col); updateHud(); save();
+  if (isRare({id:res.id})) rareReveal({id:res.id}, 'NEW RECIPE'); else toast('Recipe: ' + res.n + '  (' + RAR[res.r].name + ')', RAR[res.r].col); updateHud(); save();
   // SECRET: standing on the dice table when the dice lands = spin glitch
   const p = W.pl; if (W.mode === 'home' && p.ground > 1 && p.y <= p.ground + .05){ p.vy = 13; startEmote(W.player, 'spinglitch'); sfx('spring', .7, .6); S.stats.spin = 1; }
   tutEvent('rolled');
@@ -250,11 +251,13 @@ function spawnRunner(){
   W.scene.add(r); W.runners.push(r);
 }
 function updateRunners(dt){
+  if (W.slowmo > 0) W.slowmo -= dt;
   W.zoneSpawnT -= dt; if (W.runners.length < 9 && W.zoneSpawnT <= 0){ spawnRunner(); W.zoneSpawnT = 1.1; }
   const need = new Set(neededIngs()); const P = W.pl.pos; let best = null, bd = 1e9;
   for (let i = W.runners.length - 1; i >= 0; i--){
     const r = W.runners[i], u = r.userData;
-    if (u.caught){ u.caught += dt*4; const t = Math.min(1, u.caught); r.scale.setScalar(Math.max(.01, 1 - t)); const hand = W.player.userData.net.getWorldPosition(new THREE.Vector3()); r.position.lerp(hand, t*.5); if (t >= 1){ W.scene.remove(r); W.runners.splice(i, 1); } continue; }
+    if (u.caught){ if (netCatchFrame(r, u, dt)) W.runners.splice(i, 1); continue; }
+    if (W.slowmo > 0) dt *= .25;
     if (u.grow < 1){ u.grow = Math.min(1, u.grow + dt*3); r.scale.setScalar(u.grow); }
     u.t += dt; u.think -= dt; u.slow = Math.max(0, u.slow - dt);
     const dx = r.position.x - P.x, dz = r.position.z - P.z, d = Math.hypot(dx, dz);
@@ -294,7 +297,7 @@ function swingNet(){
       const dx = (r.position.x - p.pos.x)/d, dz = (r.position.z - p.pos.z)/d, dot = dx*fx + dz*fz;
       if (d < N.range && (dot > .15 || d < 1.3) && caught < N.power){
         if (bagCount() >= bagCap() && r.userData.ing !== 'core'){ toast('Bag full! Tap BAG to drop or sell stuff', '#ffe23b'); W.bagFull = 1.5; break; }
-        caught++; r.userData.caught = .001; const ing = r.userData.ing;
+        caught++; r.userData.caught = .001; const ing = r.userData.ing; const fresh = !S.seen[ing] && ing !== 'core'; r.userData.fresh = fresh; if (fresh) catchNew(ing);
         if (ing === 'core'){ S.cores++; toast('ETERNAL CORE!!', '#fff2a0'); sfx('boom', .7); }
         else S.bag[ing] = (S.bag[ing]||0) + 1;
         S.seen[ing] = 1; sfx('plop', .9, 1 + caught*.1); floatText('+' + ING[ing].n, r.position.clone().setY(2.2), need(ing) ? '#ffe23b' : '#fff');
@@ -414,6 +417,7 @@ function updateCamera(dt){
   let target = W.pl.pos.clone().setY(W.pl.y*.5), off = new THREE.Vector3(0, 9, 10);
   if (W.mode === 'cut' && W.cut) { W.cut(dt); return; }
   if (W.camFocus){ target = W.camFocus.clone(); }
+  if (W.lookCam){ const p = W.pl.pos; W.pl.face = lerpAng(W.pl.face, 0, Math.min(1, dt*4)); W.camPos.lerp(new THREE.Vector3(p.x, p.y + 2.3, p.z + 6.2), Math.min(1, dt*5)); W.cam.position.copy(W.camPos); W.cam.lookAt(p.x, p.y + .15, p.z); return; } // LOCKER: look at yourself
   off.multiplyScalar(W.camK || 1);
   const want = target.clone().add(off);
   W.camPos.lerp(want, Math.min(1, dt*6));
@@ -433,7 +437,7 @@ function animPlayer(t, dt){
   // SECRET: long neck
   if (p.neck > 0){ p.neck -= dt; const k = Math.min(1, p.neck*2, (45 - p.neck)*2 + .001); u.bones.Neck.scale.set(1, 1 + k*4, 1); u.bones.Head.scale.set(1, 1/(1 + k*4), 1); }
   if (u.tag) u.tag.position.y = 2.75 + (p.neck > 0 ? .9 : 0);
-  animEmoji(m, dt); animOwnerFx(m, t);
+  animEmoji(m, dt); animOwnerFx(m, t); animNetBag(dt); afkTick(dt);
 }
 // ---------- snowball (Christmas emote) ----------
 W.balls = [];
@@ -498,16 +502,17 @@ function frame(now){
   animPlayer(T, dt); animBase(T, dt); animShelves(T, dt);
   updateCamera(dt); updateWorldFx(dt); updateFT(dt); tutFrame(dt);
   renderFrame();
-  hudT -= dt; if (hudT <= 0){ hudT = .2; updateHud(); }
+  hudT -= dt; if (hudT <= 0){ hudT = .2; updateHud(); if ((W.ttT = (W.ttT || 0) - .2) <= 0){ W.ttT = 3; checkTitles(); } }
   saveT -= dt; if (saveT <= 0){ saveT = 10; save(); }
   // auto quality: keep it smooth on every phone
   fpsT += dt; fpsN++; if (fpsT > 2.5){ const fps = fpsN/fpsT; fpsT = 0; fpsN = 0; if (S.settings.gfx === 'auto'){ if (fps < 38 && GFX.q > 0){ lowFps++; if (lowFps >= 2){ setGfx(GFX.q - 1); lowFps = 0; } } else { lowFps = 0; if (fps > 58 && GFX.q < 2 && T > 20 && !W.gfxCapped){ setGfx(GFX.q + 1); W.gfxCapped = 1; } } } }
   requestAnimationFrame(frame);
 }
 async function start(){
-  load(); initRenderer();
-  await Promise.all([loadTextures(), loadChars()]);
-  buildHome(); setPot(); setDice(); buildPlayer(); refreshShelf(); setupGift();
+  load(); window.__lp(10, 'Firing up the grill...'); const tip = document.getElementById('ltip'); if (tip) tip.textContent = 'TIP: ' + TIPS[Math.floor(Math.random()*TIPS.length)];
+  initRenderer(); window.__lp(30, 'Washing the lettuce...');
+  await Promise.all([loadTextures(), loadChars()]); window.__lp(70, 'Stacking the buns...');
+  buildHome(); setPot(); setDice(); buildPlayer(); refreshShelf(); setupGift(); window.__lp(95, 'Almost ready...');
   if (XMAS()) makeSnow();
   const sh = new THREE.Shape(); sh.moveTo(-.25, 1.3); sh.lineTo(.25, 1.3); sh.lineTo(.25, 1.9); sh.lineTo(.55, 1.9); sh.lineTo(0, 2.5); sh.lineTo(-.55, 1.9); sh.lineTo(-.25, 1.9);
   const ag = new THREE.ShapeGeometry(sh); ag.rotateX(-Math.PI/2); ag.scale(1,1,-1);

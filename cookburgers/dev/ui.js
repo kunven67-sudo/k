@@ -44,11 +44,13 @@ function initUI(){
   $('#bag').addEventListener('click', () => { audioInit(); if (!tutAllow('menu')) return; sfx('click', .6); openPanel('bag'); });
   $('#pclose').addEventListener('click', () => { sfx('click', .5); closePanel(); });
   $('#panelbg').addEventListener('click', e => { if (e.target.id === 'panelbg') closePanel(); });
-  $('#recipes').addEventListener('click', e => { const c = e.target.closest('[data-r]'); if (c && tutAllow('menu')) openPanel('recipe', c.dataset.r); });
+  buildMenu(); makeCoinArt();
+  $('#bookBtn').addEventListener('click', () => { audioInit(); if (!tutAllow('book')) return; sfx('click', .6); openPanel('recipes'); });
+  $('#findChip').addEventListener('click', () => { audioInit(); if (!tutAllow('book')) return; openPanel('recipes'); });
   $('#emos').addEventListener('click', e => { if (e.target.id === 'emos' && performance.now() - (UI.emoT || 0) > 400) closeEmotes(); }); // the tap that opened it doesn't close it
   // start screen
   if (S.name){ $('#nameIn').value = S.name; }
-  let started = false; const goPlay = () => { if (started) return; const n = cleanName($('#nameIn').value); if (n.length < 3){ $('#nameErr').textContent = 'Pick a username (3 to 16 letters or numbers)'; return; } started = true; $('#nameIn').blur(); const first = !S.name; S.name = n; save(); buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone'); setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); if (S.tut === 0) tutStart(); else tutShow(); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); };
+  let started = false; const goPlay = () => { if (started) return; const n = cleanName($('#nameIn').value); if (n.length < 3){ $('#nameErr').textContent = 'Pick a username (3 to 16 letters or numbers)'; return; } started = true; $('#nameIn').blur(); const first = !S.name; S.name = n; save(); buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone'); setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); };
   $('#play').addEventListener('pointerdown', e => { e.preventDefault(); goPlay(); }); $('#play').addEventListener('click', goPlay);
   $('#nameIn').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('#nameIn').blur(); goPlay(); } });
   $('#ver').textContent = 'v' + VERSION;
@@ -66,10 +68,9 @@ function updateHud(){
   $('#emo').style.display = W.mode === 'cut' || W.mode === 'duel' && typeof DUO !== 'undefined' && DUO.phase === 'play' ? 'none' : '';
   const wp = $('#weather'); if (W.weather && !online){ const w = WEATHER.find(x => x.id === W.weather.id), M = MUTS.find(m => m.id === w.mut); wp.style.display = ''; wp.innerHTML = `<b style="color:${M.col}">${w.n}</b> ${M.n} x${M.x} chance up  ${Math.ceil(W.weather.t)}s`; } else wp.style.display = 'none';
   const ev = activeEvent(), ep = $('#event'); document.body.classList.toggle('evon', !!ev && !online); if (ev && !online && W.mode !== 'duel'){ const left = (ev.end - Date.now())/1000; ep.style.display = ''; ep.innerHTML = `<b style="color:${ev.col}">${ev.n}</b> ends in ${fmtTime(left).replace(/ 0m$/, '')}`; } else ep.style.display = 'none';
-  const rk = S.recipes.join(',') + '|' + JSON.stringify(S.bag);
-  if (UI.rk !== rk){ UI.rk = rk; $('#recipes').innerHTML = S.recipes.map(id => { const b = BID[id]; const need = {}; b.ing.forEach(i => need[i] = (need[i]||0) + 1); const ok = canCook(id);
-    return `<div class="rc ${ok ? 'ok' : ''}" data-r="${id}" style="border-left-color:${RAR[b.r].col}">${thumb('b', id)}<div class="ri">${Object.keys(need).map(i => `<span class="${(S.bag[i]||0) >= need[i] ? 'got' : ''}">${thumb('i', i)}<i>${Math.min(S.bag[i]||0, need[i])}/${need[i]}</i></span>`).join('')}</div>${ok ? '<div class="rok o">COOK!</div>' : ''}</div>`; }).join(''); }
-  $('#recipes').style.display = online ? 'none' : '';
+  // recipe book button: count + glows when one is ready to cook
+  const ready = S.recipes.some(canCook); $('#bookCnt').textContent = S.recipes.length || ''; $('#bookCnt').style.display = S.recipes.length ? '' : 'none'; $('#bookBtn').classList.toggle('ready', ready); $('#lefthud').style.display = online ? 'none' : '';
+  const fc = $('#findChip'); if (W.mode === 'zone' && S.track && neededIngs().includes(S.track)){ fc.style.display = ''; if (fc.dataset.t !== S.track){ fc.dataset.t = S.track; fc.innerHTML = thumb('i', S.track) + 'FINDING: ' + esc(ING[S.track].n); } } else if (W.mode === 'zone' && neededIngs().length){ fc.style.display = ''; if (fc.dataset.t !== '*'){ fc.dataset.t = '*'; fc.innerHTML = 'FINDING: EVERYTHING (tap to pick)'; } } else fc.style.display = 'none';
   const sn = $('#sniff'); sn.style.display = W.mode === 'zone' ? '' : 'none'; $('#sniffbar').style.width = Math.round(UI.sniff*100) + '%';
   $('#hint').textContent = tutOn() ? '' : hintText();
   $('#hud').style.display = (W.mode === 'cut') ? 'none' : '';
@@ -167,7 +168,7 @@ PANELS.shelf = (b, t) => {
     return `<div class="cell ${sel.includes(it.k) ? 'sel' : ''}" data-k="${it.k}" data-id="${it.id}" style="border-color:${RAR[bb.r].col}">${thumb('b', it.id, it.mut)}<b>${esc(bb.n)}</b><small>${it.id === 'eternal' ? ['Eternal','Ascended','Infinite'][it.stage] + ' ' + it.layers + '/10' : 'Lv ' + it.lv}${M ? ` <i style="color:${M.col}">${M.n}</i>` : ''}</small><em>+${fmt(burgerInc(it)*rbMult())}/s</em></div>`; }).join('');
   h += `</div><div class="bar">`;
   if (sel.length === 2) h += `<button class="btn o go" id="merge">MERGE</button>`;
-  if (sel.length === 1){ const it = S.shelf.find(x => x.k === sel[0]); if (it){ if (it.id === 'eternal'){ const c = eternalUpCost(it); h += `<button class="btn o go" id="eup">${it.layers < 10 ? 'ADD LAYER' : it.stage < 2 ? 'ASCEND' : 'MAXED'} ${it.layers < 10 || it.stage < 2 ? fmt(c) : ''}</button>`; } else h += `<button class="btn o red" id="sell">SELL ${fmt(burgerInc(it)*rbMult()*30)}</button>`; } }
+  if (sel.length === 1){ const it = S.shelf.find(x => x.k === sel[0]); if (it){ if (it.id === 'eternal'){ const c = eternalUpCost(it); h += `<button class="btn o go" id="eup">${it.layers < 10 ? 'ADD LAYER' : it.stage < 2 ? 'ASCEND' : 'MAXED'} ${it.layers < 10 || it.stage < 2 ? fmt(c) : ''}</button>`; } else if (it.id !== 'ownerb') h += `<button class="btn o red" id="sell">SELL ${fmt(burgerInc(it)*rbMult()*30)}</button>`; } }
   h += `</div>`;
   b.innerHTML = h;
   b.querySelectorAll('.cell').forEach(c => c.onclick = () => { if (!tutAllow('shelfcell')) return; const k = +c.dataset.k; const i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else { sel.push(k); if (sel.length > 2) sel.shift(); } sfx('click', .5); PANELS.shelf(b, t); });
@@ -215,7 +216,7 @@ PANELS.index = (b, t, tab='burgers') => {
   let h = `<div class="tabs"><button class="${tab === 'burgers' ? 'on' : ''}" data-it="burgers">BURGERS</button><button class="${tab === 'muts' ? 'on' : ''}" data-it="muts">MUTATIONS</button></div>`;
   h += `<div class="sub">${C ? 'Numbers = how many exist in the WHOLE game right now (all players).' : 'Play online once to see how many of each exist in the whole game.'}</div>`;
   if (tab === 'muts'){ h += MUTS.map(m => `<div class="row"><div class="sw" style="background:${m.col}"></div><div class="rt"><b style="color:${m.col}" class="o">${m.n.toUpperCase()}${m.ev ? ' <i class="lim">LIMITED</i>' : ''}</b><small>Money x${m.x}${m.w ? ' . more likely in ' + WEATHER.find(w => w.id === m.w).n : m.ev ? ' . ' + EVENTS.find(e => e.id === m.ev).tag + ' only' : ''}${C && C._muts ? ' . ' + (C._muts[m.id] || 0) + ' in the game' : ''}</small></div></div>`).join(''); }
-  else for (const r of RORDER){ const list = B.filter(x => x.r === r && !x.look.ev); h += idxGroup(RAR[r].name.toUpperCase(), RAR[r].col, list, C, r); }
+  else for (const r of RORDER){ const list = B.filter(x => x.r === r && !x.look.ev && !x.look.owner); h += idxGroup(RAR[r].name.toUpperCase(), RAR[r].col, list, C, r); }
   if (tab === 'burgers') for (const ev of EVENTS){ const list = B.filter(x => x.look.ev === ev.id); if (list.length) h += idxGroup('LIMITED . ' + ev.tag.toUpperCase(), ev.col, list, C); }
   b.innerHTML = h;
   b.querySelectorAll('[data-it]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.index(b, t, x.dataset.it); });
@@ -240,16 +241,6 @@ PANELS.map = (b, t) => {
     if (z.rebirth && S.rebirths < 1){ toast('Rebirth once to open Glitch World'); sfx('bonk2', .4); return; }
     if (S.coins < z.price){ toast('Need ' + fmt(z.price) + ' coins'); sfx('bonk2', .4); return; }
     S.coins -= z.price; S.zones[i] = 1; sfx('bell3', .8); toast(z.n.toUpperCase() + ' UNLOCKED!', '#5aff6a'); save(); PANELS.map(b, t); });
-};
-PANELS.style = (b, t) => {
-  t.textContent = 'YOUR LOOK';
-  const row = (k, list) => `<div class="srow"><b>${{skin:'SKIN', hair:'HAIR', shirt:'SHIRT', pants:'PANTS', hat:'HAT COLOR'}[k]}</b><div>${list.map(c => `<i class="dot ${S.look[k] === c ? 'on' : ''}" data-k="${k}" data-c="${c}" style="background:${hex(c)}"></i>`).join('')}</div></div>`;
-  const hats = HATS.filter(h => h !== 'santa' || XMAS() || S.look.hatType === 'santa');
-  b.innerHTML = `<div class="srow"><b>BODY</b><div>${BODIES.map(x => `<button class="hb ${S.look.body === x.id ? 'on' : ''}" data-body="${x.id}">${x.n.toUpperCase()}</button>`).join('')}</div></div>` + row('skin', SKINS) + row('hair', HAIRS) + row('shirt', COLS) + row('pants', COLS) + `<div class="srow"><b>HAT</b><div>${hats.map(h => `<button class="hb ${S.look.hatType === h ? 'on' : ''}" data-h="${h}">${h.toUpperCase()}</button>`).join('')}</div></div>` + row('hat', COLS);
-  const re = () => { buildPlayer(); save(); PANELS.style(b, t); NET.sendLook && NET.sendLook(); };
-  b.querySelectorAll('[data-k]').forEach(x => x.onclick = () => { S.look[x.dataset.k] = +x.dataset.c; sfx('click', .5); re(); });
-  b.querySelectorAll('[data-h]').forEach(x => x.onclick = () => { S.look.hatType = x.dataset.h; sfx('plop', .5); re(); });
-  b.querySelectorAll('[data-body]').forEach(x => x.onclick = () => { S.look.body = x.dataset.body; sfx('plop', .5); re(); });
 };
 PANELS.board = (b, t, tab='time') => {
   t.textContent = 'LEADERBOARD';
@@ -284,3 +275,59 @@ PANELS.credits = (b, t) => { t.textContent = 'CREDITS'; b.innerHTML = `<ul><li>G
 PANELS.help = (b, t) => { t.textContent = 'HOW TO PLAY'; b.innerHTML = `<ol class="help"><li><b>ROLL</b> the dice at your base to get a burger recipe.</li><li>Step on the <b>ZONES</b> portal. Burger runners carry the ingredients above their heads. The glowing ones are what you need: follow the yellow arrow and swing your <b>NET</b>.</li><li>Bag full? Tap <b>BAG</b> to drop or sell what you don't need.</li><li>Go home and <b>BOIL</b> it in the pot. The burger jumps on your shelf and makes money forever.</li><li>Pots can give <b>mutations</b> (Gold, Diamond, Rainbow...). Weather makes some mutations more likely.</li><li><b>Merge</b> 2 of the same burger at the same level to level it up. Some pairs make secret burgers.</li><li>Step on the <b>ONLINE</b> portal to join a server: trade with people and DUEL them. Steal their burger from their base, first to 3 points wins it!</li><li>Tap the smiley button for <b>emotes</b> and <b>emojis</b>.</li></ol>`; };
 
 PANELS.servers = (b, t) => { t.textContent = 'PLAY ONLINE'; b.innerHTML = `<div class="center"><h3 class="o" style="color:#b08aff">COMING VERY SOON</h3><div class="sub">The online servers (trading plaza, trades, real duels) are being built right now. This test version is single player.</div><button class="btn o go wide" id="sp">BACK TO SINGLE PLAYER</button></div>`; $('#sp').onclick = closePanel; };
+
+// ---------- menu with real icons ----------
+const MENU = [['shelf','shelf','SHELF','#ff9a3a'],['shop','shop','SHOP','#f2b81f'],['map','zones','ZONES','#3ac8c0'],['servers','online','ONLINE','#9a6aff'],['players','players','PLAYERS','#3ac06a'],['index','index','INDEX','#ff6a9a'],['style','look','LOOK','#3a9aff'],['board','top','TOP','#e8a010'],['news','news','NEW','#ffb84a'],['settings','settings','MORE','#8a8aa8']];
+function buildMenu(){ const m = $('#menu'); m.innerHTML = MENU.map(([p, ic, n, c]) => `<button data-p="${p}" style="--c:${c}">${icon(ic)}<i class="o">${n}</i></button>`).join('') + `<button data-p="admin" id="adminBtn" style="display:none">${icon('admin')}<i class="o">ADMIN</i></button>`;
+  $('#bookBtn .bi').outerHTML = icon('recipes');
+  m.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { audioInit(); if (!tutAllow('menu')) return; sfx('click', .6); openPanel(b.dataset.p); })); }
+// a real-looking gold coin (embossed burger), made once
+function makeCoinArt(){ const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
+  const g = x.createRadialGradient(36, 30, 4, 48, 48, 48); g.addColorStop(0, '#fff8c0'); g.addColorStop(.35, '#ffd23a'); g.addColorStop(.8, '#d8900a'); g.addColorStop(1, '#8a5200');
+  x.fillStyle = '#6a3a00'; x.beginPath(); x.arc(48, 50, 44, 0, 7); x.fill(); x.fillStyle = g; x.beginPath(); x.arc(48, 46, 44, 0, 7); x.fill();
+  x.strokeStyle = 'rgba(120,70,0,.7)'; x.lineWidth = 4; x.beginPath(); x.arc(48, 46, 35, 0, 7); x.stroke(); x.strokeStyle = 'rgba(255,250,200,.7)'; x.lineWidth = 2; x.beginPath(); x.arc(48, 45, 37, 3.4, 5.6); x.stroke();
+  const p = new Path2D(ICONS.burger); x.save(); x.translate(26, 24); x.scale(44/512, 44/512); x.fillStyle = 'rgba(140,80,0,.85)'; x.translate(0, 18); x.fill(p); x.translate(0, -36); x.fillStyle = '#fff2a0'; x.fill(p); x.restore();
+  x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.ellipse(32, 26, 12, 6, -.6, 0, 7); x.fill();
+  const url = c.toDataURL(); document.querySelectorAll('.coin').forEach(e => e.style.backgroundImage = `url(${url})`); UI.coinUrl = url; }
+// ---------- RECIPE BOOK: your recipes, what you have, where to find it, pick what the arrow hunts ----------
+PANELS.recipes = (b, t) => {
+  t.textContent = 'RECIPE BOOK ' + S.recipes.length + '/4';
+  if (!S.recipes.length){ b.innerHTML = `<div class="empty">No recipes. Roll the dice at your base!</div>`; return; }
+  const zi = W.mode === 'zone' ? W.zoneI : -1, ch = zi >= 0 ? zoneChances(zi) : null;
+  let h = `<div class="sub">Tap FIND on an ingredient and the arrow only hunts that one. Tap it again to hunt everything.</div><div class="rbook">`;
+  h += S.recipes.map(id => { const bb = BID[id], ok = canCook(id), need = {}; bb.ing.forEach(i => need[i] = (need[i]||0) + 1);
+    return `<div class="row ${ok ? 'ready' : ''}">${thumb('b', id)}<div class="rt"><b style="color:${RAR[bb.r].col}">${esc(bb.n)} ${botdOn(id) ? '<i class="botd">x3 TODAY</i>' : ''}${bb.look.ev ? ' <i class="lim">LIMITED</i>' : ''}</b><small>${RAR[bb.r].name} . +${fmt(burgerInc({id, lv:1})*rbMult())}/s${ok ? ' . <b style="color:#2ac04a">READY! Go BOIL it</b>' : ''}</small>
+      ${Object.keys(need).map(i => { const have = Math.min(S.bag[i] || 0, need[i]), got = have >= need[i], c = ch && ch.find(o => o.i === i); return `<div class="ingrow ${got ? 'got' : ''}">${thumb('i', i)}<span>${esc(ING[i].n)} ${have}/${need[i]}<br><small>${ING[i].ev ? 'Any zone (Christmas)' : ZONES[ING[i].z].n}${c ? ' . ' + (c.p*100).toFixed(c.p < .05 ? 1 : 0) + '% here' : ''}</small></span>${got ? '' : `<button class="find ${S.track === i ? 'on' : ''}" data-find="${i}">${S.track === i ? 'FINDING' : 'FIND'}</button>`}</div>`; }).join('')}
+      <button class="tskip" data-toss="${id}">throw away</button></div></div>`; }).join('');
+  if (ch){ h += `<h3 class="o">CHANCES IN ${ZONES[zi].n.toUpperCase()}</h3>` + ch.map(o => `<div class="ingrow">${thumb('i', o.i)}<span>${esc(ING[o.i].n)}</span><b style="margin-left:auto">${(o.p*100).toFixed(o.p < .05 ? 1 : 0)}%</b></div>`).join(''); }
+  b.innerHTML = h + '</div>';
+  b.querySelectorAll('[data-find]').forEach(x => x.onclick = () => { S.track = S.track === x.dataset.find ? null : x.dataset.find; sfx('click', .6); save(); PANELS.recipes(b, t); updateHud(); });
+  b.querySelectorAll('[data-toss]').forEach(x => x.onclick = () => { if (x.dataset.sure){ S.recipes.splice(S.recipes.indexOf(x.dataset.toss), 1); sfx('paper', .6); save(); updateHud(); PANELS.recipes(b, t); } else { x.dataset.sure = 1; x.textContent = 'tap again to throw away'; } });
+};
+// ---------- BURGER OF THE DAY: one per rarity, x3 money today (same for everybody) ----------
+function botdList(){ const d = new Date(), key = d.getFullYear()*1000 + d.getMonth()*40 + d.getDate(); if (UI.botdKey === key) return UI.botd; UI.botdKey = key;
+  let seed = key*2654435761 % 4294967296; const rnd2 = () => (seed = (seed*1664525 + 1013904223) % 4294967296)/4294967296;
+  UI.botd = ['C','R','E','L','M'].map(r => { const l = B.filter(x => x.r === r && !x.look.ev && !x.look.secret); return l[Math.floor(rnd2()*l.length)].id; }); return UI.botd; }
+function botdOn(id){ return botdList().includes(id); }
+PANELS.botd = (b, t) => { t.textContent = 'BURGERS OF THE DAY'; b.innerHTML = `<div class="sub">These make <b>3x money</b> today only. New ones every day at midnight!</div>` + botdList().map(id => { const x = BID[id]; return `<div class="row">${thumb('b', id)}<div class="rt"><b style="color:${RAR[x.r].col}">${esc(x.n)}</b><small>${RAR[x.r].name} . +${fmt(RAR[x.r].inc*3)}/s today</small></div><i class="botd">x3</i></div>`; }).join(''); };
+// ---------- TITLES: earned by doing stuff, shown under your name ----------
+const TITLES = [
+  {id:'Fresh Chef', how:'Start playing', ok:() => true},
+  {id:'Merge Master', how:'Make a Level 5 burger', ok:() => S.shelf.some(x => x.lv >= 5)},
+  {id:'Rainbow Hunter', how:'Get a RAINBOW burger', ok:() => S.shelf.some(x => x.mut === 'rainbow')},
+  {id:'Glitch Finder', how:'Find a secret glitch', ok:() => S.stats.moon || S.stats.spin || S.stats.neck || S.stats.giant},
+  {id:'Moonwalker', how:'???', ok:() => S.stats.moon, secret:1},
+  {id:'Collector', how:'40 burgers in your Index', ok:() => Object.keys(S.book).length >= 40},
+  {id:'Millionaire', how:'Have 1M coins', ok:() => S.best >= 1e6},
+  {id:'Billionaire', how:'Have 1B coins', ok:() => S.best >= 1e9},
+  {id:'Trader', how:'Finish 5 trades', ok:() => (S.stats.trades || 0) >= 5},
+  {id:'Duelist', how:'Win 1 duel', ok:() => S.dwins >= 1},
+  {id:'Duel King', how:'Win 10 duels', ok:() => S.dwins >= 10},
+  {id:'Duel Legend', how:'Win 50 duels', ok:() => S.dwins >= 50},
+  {id:'Reborn', how:'Rebirth once', ok:() => S.rebirths >= 1},
+  {id:'ETERNAL', how:'Make the ETERNAL STACK', ok:() => S.eternals >= 1},
+  {id:'Christmas 2026', how:'Cook a Christmas 2026 burger', ok:() => B.some(x => x.look.ev === 'xmas2026' && S.book[x.id])},
+];
+function checkTitles(){ S.titles = S.titles || {}; for (const T2 of TITLES) if (!S.titles[T2.id] && T2.ok()){ S.titles[T2.id] = 1; if (T2.id !== 'Fresh Chef'){ banner('NEW TITLE: ' + T2.id + '!'); sfx('ui_learn', .9); } save(); } }
+PANELS.titles = (b, t) => { t.textContent = 'TITLES'; checkTitles(); b.innerHTML = `<div class="sub">Your title shows under your name online.</div>` + TITLES.map(T2 => { const has = S.titles[T2.id]; if (T2.secret && !has) return ''; return `<div class="row"><div class="rt"><b class="ttl" style="color:${has ? '#ffb81f' : '#999'}">${esc(T2.id)}</b><small>${has ? 'Unlocked' : T2.how}</small></div>${has ? `<button class="btn o ${S.title === T2.id ? 'off' : 'go'}" data-tt="${esc(T2.id)}">${S.title === T2.id ? 'WEARING' : 'WEAR'}</button>` : ''}</div>`; }).join('') + (S.title ? '<button class="btn o red wide" id="tnone">NO TITLE</button>' : '');
+  b.querySelectorAll('[data-tt]').forEach(x => x.onclick = () => { S.title = x.dataset.tt; save(); buildPlayer(); NET.sendLook && NET.sendLook(); PANELS.titles(b, t); }); if ($('#tnone')) $('#tnone').onclick = () => { S.title = ''; save(); buildPlayer(); PANELS.titles(b, t); }; };
