@@ -150,7 +150,7 @@ export class MouseModel {
     // scars
     this.scars = {};
     const QS = new Parts();
-    for (let i = 0; i < 3; i++) QS.add(G.box(), scar, [0.19 + i * 0.035, 0.2 - i * 0.01, 0.25 - i * 0.03], [0.012, 0.2, 0.016], [0.2, 0.55 + i * 0.12, 0.35]);
+    for (let i = 0; i < 3; i++) QS.add(G.box(), 0xd0101e, [0.09 + i * 0.045, 0.19 - i * 0.012, 0.3 - i * 0.012], [0.016, 0.24, 0.02], [0.25, 0.3, 0.42]);
     this.scars.queen = QS.build(this.mat); this.head.add(this.scars.queen);
     const NS = new Parts().add(G.box(), scar, [0, -0.14, 0.108], [0.018, 0.18, 0.02]);
     for (let i = 0; i < 4; i++) NS.add(G.box(), 0x3a2028, [0, -0.07 - i * 0.045, 0.11], [0.07, 0.012, 0.016]);
@@ -176,8 +176,8 @@ export class MouseModel {
     if (this.swordAt === where) return; this.swordAt = where;
     this.sword.parent && this.sword.parent.remove(this.sword);
     this.sword.visible = !!where;
-    if (where === 'hand') { this.arms[1].fo.add(this.sword); this.sword.position.set(0, -0.27, 0.03); this.sword.scale.setScalar(1.25); }
-    else if (where === 'back') { this.torso.add(this.sword); this.sword.position.set(0.05, 0.32, -0.3); this.sword.rotation.set(0.15, 0, 2.5); this.sword.scale.setScalar(1.1); }
+    if (where === 'hand') { this.arms[1].fo.add(this.sword); this.sword.position.set(0, -0.27, 0.03); this.sword.rotation.set(0.5, 0, 0.6); this.sword.scale.setScalar(1.1); }
+    else if (where === 'back') { this.torso.add(this.sword); this.sword.position.set(0.12, 0.5, -0.36); this.sword.rotation.set(0.2, 0, 2.6); this.sword.scale.setScalar(1.0); }
   }
   applyScales(pulse) {
     const a = this.k.arms * (1 + pulse * 0.18), c = this.k.chest;
@@ -238,7 +238,7 @@ export class MouseModel {
       else if (st.idle.kind === 'stretch') { for (const A of this.arms) { A.sh.rotation.set(-2.9 * k, 0, A.s * 0.3 * k); A.el.rotation.set(-0.2 * k, 0, 0); } B.rotation.x = -0.18 * k; this.head.rotation.x = -0.35 * k; this.mouth.scale.set(1, 1 + 2.5 * k, 1); }
     }
     // sword held (resting over the shoulder)
-    if (st.sword) { R.sh.rotation.set(-0.2 - 0.3 * m, 0, R.s * 0.45); R.el.rotation.set(-1.4, 0, 0); sw.rotation.set(2.2, 0, -0.4); }
+    if (st.sword) { R.sh.rotation.set(-0.2 - 0.3 * m, 0, R.s * 0.45); R.el.rotation.set(-1.4, 0, 0); sw.rotation.set(0.5 + 0.25 * m + Math.sin(t * 2.6) * 0.04, 0, 0.6 - 0.2 * m); }
     // punch
     if (st.punch) {
       const p = st.punch, T = p.t / (p.dur / (p.kind === 'slam' ? 0.42 : p.kind === 'upper' ? 0.36 : 0.28));
@@ -349,15 +349,31 @@ export function thimbleParts() {
   for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; T.add(G.sph(5, 4), 0x8a909c, [Math.cos(a) * 0.115, -0.03 + (i % 2) * 0.05, Math.sin(a) * 0.115], [0.014, 0.014, 0.014]); }
   return T;
 }
+const tubeG = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 10, r, 5, false);
 export function needleParts() {
-  const SW = new Parts()
-    .add(new THREE.CylinderGeometry(0.02, 0.024, 0.95, 10), 0xdfe5ee, [0, 0.55, 0])
-    .add(new THREE.ConeGeometry(0.02, 0.22, 10), 0xeef2f8, [0, 1.13, 0])
-    .add(G.box(), 0x9aa4b4, [0, 0.55, 0.012], [0.006, 0.9, 0.012])
-    .add(G.cyl(1, 1, 18), 0x2f6fd8, [0, 0.07, 0], [0.11, 0.025, 0.11]);
-  for (const [x, z] of [[0.03, 0.03], [-0.03, 0.03], [0.03, -0.03], [-0.03, -0.03]]) SW.add(G.cyl(1, 1, 6), 0x123a7a, [x, 0.07, z], [0.012, 0.03, 0.012]);
-  for (let i = 0; i < 4; i++) SW.add(G.tor(0.35), 0xc8202a, [0, -0.0 - i * 0.04, 0], [0.033, 0.033, 0.045], [Math.PI / 2, 0, 0]);
-  SW.add(new THREE.TorusGeometry(1, 0.28, 6, 14), 0xdfe5ee, [0, -0.2, 0], [0.035, 0.06, 0.04]);
+  // a giant sewing needle turned into a sword: chunky shiny blade, gold button crossguard,
+  // red thread grip, the needle's eye is the pommel with a thread tassel hanging out
+  const SW = new Parts(), steel = 0xd8e0ea, dark = 0x7f8a9c, shine = 0xffffff;
+  SW.add(new THREE.CylinderGeometry(0.034, 0.046, 1.05, 8), steel, [0, 0.66, 0]);              // blade (8 sided = facets catch light)
+  SW.add(new THREE.ConeGeometry(0.034, 0.34, 8), steel, [0, 1.355, 0]);                       // long sharp tip
+  SW.add(G.box(), shine, [0.024, 0.68, 0.03], [0.012, 0.98, 0.008], [0, 0, -0.008]);          // shine stripe
+  SW.add(G.box(), shine, [0.012, 1.3, 0.024], [0.008, 0.2, 0.006], [0, 0, -0.06]);
+  SW.add(G.box(), dark, [-0.03, 0.66, -0.026], [0.01, 1.0, 0.008]);                           // dark edge
+  SW.add(G.box(), dark, [0, 0.62, 0.042], [0.006, 0.7, 0.006]);                               // fuller groove
+  // crossguard: a big gold button, flat and wide, 4 holes
+  SW.add(G.cyl(1, 1, 20), 0xe8b52a, [0, 0.12, 0], [0.2, 0.05, 0.085]);
+  SW.add(G.cyl(1, 1, 20), 0xffd75a, [0, 0.148, 0], [0.17, 0.012, 0.07]);
+  SW.add(G.tor(0.18), 0xb8861a, [0, 0.12, 0], [0.2, 0.085, 0.05], [Math.PI / 2, 0, 0]);
+  for (const x of [-0.05, 0.05]) for (const z of [-0.022, 0.022]) SW.add(G.cyl(1, 1, 8), 0x6b4a0e, [x, 0.12, z], [0.014, 0.056, 0.014]);
+  for (const x of [-0.19, 0.19]) SW.add(G.sph(10, 8), 0xffd75a, [x, 0.12, 0], [0.04, 0.05, 0.04]);
+  // grip: red thread wrapped around
+  SW.add(G.cyl(1, 1, 10), 0x8a1018, [0, -0.04, 0], [0.04, 0.15, 0.04]);
+  for (let i = 0; i < 6; i++) SW.add(G.tor(0.32), i % 2 ? 0xd8222e : 0xb5151f, [0, 0.07 - i * 0.042, 0], [0.047, 0.047, 0.05], [Math.PI / 2 + (i % 2 ? 0.25 : -0.25), 0, 0]);
+  // pommel: the needle's eye (a steel loop) with thread pulled through, hanging tassel
+  SW.add(G.sph(10, 8), steel, [0, -0.2, 0], [0.05, 0.05, 0.05]);
+  SW.add(new THREE.TorusGeometry(1, 0.3, 8, 16), steel, [0, -0.32, 0], [0.06, 0.1, 0.06]);
+  SW.add(tubeG([[0, -0.32, 0.02], [0.05, -0.38, 0.03], [0.07, -0.48, 0.02], [0.06, -0.58, 0.0]], 0.014), 0xd8222e);
+  SW.add(tubeG([[0, -0.32, -0.02], [-0.04, -0.4, -0.02], [-0.05, -0.5, -0.03], [-0.02, -0.56, -0.03]], 0.012), 0xb5151f);
   return SW;
 }
 export function itemMesh(kind) { // a pickup (or the sword stuck in the web)
