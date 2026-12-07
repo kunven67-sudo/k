@@ -1,7 +1,10 @@
 // MOUSE REVENGE: the game
 import { THREE, renderer, scene, camera, resize, quality, clamp, lerp, rand, pick, damp, angDiff, ease, backOut,
   loadModels, Snd, Save, Input, buzz, Parts, G, VC_TOON } from './core.js';
-import { MouseModel, CatModel, makeAnt, makeRoach, makeSpider, makeBeetle, makeWasp, makeMosquito, makeFly, makeScorpion, makeCentipede, makeNest, itemMesh, blobShadow } from './chars.js';
+import { MouseModel, CatModel, makeAnt, makeRoach, makeSpider, makeBeetle, makeWasp, makeMosquito, makeFly, makeScorpion, makeCentipede, makeNest, makeMoth, makeCricket, itemMesh, blobShadow } from './chars.js';
+import { NX } from './next.js';
+import { N } from './world2.js';
+import { nextVis, initNext, updNext, nextOnAttack, nextOnFaint, nextRespawn, nextMusic, nextStepText, updNailPull, setVent, nextCardOk, isNextZone, NEXT_GOAL } from './next.js';
 import { FX, burst, slashArc, bolt, splat, ring, makeStars, makeIce, updFX } from './fx.js';
 import { has, mods, awardPoints, canUnlock, nodeInfo, spFree, GEAR, wearing, swordCost, SWORD_MAXLV, enchCost, ENCH_MAX, ENCH } from './skills.js';
 import { initGym, buildGym, setTab, MAXLV, cost } from './gymui.js';
@@ -132,10 +135,22 @@ const ENEMY = {
   centipede: { make: makeCentipede, size: 1.5, hp: 380, dmg: 15, speed: 10, value: 1.8, aggro: 16, reach: 1.4, cd: 1.4, wind: 0.42, prot: 45, seg: true, fin: 'knot', gut: 0xc8b048 },
   scorpion: { make: makeScorpion, size: 2.0, hp: 620, dmg: 18, speed: 6, value: 3.2, aggro: 16, reach: 1.7, cd: 1.6, wind: 0.5, prot: 85, sting: true, fin: 'tail', gut: 0xb8c050 },
 };
+ENEMY.moth = { make: makeMoth, size: 1.2, hp: 60, dmg: 6, speed: 7, value: 0.5, aggro: 16, reach: 1.1, cd: 1.8, wind: 0.5, prot: 14, fly: 2.4, dust: true, fin: 'wings', gut: 0xd8c890 };
+ENEMY.cricket = { make: makeCricket, size: 1.3, hp: 110, dmg: 12, speed: 11, value: 0.9, aggro: 18, reach: 1.3, cd: 1.3, wind: 0.4, prot: 22, fin: 'stomp', gut: 0xa8b860 };
+// the neighbor's house: the same kinds of bugs, but way bigger
+for (const k of ['roach', 'spider', 'beetle', 'centipede', 'scorpion', 'mosquito', 'moth', 'cricket']) {
+  const E = ENEMY[k];
+  ENEMY['n' + k] = { ...E, size: E.size * 1.9, hp: E.hp * 3.4, dmg: E.dmg * 3, value: E.value * 3.2, prot: Math.round(E.prot * 2.6), speed: E.speed * 1.35, aggro: E.aggro * 1.7, reach: E.reach * 1.9, fly: E.fly ? E.fly * 1.9 : 0, big: true };
+}
+const nxOn = () => D().tierDone;
 const SPAWNS = {
   kitchen: { box: [-36, 36, -24, 36], list: { ant: 6, roach: 3, fly: 4, wasp: [2, () => D().nest] } },
   living: { box: [46, 126, -34, 34], list: { roach: 2, spider: 3, beetle: 2, mosquito: 3, centipede: [1, () => P.sz >= 2.4 || D().queen] } },
   bath: { box: [74, 106, -80, -47], list: { scorpion: [2, () => D().queen] } },
+  laundry: { box: [304, 356, -14, 26], list: { nmoth: [3, nxOn], nroach: [2, nxOn], nmosquito: [2, nxOn] } },
+  bed: { box: [366, 436, -28, 24], list: { nspider: [2, nxOn], ncricket: [2, nxOn], nbeetle: [1, nxOn], nmoth: [1, nxOn] } },
+  garage: { box: [304, 416, 36, 138], list: { ncricket: [3, nxOn], nbeetle: [2, nxOn], ncentipede: [1, nxOn], nroach: [2, nxOn] } },
+  base: { box: [304, 396, -258, -180], list: { nspider: [3, nxOn], nscorpion: [2, nxOn], ncentipede: [2, nxOn] } },
 };
 function spawnEnemy(kind, x, z, zone) {
   const E = ENEMY[kind], b = E.make();
@@ -192,7 +207,8 @@ function faint() {
   P.hp = 0; P.ko = true; P.koT = 0; Snd.play('hurt2', 1, 0.8);
   if (P.held) dropHeld();
   const lost = Math.floor(D().protein * 0.1); D().protein -= lost;
-  banner('YOU FAINTED!', lost ? `Lost ${lost} protein. Back to the mouse hole...` : 'Back to the mouse hole...');
+  const far = D().area === 'next', where = far ? 'Back to the vent...' : 'Back to the mouse hole...';
+  banner('YOU FAINTED!', lost ? `Lost ${lost} protein. ${where}` : where); nextOnFaint();
 }
 
 // DoT / status numbers
@@ -265,6 +281,7 @@ function updEnemy(e, dt) {
         if (E.web && dist > reach) shootWeb(e.pos, e.size, 14, 5, 2.2);
         else if (dist < reach + 0.3 && (lowP || E.fly)) {
           hurtPlayer(E.dmg, e.pos); Snd.play('bug' + (1 + (Math.random() * 4 | 0)), 0.7, 1);
+          if (E.dust) { P.slowT = Math.max(P.slowT, 1.4); burst(V(P.pos.x, P.sz, P.pos.z), 0xd8c8a0, 10, 3, 0.1 * P.sz, 0.8, 0.4, 0.1); floatText('DUST!', V(P.pos.x, P.sz * 1.8, P.pos.z), 'dmg', 0.7); }
           if (E.drain) { e.hp = Math.min(e.max * 1.5, e.hp + E.dmg); burst(V(e.pos.x, e.y, e.pos.z), 0xff3040, 4, 2, 0.05, 0.4); floatText('SLURP', V(e.pos.x, e.y + 0.6, e.pos.z), 'dmg', 0.6); }
         }
       }
@@ -533,6 +550,7 @@ function attack(o) {
   if (Q.on && !Q.ko && inReach(Q.pos.x, Q.pos.z, 3.2, Q.y, Q.y + 7)) { hitQueen(o.dmg, s); n++; }
   if (NEST.awake && !NEST.dead && inReach(NEST.pos.x, NEST.pos.z, 2.4, NEST.y0, NEST.y0 + 6)) { hitNest(o.dmg, s); n++; }
   if (o.door && W.door && !W.door.open && inReach(clamp(P.pos.x, 82, 98), -41, 0.3, 0, 40)) hitDoor();
+  n += nextOnAttack(inReach, o.dmg);
   return n;
 }
 function hitDoor() {
@@ -587,7 +605,7 @@ function dealDamage(e, dmg, o = {}) {
   // weak enough = DAZED (finisher time)
   if (e.E.fin && !e.dazedOnce && !o.dot && e.hp - dmg <= e.max * 0.22) {
     e.dazedOnce = true;
-    const big = ['spider', 'beetle', 'centipede', 'scorpion', 'wguard'].includes(e.kind);
+    const big = ['spider', 'beetle', 'centipede', 'scorpion', 'wguard'].includes(e.kind) || e.E.big;
     if (big || Math.random() < 0.55) {
       e.hp = Math.max(1, Math.min(e.hp - dmg, e.max * 0.2)); e.hurt = 1; e.dazed = 5; e.st = 'chase'; e.atk = 0; e.warn = 0; e.air = false; e.y = e.E.fly ? Math.max(0.5, e.y * 0.4) : 0;
       floatText('DAZED!', V(e.pos.x, e.y + e.size * 1.4, e.pos.z), 'pow', 1, 50); Snd.play('bell', 0.6, 1.6);
@@ -1017,6 +1035,7 @@ function updAct(dt) {
     if (A.t >= A.dur) endAct();
   } else if (A.kind === 'sword') updSwordPull(A, k, st, dt);
   else if (A.kind === 'pickup') updPickup(A, k, st, dt);
+  else if (A.kind === 'nail') updNailPull(A, k, st, dt);
   // the mouse
   const M = P.model;
   M.root.position.set(P.pos.x, P.y, P.pos.z); M.root.rotation.y = P.face; M.root.scale.setScalar(P.szShow);
@@ -1120,10 +1139,12 @@ const STEPS = [
   'Get to <b>SIZE 3</b>, then punch the bathroom door open',
   'Beat the <b>SPIDER QUEEN</b>',
   'Eat everything until you hit <b>SIZE 4</b>',
-  'House cleared! Keep growing and get swole',
+  'House cleared! The <b>VENT</b> in the living room broke open. Go through it!',
 ];
 function stepText() {
   const d = D(), n = Math.min(d.step, STEPS.length - 1);
+  if (d.tierDone && P.pos.x > 200) return nextStepText();
+  if (n >= 9 && d.next.seen) return d.next.done ? 'The neighbor is gone. Explore, eat, get swole. Go back through the <b>VENT</b> any time' : "Go back through the <b>VENT</b> to the neighbor's house";
   if (n >= 8) {
     if (!d.sword) return d.up.arms >= 4 ? 'Rip the <b>NEEDLE SWORD</b> out of the web in the bathroom' : 'A needle is stuck in the bathroom web. Get <b>ARMS LV 4</b> to rip it out';
     if (!d.nest) return 'Destroy the <b>WASP NEST</b> under the kitchen table';
@@ -1155,9 +1176,9 @@ function updHUD() {
   $('sizeCm').textContent = cm < 100 ? cm.toFixed(1) + ' cm' : (cm / 100).toFixed(2) + ' m';
   const hpk = clamp(P.hp / s.maxhp, 0, 1);
   $('hpBar').querySelector('i').style.width = (hpk * 100) + '%'; $('hpBar').classList.toggle('low', hpk < 0.3);
-  const goal = TIER_GOAL, k = clamp((P.sz - 1) / (goal - 1), 0, 1);
+  const nx = D().tierDone, goal = nx ? NEXT_GOAL : TIER_GOAL, from = nx ? TIER_GOAL : 1, k = clamp((P.sz - from) / (goal - from), 0, 1);
   $('growBar').querySelector('i').style.width = (k * 100) + '%';
-  $('growTxt').textContent = D().tierDone ? 'HOUSE CLEARED' : 'TO SIZE ' + goal;
+  $('growTxt').textContent = !nx ? 'TO SIZE ' + goal : D().next.done ? "NEIGHBOR'S HOUSE CLEARED" : P.sz < NEXT_GOAL ? 'TO SIZE ' + goal : 'FIND THE WAY OUT';
   $('protN').textContent = D().protein;
   const z = zoneAt(P.pos.x, P.pos.z);
   if (z.id !== lastZone) {
@@ -1174,8 +1195,10 @@ function updMusic(zone) {
   let want;
   const chasing = EN.filter(e => e.st === 'chase' && !e.ko && !e.E.passive && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 22).length;
   if (chasing >= 3) swarmT = 4; else swarmT -= 1 / 60;
-  if (NEST.awake && !NEST.dead) want = 'm_nest';
+  if (isNextZone(zone) && nextMusic(zone) === 'm_hboss') want = 'm_hboss';
+  else if (NEST.awake && !NEST.dead) want = 'm_nest';
   else if (swarmT > 0) want = 'm_swarm';
+  else if (isNextZone(zone)) want = nextMusic(zone);
   else want = zone === 'kitchen' ? 'm_explore' : zone === 'bath' ? 'm_bath' : 'm_explore2';
   if (want !== musicNow) { musicNow = want; Snd.playMusic(want); }
 }
@@ -1234,7 +1257,7 @@ function refreshLook() {
   M.setUpgrades(d.up); M.band.visible = (d.up.arms + d.up.chest + d.up.legs + d.up.jaws) > 0;
   const on = {}; for (const [slot, id] of Object.entries(d.gear.on)) if (id && d.gear.own.includes(id)) on[slot] = id;
   M.setGear(on); M.setScars(d.scars);
-  M.setSword(d.sword ? (d.wep === 'sword' ? 'hand' : 'back') : null);
+  M.setBlade(d.sword); M.setSword(d.sword ? (d.wep === 'sword' ? 'hand' : 'back') : null);
   $('bGrab').classList.toggle('show', has('grab')); $('bSwap').classList.toggle('show', !!d.sword);
   $('bPunch').classList.toggle('sword', swordOn());
 }
@@ -1272,6 +1295,7 @@ function updPlayer(dt) {
     if (P.koT > 2.4) {
       P.ko = false; P.pos.copy(W.hole); P.pos.x += 4 + P.sz * 2; P.vel.set(0, 0, 0); P.hp = s.maxhp; P.face = Math.PI / 2; Cam.yaw = -Math.PI / 2; camFollow(0, true); P.pois = 0;
       P.model.head.remove(P.stars); P.stars = null;
+      const rp = nextRespawn(); if (rp) { P.pos.copy(rp.pos); P.face = rp.face; Cam.yaw = rp.face + Math.PI; camFollow(0, true); }
       if (Q.on) { Q.on = false; $('boss').style.display = 'none'; Q.pos.copy(W.queenHome); Q.st = 'idle'; Q.hp = Q.max; lastZone = ''; for (const e of [...EN]) if (e.kind === 'baby') removeEnemy(e); }
       if (NEST.awake) { NEST.hp = NEST.max; sleepNest(); }
     }
@@ -1517,11 +1541,12 @@ function titleSlam(done) {
 function beginPlay() {
   state = 'play'; body.classList.remove('title', 'cine', 'chase'); body.classList.add('play');
   setNight(false);
-  P.pos.copy(W.hole); P.pos.x += 4 + size() * 2; P.face = Math.PI / 2; P.y = 0; P.vel.set(0, 0, 0); P.ko = false; P.punch = null; P.flexT = null;
+  P.pos.copy(W.hole); P.pos.x += 4 + size() * 2; P.face = Math.PI / 2; P.y = 0;
+  const rp = nextRespawn(); if (rp) { P.pos.copy(rp.pos); P.face = rp.face; } P.vel.set(0, 0, 0); P.ko = false; P.punch = null; P.flexT = null;
   P.sz = P.szShow = size(); P.hp = stats().maxhp; refreshLook(); P.act = null; P.held = null; P.slash = null; P.spinT = 0; P.pois = 0;
   P.model.root.visible = true; musicNow = '';
   for (const e of EN) e.b.root.visible = true;
-  Cam.yaw = -Math.PI / 2; Cam.pitch = 0.36; camFollow(0, true);
+  Cam.yaw = P.face + Math.PI; Cam.pitch = 0.36; camFollow(0, true);
   objTxt = stepText(); $('obj').innerHTML = objTxt;
   lastZone = ''; Input.reset();
   $('fade').style.transition = 'opacity .6s'; $('fade').style.opacity = 0;
@@ -1530,6 +1555,7 @@ function beginPlay() {
 }
 function goTitle() {
   state = 'title'; body.className = 'title'; Snd.playMusic('m_menu');
+  nextVis(false);
   setNight(true);
   P.pos.set(-35.2, 0, 0.3); P.face = Math.PI / 2 + 0.25; P.y = 0; P.sz = P.szShow = size(); P.ko = false; P.punch = null; P.flexT = null; P.model.root.visible = true;
   refreshLook(); musicNow = '';
@@ -1567,7 +1593,7 @@ function updTitle(dt) {
 // ---------------------------------------------------------------- tier up (SIZE ZOOM)
 let ZM = null;
 function tierUp() {
-  state = 'zoom'; D().tierDone = true; setStep(9);
+  state = 'zoom'; D().tierDone = true; setStep(9); setVent(true);
   body.classList.add('cine'); Input.reset();
   ZM = { t: 0, from: camera.position.clone(), look: Cam.look.clone() };
   Snd.playMusic(null, 0.3); Snd.play('ooh', 1, 1.2, 0);
@@ -1603,8 +1629,9 @@ function wireUI() {
   $('gymClose').onclick = () => { click(); closeGym(); };
   $('pauseBtn').onclick = () => { click(); if (state !== 'play') return; state = 'pause'; $('pause').classList.add('open'); Snd.music && Snd.music.pause(); };
   $('resBtn').onclick = () => { click(); $('pause').classList.remove('open'); state = 'play'; Snd.music && Snd.music.play().catch(() => {}); Input.reset(); };
-  $('quitBtn').onclick = () => { click(); $('pause').classList.remove('open'); Save.save(); Q.on = false; if (NEST.awake) sleepNest(); if (P.act) endAct(); $('boss').style.display = 'none'; goTitle(); };
+  $('quitBtn').onclick = () => { click(); $('pause').classList.remove('open'); nextOnFaint(); Save.save(); Q.on = false; if (NEST.awake) sleepNest(); if (P.act) endAct(); $('boss').style.display = 'none'; goTitle(); };
   $('skip').onclick = () => { click(); if (state === 'opening') endOpening(); };
+  $('nOk').onclick = () => { click(); nextCardOk(); objTxt = ''; };
   $('tierOk').onclick = () => { click(); $('tier').classList.remove('open'); body.classList.remove('cine'); state = 'play'; camFollow(0, true); objTxt = ''; lastZone = ''; };
   $('sMus').oninput = e => { D().mus = +e.target.value; Snd.setMus(D().mus); };
   $('sSfx').oninput = e => { D().sfx = +e.target.value; Snd.setSfx(D().sfx); };
@@ -1666,15 +1693,15 @@ function frame(now) {
       D().playTime += dt;
       FX.grav = Math.max(0.6, P.szShow * 0.5);
       updPlayer(dt);
-      for (let i = EN.length - 1; i >= 0; i--) if (EN[i]) updEnemy(EN[i], dt);
-      sepEnemies(); updQueen(dt); updNest(dt); updSwordWeb(dt); updPickups(dt); updShots(dt); updFoods(dt); fillSpawns(dt); updWings();
+      for (let i = EN.length - 1; i >= 0; i--) if (EN[i] && Math.abs(EN[i].pos.x - P.pos.x) < 190) updEnemy(EN[i], dt); // the other house sleeps
+      sepEnemies(); updQueen(dt); updNest(dt); updSwordWeb(dt); updPickups(dt); updShots(dt); updFoods(dt); fillSpawns(dt); updWings(); updNext(dt);
       camFollow(dt); camShake(); fadeBlockers(dt, V(P.pos.x, P.y + 0.6 * P.szShow, P.pos.z)); updHUD(); checkSteps(); autoQuality(dt);
       sunFollow(P.pos.x, P.pos.z, P.szShow);
       if ($('joyHint').textContent && (Input.joyId !== null || D().eaten > 2)) $('joyHint').textContent = '';
       saveT += dt; if (saveT > 6) { saveT = 0; Save.save(); }
       if (++cullN % 8 === 0) { // far tiny stuff is hidden (saves phone power)
         const fr = 34 + P.szShow * 6;
-        for (const f of W.foods) if (f.alive) f.mesh.visible = f.F.value > 0.5 || Math.hypot(f.mesh.position.x - P.pos.x, f.mesh.position.z - P.pos.z) < fr;
+        for (const f of W.foods) if (f.alive) f.mesh.visible = Math.abs(f.mesh.position.x - P.pos.x) < 170 && (f.F.value > 0.5 || Math.hypot(f.mesh.position.x - P.pos.x, f.mesh.position.z - P.pos.z) < fr);
         for (const e of EN) e.b.root.visible = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < fr + 14 * e.size;
       }
     } else { updQueen(0); }
@@ -1709,6 +1736,10 @@ async function boot() {
   placeFoods();
   P.model = new MouseModel({ up: D().up }); scene.add(P.model.root);
   makeQueen(); makeCatEyes(); makeNestObj(); makeSwordWeb(); placePickups();
+  initNext({ P, EN, Cam, camFollow, stats, hurtPlayer, banner, toast, hint, floatText, dot, dealDamage, refreshLook, endAct,
+    shake: v => { shake = Math.max(shake, v); }, hitStop: v => { hitStop = v; }, setState: s => { state = s; }, zoneReset: () => { lastZone = ''; objTxt = ''; },
+    camLook: (pos, look, dt) => { camera.position.lerp(pos, 1 - Math.exp(-5 * dt)); Cam.look.lerp(look, 1 - Math.exp(-7 * dt)); camera.lookAt(Cam.look); },
+    startNailPull: () => { if (P.held) dropHeld(); P.act = { kind: 'nail', t: 0, dur: 3.6, from: P.pos.clone() }; P.punch = P.slash = null; body.classList.add('cine'); Input.reset(); } });
   initGym(gymApi);
   fillSpawns(0); state = 'title';
   for (const e of EN) e.b.root.visible = false;
@@ -1718,7 +1749,7 @@ async function boot() {
   // first frames compile shaders; hide that behind the fade
   renderer.compile(scene, camera);
   requestAnimationFrame(frame);
-  window.__cam = camera; window.__rinfo = renderer.info; window.__MR = { OP, P, EN, Q, W, D, hurtPlayer, NEST, SWW, PICK, spawnEnemy, refreshLook, startFinisher, has, stats, setState: s => state = s, get state() { return state; }, Cam, Input, Snd };
+  window.__cam = camera; window.__rinfo = renderer.info; window.__MR = { OP, P, EN, Q, W, D, hurtPlayer, NEST, SWW, PICK, spawnEnemy, refreshLook, startFinisher, has, stats, setState: s => state = s, get state() { return state; }, Cam, Input, Snd, NX, N, camFollow, tierUp, zoneAt };
 }
 // the door swings open once busted
 setInterval(() => { if (W.door && W.door.open && W.door.mesh.rotation.y > -1.6) W.door.mesh.rotation.y = Math.max(-1.6, W.door.mesh.rotation.y - 0.12); }, 16);

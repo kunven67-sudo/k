@@ -66,7 +66,7 @@ export const GEAR = {
 export const wearing = id => D().gear.on[GEAR[id].slot] === id;
 
 // the sword: needle for now (more blades in later parts of the journey)
-export const SWORDS = [null, { name: 'Needle Sword', ds: 'A sewing needle. Long, sharp, perfect for a mouse.' }];
+export const SWORDS = [null, { name: 'Needle Sword', ds: 'A sewing needle. Long, sharp, perfect for a mouse.' }, { name: 'Nail Sword', ds: 'A rusty steel nail from the basement. Heavy, brutal, +50% damage over the needle.' }];
 export const SWORD_MAXLV = 5;
 export const swordCost = lv => Math.round(60 * Math.pow(1.6, lv));
 
@@ -86,7 +86,7 @@ export function mods() {
   const g = id => wearing(id) && D().gear.own.includes(id);
   return {
     dmg: (has('heavy') ? 1.15 : 1), fist: g('thimble') ? 1.25 : 1,
-    sword: (has('sharp') ? 1.2 : 1) * (1 + 0.18 * (D().swLv || 0)),
+    sword: (has('sharp') ? 1.2 : 1) * (1 + 0.18 * (D().swLv || 0)) * (D().sword === 2 ? 1.5 : 1),
     hp: (has('fur') ? 1.2 : 1) * (g('sock') ? 1.3 : 1),
     armor: (has('skin') ? 0.15 : 0) + (g('cap') ? 0.15 : 0),
     speed: has('feet') ? 1.15 : 1, dashCd: has('feet') ? 0.45 : 0.75,

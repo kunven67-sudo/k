@@ -167,7 +167,12 @@ export class MouseModel {
     this.setGear({});
     this.swMat = VC_TOON(); const SW = needleParts();
     this.sword = new THREE.Group(); const swm = SW.build(this.swMat, outlineMat(0.012)); swm.castShadow = true; this.sword.add(swm);
-    this.sword.visible = false; this.swordAt = null;
+    this.sword.visible = false; this.swordAt = null; this.blade = 1;
+  }
+  setBlade(n) { // 1 = needle, 2 = nail
+    n = n === 2 ? 2 : 1; if (this.blade === n) return; this.blade = n;
+    while (this.sword.children.length) this.sword.remove(this.sword.children[0]);
+    const swm = (n === 2 ? nailParts() : needleParts()).build(this.swMat, outlineMat(0.012)); swm.castShadow = true; this.sword.add(swm);
   }
   setGear(on) { this.gear.cap.visible = on.head === 'cap'; this.gear.sock.visible = on.body === 'sock'; for (const t of this.gear.thimble) t.visible = on.hands === 'thimble'; }
   setScars(list) { for (const k in this.scars) this.scars[k].visible = list.includes(k); }
@@ -376,8 +381,25 @@ export function needleParts() {
   SW.add(tubeG([[0, -0.32, -0.02], [-0.04, -0.4, -0.02], [-0.05, -0.5, -0.03], [-0.02, -0.56, -0.03]], 0.012), 0xb5151f);
   return SW;
 }
+export function nailParts() {
+  // a big steel nail turned into a sword: ring-shank blade with a sharp 4-sided tip, a steel washer
+  // for the crossguard, black tape grip and the flat nail head as the pommel. Rusty spots.
+  const SW = new Parts(), steel = 0xb8c0c8, dark = 0x6a727e, rust = 0x9a4a1e, shine = 0xffffff;
+  SW.add(new THREE.CylinderGeometry(0.05, 0.05, 1.12, 10), steel, [0, 0.72, 0]);                // shaft (blade)
+  SW.add(new THREE.ConeGeometry(0.05, 0.3, 4), steel, [0, 1.43, 0], [1, 1, 1], [0, Math.PI / 4, 0]); // 4-sided point
+  for (let i = 0; i < 7; i++) SW.add(G.tor(0.22), dark, [0, 0.24 + i * 0.05, 0], [0.056, 0.056, 0.03], [Math.PI / 2, 0, 0]); // ring shank grip rings
+  SW.add(G.box(), shine, [0.034, 0.8, 0.03], [0.012, 0.9, 0.008]);                              // shine stripe
+  for (const [y, a] of [[0.95, 0.4], [1.12, 2.1], [0.66, 3.6], [1.26, 5]]) SW.add(G.sph(8, 6), rust, [Math.cos(a) * 0.045, y, Math.sin(a) * 0.045], [0.03, 0.05, 0.03]); // rust spots
+  SW.add(new THREE.TorusGeometry(1, 0.32, 8, 20), 0xa8b0b8, [0, 0.14, 0], [0.16, 0.16, 0.1], [Math.PI / 2, 0, 0]); // washer crossguard
+  SW.add(G.cyl(1, 1, 20), 0x8a929c, [0, 0.14, 0], [0.13, 0.022, 0.13]);
+  SW.add(G.cyl(1, 1, 10), 0x1a1a1e, [0, -0.04, 0], [0.058, 0.17, 0.058]);                         // tape grip
+  for (let i = 0; i < 5; i++) SW.add(G.tor(0.3), 0x2a2a30, [0, 0.08 - i * 0.05, 0], [0.062, 0.062, 0.05], [Math.PI / 2 + (i % 2 ? 0.3 : -0.3), 0, 0]);
+  SW.add(G.cyl(1, 1, 20), steel, [0, -0.25, 0], [0.13, 0.04, 0.13]);                             // nail head pommel
+  SW.add(G.cyl(1, 1, 20), dark, [0, -0.275, 0], [0.11, 0.012, 0.11]);
+  return SW;
+}
 export function itemMesh(kind) { // a pickup (or the sword stuck in the web)
-  const P = kind === 'cap' ? capParts() : kind === 'sock' ? sockParts() : kind === 'thimble' ? thimbleParts() : needleParts();
+  const P = kind === 'cap' ? capParts() : kind === 'sock' ? sockParts() : kind === 'thimble' ? thimbleParts() : kind === 'nail' ? nailParts() : needleParts();
   const m = P.build(VC_TOON(), outlineMat(0.012)); m.castShadow = true; return m;
 }
 
@@ -443,6 +465,8 @@ export class Bug {
     } else for (const L of this.legs) L.p.rotation.set(0.5 + Math.sin(st.t * 3 + L.i) * 0.15, 0, -L.s * 0.3);
     for (const Wg of this.wings) Wg.p.rotation.z = fr || st.ko ? Wg.s * 0.1 : Wg.s * (Math.sin(st.t * 70 + Wg.s) * 0.55 + 0.15);
     this.body.position.y = (this.fly ? 0 : Math.abs(Math.sin(this.ph * 2)) * 0.03 * mv) + (st.atk || 0) * 0.12;
+    if (this.hop && !st.ko) { const hp = Math.abs(Math.sin(this.ph * 0.35)); this.body.position.y += hp * 0.55 * mv; for (const k of ['jump1', 'jump-1']) this.extra[k].rotation.x = -0.5 + hp * 0.9 * mv; }
+    if (this.moth && !st.ko && !fr) { this.body.position.x = Math.sin(st.t * 4.3 + this.seed) * 0.35; this.body.position.y += Math.sin(st.t * 6.1 + this.seed) * 0.25; this.body.rotation.z = Math.sin(st.t * 4.3 + this.seed) * 0.35; }
     this.body.rotation.set(-(st.atk || 0) * 0.35 + (this.fly ? mv * 0.25 : 0), 0, 0);
     if (st.dazed && !st.ko) { this.body.rotation.y = Math.sin(st.t * 5) * 0.35; this.body.rotation.z = Math.sin(st.t * 3.3) * 0.18; }
     if (st.ko) { this.body.rotation.set(0, 0, Math.PI); this.body.position.y = this.koY || 0.35; for (const L of this.legs) L.p.rotation.z = Math.sin(st.t * 20 + L.i) * 0.4 * (st.twitch ?? 1); }
@@ -585,6 +609,67 @@ export function makeFly() {
   b.finish(P, 0.35);
   for (const s of [1, -1]) for (const z of [0.25, 0.18, 0.11]) b.leg(s * 0.06, -0.08, z, s, 0.22, 0.0, 0.16, c, 0.014);
   for (const s of [1, -1]) b.wing(s * 0.07, 0.13, 0.2, s, 0.3, 0.13, 0.55);
+  return b;
+}
+// MOTH (fuzzy, big dusty wings with eye spots, wobbly flight). Its dust slows you down
+let mothTex = null;
+function mothWingMat() {
+  if (!mothTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    const wing = () => { x.beginPath(); x.moveTo(64, 120); x.quadraticCurveTo(2, 78, 12, 12); x.quadraticCurveTo(66, -4, 122, 26); x.quadraticCurveTo(116, 94, 64, 120); x.closePath(); };
+    const g = x.createLinearGradient(64, 120, 64, 0); g.addColorStop(0, '#5a4630'); g.addColorStop(0.5, '#8c7552'); g.addColorStop(1, '#6a5438');
+    wing(); x.fillStyle = g; x.fill(); x.save(); wing(); x.clip();
+    for (let i = 0; i < 220; i++) { x.fillStyle = `rgba(${50 + Math.random() * 70 | 0},${38 + Math.random() * 50 | 0},24,0.4)`; x.fillRect(Math.random() * 128, Math.random() * 128, 2, 3); }
+    x.strokeStyle = 'rgba(40,28,16,0.55)'; x.lineWidth = 2;
+    for (const [a, b] of [[20, 20], [60, 6], [104, 24], [116, 70]]) { x.beginPath(); x.moveTo(64, 118); x.quadraticCurveTo((64 + a) / 2 + 4, (118 + b) / 2, a, b); x.stroke(); }
+    x.fillStyle = 'rgba(30,20,12,0.55)'; x.fillRect(0, 30, 128, 5); // dark band
+    x.fillStyle = '#2a1a10'; x.beginPath(); x.arc(70, 56, 12, 0, 7); x.fill(); // eye spot
+    x.fillStyle = '#d8bc78'; x.beginPath(); x.arc(70, 56, 8, 0, 7); x.fill();
+    x.fillStyle = '#1a0e08'; x.beginPath(); x.arc(70, 56, 4.5, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(68, 54, 1.6, 0, 7); x.fill();
+    x.restore(); wing(); x.strokeStyle = '#2e2014'; x.lineWidth = 3; x.stroke();
+    mothTex = new THREE.CanvasTexture(c); mothTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return new THREE.MeshLambertMaterial({ map: mothTex, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide });
+}
+export function makeMoth() {
+  const b = new Bug('moth'); b.fly = true; b.moth = true;
+  const c = 0x9a8460, d = 0x5e4a30, P = new Parts();
+  P.add(G.sph(), c, [0, 0, 0.18], [0.15, 0.14, 0.16]).add(G.sph(), d, [0, -0.01, -0.1], [0.12, 0.11, 0.26]).add(G.sph(), c, [0, 0.02, 0.34], [0.12, 0.11, 0.1]);
+  for (let i = 0; i < 4; i++) P.add(G.tor(0.12), 0x7a6648, [0, -0.01, -0.02 - i * 0.07], [0.1 - i * 0.012, 0.1 - i * 0.012, 0.12]);
+  for (let i = 0; i < 14; i++) b.thin.add(G.cone(4), 0xc8b088, [Math.cos(i * 0.9) * 0.13, 0.08 + Math.sin(i * 1.7) * 0.05, 0.2 + Math.sin(i) * 0.06], [0.012, 0.05, 0.012], [Math.sin(i) * 0.6, 0, Math.cos(i) * 0.6]);
+  googly(b, P, 0.075, 0.06, 0.4, 0.07, 0x2a1a10); googly(b, P, -0.075, 0.06, 0.4, 0.07, 0x2a1a10);
+  brows(b.thin, 0.075, 0.14, 0.44, 0.07, 0.5);
+  for (const s of [1, -1]) { // feathery antennae
+    const a = [s * 0.05, 0.1, 0.42], m = [s * 0.12, 0.26, 0.5], t = [s * 0.22, 0.34, 0.46];
+    cylBetween(b.thin, a, m, 0.01, d); cylBetween(b.thin, m, t, 0.008, d);
+    for (let i = 0; i < 6; i++) { const k = i / 6, px = lerp(a[0], t[0], k), py = lerp(a[1], t[1], k) + 0.02, pz = lerp(a[2], t[2], k); b.thin.add(G.box(), d, [px, py, pz], [0.008, 0.05, 0.006], [0, 0, s * 0.8]); }
+  }
+  b.finish(P, 0.4);
+  for (const s of [1, -1]) for (const z of [0.24, 0.18, 0.12]) b.leg(s * 0.06, -0.06, z, s, 0.2, 0.0, 0.14, d, 0.012);
+  for (const s of [1, -1]) { const w = b.wing(s * 0.08, 0.08, 0.24, s, 0.42, 0.34, 0.25); w.children[0].material = mothWingMat(); }
+  return b;
+}
+// CRICKET (long jumping back legs, long feelers, it hops at you)
+export function makeCricket() {
+  const b = new Bug('cricket'); b.hop = true;
+  const c = 0x5a3a1e, d = 0x2e1c0e, l = 0x7a5430, P = new Parts();
+  P.add(G.sph(), c, [0, 0.3, 0.3], [0.15, 0.16, 0.15]).add(G.sph(), d, [0, 0.3, 0.13], [0.15, 0.13, 0.12]).add(G.sph(), c, [0, 0.3, -0.18], [0.16, 0.14, 0.3]);
+  P.add(G.sph(), l, [0.07, 0.38, -0.18], [0.09, 0.05, 0.32], [0, -0.06, 0]).add(G.sph(), l, [-0.07, 0.38, -0.18], [0.09, 0.05, 0.32], [0, 0.06, 0]);
+  for (const s of [1, -1]) P.add(G.cone(5), d, [s * 0.05, 0.3, -0.5], [0.015, 0.16, 0.015], [-1.75, 0, 0]);
+  shine(P, 0.06, 0.43, -0.2, 0.05, 0.02, 0.12); shine(P, 0.06, 0.42, 0.33, 0.04, 0.02, 0.04);
+  googly(b, P, 0.08, 0.38, 0.4, 0.065, 0xffe8b0); googly(b, P, -0.08, 0.38, 0.4, 0.065, 0xffe8b0);
+  brows(b.thin, 0.075, 0.46, 0.45, 0.07, 0.4);
+  for (const s of [1, -1]) { cylBetween(b.thin, [s * 0.04, 0.4, 0.42], [s * 0.2, 0.62, 0.7], 0.009, d); cylBetween(b.thin, [s * 0.2, 0.62, 0.7], [s * 0.42, 0.5, 1.05], 0.007, d, 0.004); }
+  P.add(G.cone(6), d, [0.04, 0.22, 0.43], [0.025, 0.07, 0.025], [1.2, 0, 0.4]).add(G.cone(6), d, [-0.04, 0.22, 0.43], [0.025, 0.07, 0.025], [1.2, 0, -0.4]);
+  b.finish(P, 0.45);
+  for (const s of [1, -1]) for (const z of [0.3, 0.18]) b.leg(s * 0.07, 0.26, z, s, 0.32, 0.08, 0.24, d, 0.018);
+  for (const s of [1, -1]) { // big jumping legs (fat thigh going up and back, thin shin down)
+    const p = new THREE.Group(); p.position.set(s * 0.1, 0.3, -0.1); b.body.add(p);
+    const Q = new Parts(); cylBetween(Q, [0, 0, 0], [s * 0.12, 0.26, -0.32], 0.05, l, 0.025); cylBetween(Q, [s * 0.12, 0.26, -0.32], [s * 0.16, -0.28, -0.4], 0.02, d, 0.012);
+    for (let i = 0; i < 4; i++) Q.add(G.cone(4), d, [s * (0.13 + i * 0.008), 0.1 - i * 0.1, -0.34 - i * 0.015], [0.008, 0.04, 0.008], [0.6, 0, s * 0.9]);
+    p.add(Q.build(b.mat)); b.extra['jump' + s] = p;
+  }
   return b;
 }
 // SCORPION (claws snap, tail curls and stabs)

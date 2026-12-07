@@ -145,9 +145,9 @@ input[type=range]{flex:1.4;accent-color:#ff8a2a;height:28px}
 .up button{min-width:96px;font-size:16px;display:flex;align-items:center;gap:4px;justify-content:center}
 .up button .pi{width:20px;height:20px;border-width:2px}.up button .pi:after{line-height:15px;font-size:11px}
 /* tier card */
-#tier{left:50%;top:50%;transform:translate(-50%,-50%);width:min(80vw,560px);text-align:center}
-#tier h1{font-size:44px;margin:4px 0;font-weight:normal;color:#ffd56b}
-#tier p{font-size:18px;margin:8px 0}
+#tier,#ncard{left:50%;top:50%;transform:translate(-50%,-50%);width:min(80vw,560px);text-align:center}
+#tier h1,#ncard h1{font-size:44px;margin:4px 0;font-weight:normal;color:#ffd56b}
+#tier p,#ncard p{font-size:18px;margin:8px 0}
 </style>
 </head><body class="title">
 <canvas id="c"></canvas>
@@ -179,7 +179,7 @@ input[type=range]{flex:1.4;accent-color:#ff8a2a;height:28px}
     <button id="credBtn">CREDITS</button>
     <div id="tsave" class="o"></div>
   </div>
-  <div id="ver" class="o">Piece 1: The House  |  0.2.0</div>
+  <div id="ver" class="o">Piece 1: The House + The Neighbor  |  0.3.0</div>
 </div>
 
 <div class="panel" id="gym">
@@ -197,12 +197,14 @@ input[type=range]{flex:1.4;accent-color:#ff8a2a;height:28px}
   <div class="row"><label>Graphics</label><div class="seg"><button data-q="auto">AUTO</button> <button data-q="low">FAST</button> <button data-q="high">PRETTY</button></div></div>
   <div style="text-align:right"><button id="setClose">DONE</button></div></div>
 <div class="panel center" id="credits"><h2 class="o">CREDITS</h2>
-  <p>Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0: "Monkeys Spinning Monkeys", "Scheming Weasel (faster)", "Sneaky Snitch", "Investigations", "Fluffing a Duck", "In the Hall of the Mountain King", "Run Amok", "Hidden Agenda", "Cut and Run".</p>
+  <p>Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0: "Monkeys Spinning Monkeys", "Scheming Weasel (faster)", "Sneaky Snitch", "Investigations", "Fluffing a Duck", "In the Hall of the Mountain King", "Run Amok", "Hidden Agenda", "Cut and Run", "Spy Glass", "Mischief Maker", "Darkling", "Pixel Peeker Polka (faster)", "Volatile Reaction".</p>
   <p>Sound effects: "100 CC0 SFX" and "80 CC0 creature SFX" by rubberduck, "Meow" and "Victory fanfare" (CC0), "Hits and punches" and "8 wet squish, slurp impacts" by Independent.nu (CC0), "80 CC0 RPG SFX" by rubberduck, "RPG Sound Pack" and "Freeze Spell" by artisticdude, "Insect Sounds" by fvcalderan, "Electricity Game Sound Pack" by faxcorp, "Ice spells" by bart, "Fly Swatter Squish sound" by qubodup (all CC0), all from OpenGameArt.org.</p>
-  <p>3D models and textures: Poly Haven (CC0): wooden table, painted chair, painted cabinet, sofa, croissant, apple, lemon, kiwi, burger buns, carrot cake, floor and wall textures.</p>
+  <p>3D models and textures: Poly Haven (CC0): wooden table, painted chair, painted cabinet, sofa, croissant, apple, lemon, kiwi, burger buns, carrot cake, avocado, sweet potato, onion, bananas, strawberry cake, bed, nightstand, drawer cabinet, toys, boombox, broom, spray can, rat trap, covered car, shelves, tool chest, oil tin, propane tank, tyre, crates, boxes, cement bag, bottles, floor and wall textures.</p>
+  <p>The neighbor: "Ultimate Modular Men" by Quaternius (CC0).</p>
   <p>Font: Lilita One (SIL Open Font License).</p>
   <div style="text-align:right"><button id="credClose">DONE</button></div></div>
-<div class="panel" id="tier"><h1 class="o">HOUSE CLEARED!</h1><p>You are SIZE 4 now. The house is too small for you.</p><p style="color:#ffd56b">Next: THE SEWER (coming in the next update)</p><button id="tierOk">KEEP PLAYING</button></div>
+<div class="panel" id="tier"><h1 class="o">HOUSE CLEARED!</h1><p>You are SIZE 4 now. The house is too small for you.</p><p style="color:#ffd56b">CRASH! The vent in the living room just broke open... something BIG lives on the other side.</p><button id="tierOk">KEEP PLAYING</button></div>
+<div class="panel" id="ncard"><h1 class="o">NEIGHBOR'S HOUSE CLEARED!</h1><p>The neighbor ran off screaming. You got out.</p><p style="color:#ffd56b">Next: THE SEWER + THE STREET (coming in the next update)</p><button id="nOk">KEEP PLAYING</button></div>
 <div class="panel center" id="confirm"><h2 class="o">START OVER?</h2><p style="font-size:17px">Your size, protein and gym levels go back to zero.</p><div style="display:flex;gap:10px;justify-content:flex-end"><button id="cNo">NO</button><button id="cYes" style="background:linear-gradient(#ff6b6b,#d01f35);color:#fff">YES, START OVER</button></div></div>
 <button id="skip">SKIP</button>
 <div id="fade"></div>

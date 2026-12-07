@@ -118,7 +118,7 @@ export async function loadModels() {
       const holder = new THREE.Group();
       root.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
       holder.add(root);
-      holder.userData.size = box.getSize(new THREE.Vector3());
+      holder.userData.size = box.getSize(new THREE.Vector3()); holder.userData.anims = g.animations;
       models[n] = holder; res();
     }, e => { console.warn('model fail', n, e); res(); });
   })));
@@ -204,10 +204,11 @@ export const Save = {
     return { mass: 1, protein: 0, up: { arms: 0, chest: 0, legs: 0, jaws: 0 }, opening: false, step: 0, door: false, queen: false,
       tier: 1, tierDone: false, mus: 0.6, sfx: 0.9, vib: true, q: 'auto', eaten: 0, kos: 0, firstGym: false, playTime: 0,
       sk: {}, spE: 0, spAt: 1, spQ: false, spN: false, gear: { own: [], on: {} }, sword: 0, swLv: 0, wep: 'fist',
-      ench: { fire: 0, zap: 0, ice: 0, poison: 0, steal: 0 }, el: null, gore: 'real', nest: false, scars: [], fins: 0, seenTree: false };
+      ench: { fire: 0, zap: 0, ice: 0, poison: 0, steal: 0 }, el: null, gore: 'real', nest: false, scars: [], fins: 0, seenTree: false,
+      next: { nstep: 0, trips: 0, done: false, seen: false }, area: 'house' };
   },
   load() { try { this.d = Object.assign(this.fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { this.d = this.fresh(); } this.d.up = Object.assign({ arms: 0, chest: 0, legs: 0, jaws: 0 }, this.d.up);
-    const f = this.fresh(); this.d.ench = Object.assign(f.ench, this.d.ench); this.d.gear = Object.assign(f.gear, this.d.gear); this.d.gear.on = this.d.gear.on || {}; this.d.sk = this.d.sk || {}; this.d.scars = this.d.scars || []; },
+    const f = this.fresh(); this.d.ench = Object.assign(f.ench, this.d.ench); this.d.gear = Object.assign(f.gear, this.d.gear); this.d.gear.on = this.d.gear.on || {}; this.d.sk = this.d.sk || {}; this.d.scars = this.d.scars || []; this.d.next = Object.assign(f.next, this.d.next); },
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch (e) {} },
   reset() { const keep = { mus: this.d.mus, sfx: this.d.sfx, vib: this.d.vib, q: this.d.q }; this.d = Object.assign(this.fresh(), keep); this.save(); },
 };

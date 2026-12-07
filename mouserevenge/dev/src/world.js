@@ -8,19 +8,19 @@ export const W = {
 };
 const H = 50; // wall height (2.5 m)
 
-function addBox(x0, x1, z0, z1, cam = true, y1 = H) { const b = { x0, x1, z0, z1 }; W.boxes.push(b); if (cam) W.camBoxes.push({ ...b, y1 }); return b; }
-function addCircle(x, z, r) { W.circles.push({ x, z, r }); }
+export function addBox(x0, x1, z0, z1, cam = true, y1 = H) { const b = { x0, x1, z0, z1 }; W.boxes.push(b); if (cam) W.camBoxes.push({ ...b, y1 }); return b; }
+export function addCircle(x, z, r) { W.circles.push({ x, z, r }); }
 
-function wall(x0, x1, z0, z1, mat, h = H) {
+export function wall(x0, x1, z0, z1, mat, h = H) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, z1 - z0), mat);
   m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2); m.receiveShadow = true; m.castShadow = false;
   W.group.add(m); addBox(x0, x1, z0, z1); return m;
 }
-function baseboard(x0, x1, z0, z1) {
+export function baseboard(x0, x1, z0, z1) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 2.6, z1 - z0), new THREE.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.5 }));
   m.position.set((x0 + x1) / 2, 1.3, (z0 + z1) / 2); m.receiveShadow = true; W.group.add(m);
 }
-function floor(x0, x1, z0, z1, t, rep, rough = 0.6) {
+export function floor(x0, x1, z0, z1, t, rep, rough = 0.6) {
   const nm = t + '_nor';
   const mat = new THREE.MeshStandardMaterial({ map: tex(t + '_diff', 1), normalMap: tex(nm, 1, false), roughness: rough, metalness: 0 });
   const w = x1 - x0, d = z1 - z0;
@@ -29,18 +29,18 @@ function floor(x0, x1, z0, z1, t, rep, rough = 0.6) {
   m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); m.receiveShadow = true;
   W.group.add(m); return m;
 }
-function place(name, x, z, ry = 0, s = 20) {
+export function place(name, x, z, ry = 0, s = 20) {
   const src = models[name]; if (!src) return null;
   const o = src.clone(); o.scale.setScalar(s); o.position.set(x, 0, z); o.rotation.y = ry;
   o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.userData.op = 1; } });
   W.group.add(o); o.updateMatrixWorld(true); W.fade.push(o);
   return o;
 }
-function footprint(o, pad = 0) {
+export function footprint(o, pad = 0) {
   const b = new THREE.Box3().setFromObject(o);
   return { x0: b.min.x - pad, x1: b.max.x + pad, z0: b.min.z - pad, z1: b.max.z + pad, y1: b.max.y };
 }
-function legsOf(o, inset, r) { // furniture you can run under: only the legs block you
+export function legsOf(o, inset, r) { // furniture you can run under: only the legs block you
   const f = footprint(o);
   for (const [x, z] of [[f.x0 + inset, f.z0 + inset], [f.x1 - inset, f.z0 + inset], [f.x0 + inset, f.z1 - inset], [f.x1 - inset, f.z1 - inset]]) addCircle(x, z, r);
 }
@@ -51,7 +51,7 @@ function webTexture() {
   for (let r = 14; r < 128; r += 13) { x.beginPath(); for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI * 2, rr = r + Math.sin(i * 3) * 2; const px = 128 + Math.cos(a) * rr, py = 128 + Math.sin(a) * rr; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function windowGlow(x, y, z, w, h, ry) {
+export function windowGlow(x, y, z, w, h, ry) {
   const g = new THREE.Group();
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
   g.add(glass);
@@ -74,13 +74,19 @@ export const FOOD = {
   buns: { need: 2.6, value: 3.0, bites: 6, respawn: 100, glb: 'hamburger_buns', name: 'Burger buns' },
   cake: { need: 3.0, value: 9, bites: 9, respawn: 120, glb: 'carrot_cake', name: 'Carrot cake' },
   honey: { need: 2.0, value: 1.8, bites: 3, respawn: 999, name: 'Honeycomb' },
+  avocado: { need: 3.4, value: 3.2, bites: 4, respawn: 80, glb: 'food_avocado_01', name: 'Avocado', sc: 1.6 },
+  potato: { need: 3.6, value: 3.8, bites: 4, respawn: 85, glb: 'sweet_potato', name: 'Sweet potato', sc: 1.6 },
+  onion: { need: 3.8, value: 4.4, bites: 5, respawn: 90, glb: 'yellow_onion', name: 'Onion', sc: 1.7 },
+  bananas: { need: 4.2, value: 9, bites: 7, respawn: 110, glb: 'bananas', name: 'Bananas' },
+  bigcake: { need: 4.5, value: 26, bites: 12, respawn: 240, glb: 'strawberry_chocolate_cake', name: 'Strawberry cake', sc: 1.6 },
+  trapcheese: { need: 0, value: 1.2, bites: 1, respawn: 9999, name: 'Trap cheese' },
 };
 const crumbMat = new THREE.MeshStandardMaterial({ color: 0xd9a35c, roughness: 0.9 });
 const crumbGeo = new THREE.DodecahedronGeometry(1, 0), crumbVars = [];
 let cheeseMesh = null, peaMesh = null, honeyMesh = null;
 function makeFoodMesh(kind) {
   const F = FOOD[kind];
-  if (F.glb) { const m = models[F.glb]; if (m) { const o = m.clone(); o.scale.setScalar(20); return o; } }
+  if (F.glb) { const m = models[F.glb]; if (m) { const o = m.clone(); o.scale.setScalar(20 * (F.sc || 1)); return o; } }
   if (kind === 'crumb') {
     if (!crumbVars.length) for (let v = 0; v < 6; v++) {
       const parts = [];
@@ -89,6 +95,7 @@ function makeFoodMesh(kind) {
     }
     const g = new THREE.Group(); g.add(new THREE.Mesh(pick(crumbVars), crumbMat)); return g;
   }
+  if (kind === 'trapcheese') { const g = makeFoodMesh('cheese'); g.scale.setScalar(1.6); return g; }
   if (kind === 'cheese') {
     if (!cheeseMesh) {
       const P = new Parts().add(new THREE.CylinderGeometry(0.55, 0.55, 0.45, 3), 0xffcf3a, [0, 0.22, 0], [1, 1, 1], [0, 0.5, 0]);
@@ -237,7 +244,7 @@ export function placeFoods() {
   for (const [x, z] of [[104, 8], [50, 30]]) spawnFood('croissant', x, z);
   for (const [x, z] of [[72, -30], [124, -6]]) spawnFood('buns', x, z);
 }
-export function zoneAt(x, z) { for (const Z of W.zones) if (x >= Z.x0 && x <= Z.x1 && z >= Z.z0 && z <= Z.z1) return Z; return W.zones[0]; }
+export function zoneAt(x, z) { for (const Z of W.zones) if (x >= Z.x0 && x <= Z.x1 && z >= Z.z0 && z <= Z.z1) return Z; return x > 200 ? W.zones.find(z => z.id === 'laundry') || W.zones[0] : W.zones[0]; }
 
 // push a circle out of everything solid
 export function collide(p, r) {
