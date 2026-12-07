@@ -97,11 +97,14 @@ function popCard(it, isNew, title){
 function openEmotes(tab){ tab = tab || UI.emoTab || 'emote'; UI.emoTab = tab; const e = $('#emos'); e.className = 'on';
   const list = tab === 'emote' ? EMOTES : EMOJIS;
   const vis = list.filter(x => !x.ev || eventOn(x.ev) || (tab === 'emote' ? S.emotes[x.id] : S.emojis[x.id]));
-  e.innerHTML = `<div class="emobox"><div class="tabs"><button class="${tab === 'emote' ? 'on' : ''}" data-et="emote">EMOTES</button><button class="${tab === 'emoji' ? 'on' : ''}" data-et="emoji">EMOJIS</button></div><div class="emogrid">` +
+  e.innerHTML = `<div class="emobox"><div class="tabs"><button class="${tab === 'emote' ? 'on' : ''}" data-et="emote">EMOTES</button><button class="${tab === 'emoji' ? 'on' : ''}" data-et="emoji">EMOJIS</button><button id="emoPhoto">${icon('photo')} PHOTO</button></div><div class="emogrid">` +
     vis.map(x => { const own = tab === 'emote' ? S.emotes[x.id] || (x.ev && eventOn(x.ev)) : S.emojis[x.id] || (x.ev && eventOn(x.ev)); const pic = tab === 'emoji' ? `<img src="${EMOJI_URL[x.id]}">` : `<div class="emi">${EMOTE_ICON[x.id] || ''}</div>`;
       return `<button class="emc ${own ? '' : 'lock'}" data-e="${x.id}">${pic}<b>${x.n}</b>${own ? '' : `<small>${fmt(x.price)}</small>`}${x.ev ? '<i class="lim">LIMITED</i>' : ''}</button>`; }).join('') + `</div></div>`;
   e.querySelectorAll('[data-et]').forEach(b => b.onclick = ev => { ev.stopPropagation(); sfx('click', .5); openEmotes(b.dataset.et); });
+  $('#emoPhoto').onclick = ev => { ev.stopPropagation(); if (W.mode === 'duel'){ toast('No photos in a duel', '#ff8a8a'); return; } startPhoto(); };
   e.querySelectorAll('[data-e]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const id = b.dataset.e, x = list.find(q => q.id === id); const own = tab === 'emote' ? S.emotes[id] || (x.ev && eventOn(x.ev)) : S.emojis[id] || (x.ev && eventOn(x.ev));
+    const buy = () => { if (S.coins < x.price){ sfx('bonk2', .5); toast('Need ' + fmt(x.price) + ' coins'); return; } S.coins -= x.price; (tab === 'emote' ? S.emotes : S.emojis)[id] = 1; sfx('bell2', .8); coinTick(); save(); toast('Unlocked ' + x.n + '!', '#5aff6a'); if ($('#emos').className) openEmotes(tab); };
+    if (!own && tab === 'emote'){ closeEmotes(); openMirror(id, buy); return; }  // see it on you first
     if (!own){ if (S.coins < x.price){ sfx('bonk2', .5); toast('Need ' + fmt(x.price) + ' coins'); return; } S.coins -= x.price; (tab === 'emote' ? S.emotes : S.emojis)[id] = 1; sfx('bell2', .8); coinTick(); save(); toast('Unlocked ' + x.n + '!', '#5aff6a'); openEmotes(tab); return; }
     closeEmotes(); if (tab === 'emote') doEmote(id); else doEmoji(id); });
 }

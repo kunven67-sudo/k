@@ -6,7 +6,7 @@ const COS = {
     {id:'tophat', n:'Top Hat', price:25000}, {id:'pirate', n:'Pirate Hat', price:30000}, {id:'devil', n:'Devil Horns', price:40000}, {id:'crown', n:'Crown', price:50000}, {id:'halo', n:'Halo', price:75000},
     {id:'astro', n:'Space Helmet', price:150000}, {id:'goldburger', n:'Golden Burger Crown', price:500000}, {id:'santa', n:'Santa Hat', price:0, ev:'xmas2026'}],
   face:[{id:'none', n:'Nothing', price:0}, {id:'shades', n:'Sunglasses', price:3000}, {id:'clown', n:'Clown Nose', price:4000}, {id:'stache', n:'Mustache', price:5000}, {id:'cool', n:'Cool Shades', price:8000}, {id:'ketchup', n:'Ketchup Paint', price:10000}, {id:'monocle', n:'Monocle', price:20000}, {id:'beard', n:'Santa Beard', price:0, ev:'xmas2026'}],
-  back:[{id:'none', n:'Nothing', price:0}, {id:'spatula', n:'Spatula', price:4000}, {id:'bag', n:'Burger Backpack', price:6000}, {id:'cape', n:'Red Cape', price:15000}, {id:'goldcape', n:'Gold Cape', price:45000}, {id:'wings', n:'Angel Wings', price:60000}, {id:'dragonw', n:'Dragon Wings', price:120000}],
+  back:[{id:'none', n:'Nothing', price:0}, {id:'spatula', n:'Spatula', price:4000}, {id:'bag', n:'Burger Backpack', price:6000}, {id:'cape', n:'Red Cape', price:15000}, {id:'goldcape', n:'Gold Cape', price:45000}, {id:'wings', n:'Angel Wings', price:60000}, {id:'dragonw', n:'Dragon Wings', price:120000}, {id:'candycane', n:'Candy Cane', price:0, ev:'xmas2026'}],
 };
 function cosOwned(slot, id){ const it = COS[slot].find(x => x.id === id); return !!it && (!it.price || (it.ev && eventOn(it.ev)) || (S.cos && S.cos[slot + ':' + id])); }
 // hats sit on the Head bone (bone space is in model units, so scale them back up)
@@ -49,6 +49,10 @@ function buildFace(type){ const g = new THREE.Group(), s = 1/CH.scale, F = new T
   if (type === 'beard'){ const b = ms(G.sph, tm(0xffffff, {roughness:.95})); b.scale.set(.42,.3,.2); b.position.set(0,-.3,.02); F.add(b); }
   return g; }
 function buildBack(type){ const g = new THREE.Group(), s = 1/CH.scale, Bk = new THREE.Group(); Bk.scale.setScalar(s); Bk.position.set(0, .15*s, -.3*s); g.add(Bk);
+  if (type === 'candycane'){ const cm = tm(0xffffff, {map:bunTex('candy'), roughness:.25}); const c = new THREE.Group(); c.rotation.z = .62; c.position.set(.04, .02, -.06); Bk.add(c);  // big candy cane slung across the back, hook over the shoulder
+    const st = ms(new THREE.CylinderGeometry(.085,.085,1.05,16), cm); c.add(st);
+    const hook = ms(new THREE.TorusGeometry(.2,.085,12,24,Math.PI), cm); hook.position.set(-.2,.52,0); c.add(hook);
+    const tip = ms(new THREE.SphereGeometry(.085,12,10), cm); tip.position.set(-.4,.52,0); c.add(tip); const end = tip.clone(); end.position.set(0,-.52,0); c.add(end); }
   if (type === 'spatula'){ const h = ms(new THREE.CylinderGeometry(.03,.03,.7,8), tm(0x3a2010)); h.rotation.z = .6; Bk.add(h); const bl = ms(G.box, tm(0xc8c8d0, {metalness:.8, roughness:.3})); bl.scale.set(.24,.32,.02); bl.position.set(.24,.34,0); bl.rotation.z = .6; Bk.add(bl); }
   if (type === 'bag'){ const bb = buildBurger('double', {mini:1, noExtras:1}); bb.scale.setScalar(.6); bb.rotation.x = Math.PI/2; bb.position.z = -.12; Bk.add(bb); }
   if (type === 'cape' || type === 'goldcape'){ const cg = new THREE.PlaneGeometry(.75, 1, 6, 8); const cp = new THREE.Mesh(cg, tm(type === 'cape' ? 0xc8101a : 0xffc81f, {side:THREE.DoubleSide, roughness:.6, metalness:type === 'cape' ? 0 : .6})); cp.position.set(0, -.45, -.05); cp.rotation.x = .12; Bk.add(cp); g.userData.cape = cp; }

@@ -502,7 +502,7 @@ function frame(now){
   S.played += dt; questAdd('play', dt);
   const inc = ips(); S.coins += inc*dt; if (S.coins > S.best) S.best = S.coins;
   updateWeather(dt); updateBalls(dt);
-  animPlayer(T, dt); animBase(T, dt); animShelves(T, dt);
+  animPlayer(T, PH.on && PH.freeze ? 0 : dt); animBase(T, dt); animShelves(T, dt);
   updateCamera(dt); updateWorldFx(dt); updateFT(dt); tutFrame(dt);
   renderFrame();
   hudT -= dt; if (hudT <= 0){ hudT = .2; updateHud(); if ((W.ttT = (W.ttT || 0) - .2) <= 0){ W.ttT = 3; checkTitles(); } }

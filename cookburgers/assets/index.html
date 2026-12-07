@@ -350,6 +350,36 @@ body.evon #lefthud{top:calc(env(safe-area-inset-top) + 86px)}
 @keyframes ctin{from{opacity:0;transform:scale(2.2)}to{opacity:1;transform:scale(1)}}
 #cskip{position:absolute;right:14px;top:calc(11vh + 10px);pointer-events:auto;background:rgba(0,0,0,.55);color:#fff;border:2px solid #fff;border-radius:12px;padding:7px 14px;font-size:15px}
 body.incut #hud,body.incut #lefthud,body.incut #menu,body.incut #emos,body.incut #toasts,body.incut #fts{opacity:0!important;pointer-events:none!important;transition:opacity .3s}
+
+/* EMOTE MIRROR */
+#mirror .mframe{position:relative;width:240px;height:300px;margin:4px auto 10px;border-radius:120px 120px 22px 22px;overflow:hidden;border:7px solid #e8b84a;box-shadow:0 0 0 3px #1a0b2b,inset 0 0 30px rgba(0,0,0,.35),0 8px 0 #8a5a1a;background:radial-gradient(circle at 50% 35%,#fff6e0,#c8d8e8 70%)}
+#mirror .mframe canvas{width:240px!important;height:300px!important;transform:scaleX(-1);display:block}
+#mirror .mglass{position:absolute;inset:0;pointer-events:none;background:linear-gradient(125deg,rgba(255,255,255,.35) 0 14%,rgba(255,255,255,0) 15% 52%,rgba(255,255,255,.18) 53% 58%,rgba(255,255,255,0) 59%)}
+#emoPhoto .gi{width:18px;height:18px;vertical-align:-4px;fill:currentColor}
+/* PHOTO MODE */
+#photo{position:fixed;inset:0;z-index:78;touch-action:none}
+#phx{position:absolute;top:14px;right:14px;width:46px;height:46px;border-radius:50%;border:3px solid #1a0b2b;background:#ff6a5a;color:#fff;font-size:20px}
+.phhint{position:absolute;top:22px;left:0;right:0;text-align:center;color:#fff;font-size:15px;pointer-events:none;opacity:.85}
+.phside{position:absolute;right:10px;top:90px;display:flex;flex-direction:column;align-items:center;gap:6px;background:rgba(26,11,43,.55);padding:10px 6px;border-radius:14px;color:#fff;font-size:12px}
+.phside input{writing-mode:vertical-lr;direction:rtl;width:30px;height:130px}
+.phbar{position:absolute;left:0;right:0;bottom:0;padding:8px 6px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(26,11,43,.85) 30%);display:flex;flex-direction:column;gap:7px}
+.phrow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 4px} .phrow::-webkit-scrollbar{display:none}
+.phrow.c{justify-content:center;align-items:center;gap:22px;overflow:visible}
+.phc{flex:none;font-family:LO;font-size:12px;padding:6px 10px;border-radius:10px;border:2px solid #1a0b2b;background:#fff6e0;color:#2a1440;white-space:nowrap}
+.phc.on{background:#ffe23b}
+#phsnap{width:74px;height:74px;border-radius:50%;border:5px solid #fff;background:radial-gradient(circle,#fff 0 52%,#ff5a6a 54%);box-shadow:0 0 0 3px #1a0b2b,0 6px 0 rgba(0,0,0,.4)}
+#phsnap:active{transform:scale(.92)}
+#phflash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:79}
+#phflash.on{animation:phfl .45s ease-out}
+@keyframes phfl{from{opacity:.95}to{opacity:0}}
+#phprev{position:fixed;inset:0;z-index:80;background:rgba(10,5,20,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;animation:abin .3s ease-out}
+.phpic{background:#fff;padding:10px 10px 34px;border-radius:6px;box-shadow:0 14px 40px rgba(0,0,0,.6);transform:rotate(-2deg);max-width:82vw}
+.phpic img{display:block;max-width:100%;max-height:60vh}
+body.photo #menu,body.photo #lefthud,body.photo #hud{display:none!important}
+
+/* big popups (duel result, warnings, kicked, banned, sign in again, emote mirror) */
+.bigpop{position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;background:rgba(10,4,20,.55);pointer-events:auto;animation:abin .25s ease-out}
+.bigpop .pc{max-width:min(92vw,420px)} .bigpop .pt{font-size:34px} .bigpop .btn{margin-top:8px}
 </style></head>
 <body>
 <div id="game"></div>
@@ -5116,7 +5146,7 @@ const COS = {
     {id:'tophat', n:'Top Hat', price:25000}, {id:'pirate', n:'Pirate Hat', price:30000}, {id:'devil', n:'Devil Horns', price:40000}, {id:'crown', n:'Crown', price:50000}, {id:'halo', n:'Halo', price:75000},
     {id:'astro', n:'Space Helmet', price:150000}, {id:'goldburger', n:'Golden Burger Crown', price:500000}, {id:'santa', n:'Santa Hat', price:0, ev:'xmas2026'}],
   face:[{id:'none', n:'Nothing', price:0}, {id:'shades', n:'Sunglasses', price:3000}, {id:'clown', n:'Clown Nose', price:4000}, {id:'stache', n:'Mustache', price:5000}, {id:'cool', n:'Cool Shades', price:8000}, {id:'ketchup', n:'Ketchup Paint', price:10000}, {id:'monocle', n:'Monocle', price:20000}, {id:'beard', n:'Santa Beard', price:0, ev:'xmas2026'}],
-  back:[{id:'none', n:'Nothing', price:0}, {id:'spatula', n:'Spatula', price:4000}, {id:'bag', n:'Burger Backpack', price:6000}, {id:'cape', n:'Red Cape', price:15000}, {id:'goldcape', n:'Gold Cape', price:45000}, {id:'wings', n:'Angel Wings', price:60000}, {id:'dragonw', n:'Dragon Wings', price:120000}],
+  back:[{id:'none', n:'Nothing', price:0}, {id:'spatula', n:'Spatula', price:4000}, {id:'bag', n:'Burger Backpack', price:6000}, {id:'cape', n:'Red Cape', price:15000}, {id:'goldcape', n:'Gold Cape', price:45000}, {id:'wings', n:'Angel Wings', price:60000}, {id:'dragonw', n:'Dragon Wings', price:120000}, {id:'candycane', n:'Candy Cane', price:0, ev:'xmas2026'}],
 };
 function cosOwned(slot, id){ const it = COS[slot].find(x => x.id === id); return !!it && (!it.price || (it.ev && eventOn(it.ev)) || (S.cos && S.cos[slot + ':' + id])); }
 // hats sit on the Head bone (bone space is in model units, so scale them back up)
@@ -5159,6 +5189,10 @@ function buildFace(type){ const g = new THREE.Group(), s = 1/CH.scale, F = new T
   if (type === 'beard'){ const b = ms(G.sph, tm(0xffffff, {roughness:.95})); b.scale.set(.42,.3,.2); b.position.set(0,-.3,.02); F.add(b); }
   return g; }
 function buildBack(type){ const g = new THREE.Group(), s = 1/CH.scale, Bk = new THREE.Group(); Bk.scale.setScalar(s); Bk.position.set(0, .15*s, -.3*s); g.add(Bk);
+  if (type === 'candycane'){ const cm = tm(0xffffff, {map:bunTex('candy'), roughness:.25}); const c = new THREE.Group(); c.rotation.z = .62; c.position.set(.04, .02, -.06); Bk.add(c);  // big candy cane slung across the back, hook over the shoulder
+    const st = ms(new THREE.CylinderGeometry(.085,.085,1.05,16), cm); c.add(st);
+    const hook = ms(new THREE.TorusGeometry(.2,.085,12,24,Math.PI), cm); hook.position.set(-.2,.52,0); c.add(hook);
+    const tip = ms(new THREE.SphereGeometry(.085,12,10), cm); tip.position.set(-.4,.52,0); c.add(tip); const end = tip.clone(); end.position.set(0,-.52,0); c.add(end); }
   if (type === 'spatula'){ const h = ms(new THREE.CylinderGeometry(.03,.03,.7,8), tm(0x3a2010)); h.rotation.z = .6; Bk.add(h); const bl = ms(G.box, tm(0xc8c8d0, {metalness:.8, roughness:.3})); bl.scale.set(.24,.32,.02); bl.position.set(.24,.34,0); bl.rotation.z = .6; Bk.add(bl); }
   if (type === 'bag'){ const bb = buildBurger('double', {mini:1, noExtras:1}); bb.scale.setScalar(.6); bb.rotation.x = Math.PI/2; bb.position.z = -.12; Bk.add(bb); }
   if (type === 'cape' || type === 'goldcape'){ const cg = new THREE.PlaneGeometry(.75, 1, 6, 8); const cp = new THREE.Mesh(cg, tm(type === 'cape' ? 0xc8101a : 0xffc81f, {side:THREE.DoubleSide, roughness:.6, metalness:type === 'cape' ? 0 : .6})); cp.position.set(0, -.45, -.05); cp.rotation.x = .12; Bk.add(cp); g.userData.cape = cp; }
@@ -6449,7 +6483,7 @@ function frame(now){
   S.played += dt; questAdd('play', dt);
   const inc = ips(); S.coins += inc*dt; if (S.coins > S.best) S.best = S.coins;
   updateWeather(dt); updateBalls(dt);
-  animPlayer(T, dt); animBase(T, dt); animShelves(T, dt);
+  animPlayer(T, PH.on && PH.freeze ? 0 : dt); animBase(T, dt); animShelves(T, dt);
   updateCamera(dt); updateWorldFx(dt); updateFT(dt); tutFrame(dt);
   renderFrame();
   hudT -= dt; if (hudT <= 0){ hudT = .2; updateHud(); if ((W.ttT = (W.ttT || 0) - .2) <= 0){ W.ttT = 3; checkTitles(); } }
@@ -7187,6 +7221,64 @@ const CUTS = {intro:{n:'Intro story', run:() => { if (W.mode !== 'home') return 
   party:{n:'Party drop', run:() => cutParty('disco')}};
 function playCut(id){ const c = CUTS[id]; if (c) c.run(); }
 
+// ================= COOK BURGERS: EMOTE MIRROR (see it on you before you buy) + PHOTO MODE =================
+// ---------- mirror: a gold mirror with YOUR character doing the emote (flipped like a real mirror) ----------
+const MIR = {R:null, sc:null, cam:null, g:null, raf:0, id:null};
+function mirrorInit(){ if (MIR.R) return; const R = new THREE.WebGLRenderer({antialias:true, alpha:true}); R.setPixelRatio(Math.min(2, devicePixelRatio || 1)); R.setSize(240, 300); R.outputColorSpace = THREE.SRGBColorSpace;
+  const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xfff4e0, 0x6a5a7a, 1.7)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(2.5, 5, 4); sc.add(d); const rim = new THREE.DirectionalLight(0x9ad8ff, 1.1); rim.position.set(-3, 3, -3); sc.add(rim);
+  const fl = new THREE.Mesh(new THREE.CircleGeometry(1.5, 40), new THREE.MeshStandardMaterial({color:0xc8a070, roughness:.8})); fl.rotation.x = -Math.PI/2; sc.add(fl);
+  const cam = new THREE.PerspectiveCamera(30, 240/300, .1, 50); cam.position.set(0, 1.35, 5.4); cam.lookAt(0, 1.05, 0); Object.assign(MIR, {R, sc, cam}); }
+function openMirror(id, onBuy){ const E = EMOTES.find(e => e.id === id); if (!E) return; mirrorInit(); closeMirror();
+  MIR.id = id; MIR.g = makeChar(Object.assign({}, S.look)); MIR.sc.add(MIR.g); startEmote(MIR.g, id); if (E.music) playEmoteSound(E.music, true); else if (E.snd) sfx(E.snd, .8);
+  const e = document.createElement('div'); e.id = 'mirror'; e.className = 'bigpop'; e.innerHTML = `<div class="pc"><div class="mframe"><div class="mglass"></div></div><div class="pt o">${E.n}</div><div class="sub">This is how it looks on you</div>
+    <button class="btn o buy" id="mbuy"><i class="coin"></i> BUY ${fmt(E.price)}</button> <button class="btn o" id="mno">CLOSE</button></div>`; document.body.appendChild(e);
+  e.querySelector('.mframe').prepend(MIR.R.domElement); sfx('paper', .6);
+  $('#mno').onclick = () => { closeMirror(); sfx('click', .5); }; $('#mbuy').onclick = () => { closeMirror(); onBuy && onBuy(); };
+  let last = performance.now(); const loop = now => { if (!MIR.g) return; const dt = Math.min(.05, (now - last)/1000); last = now; const u = MIR.g.userData;
+    if (!u.emote) startEmote(MIR.g, id); animChar(MIR.g, dt, {}); animCos(MIR.g, now/1000); MIR.R.render(MIR.sc, MIR.cam); MIR.raf = requestAnimationFrame(loop); };
+  MIR.raf = requestAnimationFrame(loop); }
+function closeMirror(){ cancelAnimationFrame(MIR.raf); if (MIR.g){ MIR.sc.remove(MIR.g); MIR.g = null; stopEmoteSound(); } const e = $('#mirror'); if (e) e.remove(); }
+// ---------- photo mode ----------
+const PH = {on:false, yaw:0, dist:5.5, h:1.6, freeze:false, filter:'none', tags:true, drag:null};
+const PH_FILTERS = [['none','NORMAL',''], ['warm','WARM','sepia(.25) saturate(1.35) brightness(1.05)'], ['cool','COOL','hue-rotate(-12deg) saturate(1.15) brightness(1.04) contrast(1.05)'], ['bw','BLACK + WHITE','grayscale(1) contrast(1.15)'], ['film','OLD FILM','sepia(.65) contrast(1.1) brightness(.95)'], ['pop','POP','saturate(1.9) contrast(1.15)'], ['dream','DREAM','brightness(1.12) saturate(1.3) blur(.6px)']];
+function phFilter(){ return (PH_FILTERS.find(f => f[0] === PH.filter) || PH_FILTERS[0])[2]; }
+function startPhoto(){ if (PH.on || W.mode === 'cut' || CUT.o) return; closeEmotes(); closePanel(); PH.on = true; PH.prev = W.mode; W.mode = 'cut'; PH.yaw = W.pl.face; PH.dist = 5.5; PH.h = 1.6; PH.freeze = false;
+  document.body.classList.add('incut', 'photo'); PH.tags = true;
+  const poses = [['','STAND'], ...EMOTES.filter(e => S.emotes[e.id] || (e.ev && eventOn(e.ev))).map(e => [e.id, e.n.toUpperCase()]), ...AFKS.filter(a => !a.price || (S.cos && S.cos['afk:' + a.id])).map(a => ['afk_' + a.id, a.n.toUpperCase()])];
+  const e = document.createElement('div'); e.id = 'photo'; e.innerHTML = `<button id="phx" class="o">X</button><div class="phhint o">Drag to turn the camera</div>
+    <div class="phside"><b class="o">ZOOM</b><input type="range" id="phz" min="2.2" max="12" step=".1" value="${PH.dist}"><b class="o">HEIGHT</b><input type="range" id="phh" min=".3" max="6" step=".1" value="${PH.h}"></div>
+    <div class="phbar"><div class="phrow">${poses.map(([id, n]) => `<button class="phc ${id ? '' : 'on'}" data-pp="${id}">${n}</button>`).join('')}</div>
+    <div class="phrow">${PH_FILTERS.map(([id, n]) => `<button class="phc ${id === PH.filter ? 'on' : ''}" data-pf="${id}">${n}</button>`).join('')}</div>
+    <div class="phrow c"><button class="phc" id="phfr">FREEZE</button><button id="phsnap" aria-label="take photo"></button><button class="phc on" id="phtag">NAME: ON</button></div></div><div id="phflash"></div>`;
+  document.body.appendChild(e); $('#game').style.filter = phFilter(); stopEmote(W.player);
+  $('#phx').onclick = endPhoto; $('#phz').oninput = ev => PH.dist = +ev.target.value; $('#phh').oninput = ev => PH.h = +ev.target.value;
+  e.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { e.querySelectorAll('[data-pp]').forEach(x => x.classList.toggle('on', x === b)); PH.freeze = false; $('#phfr').classList.remove('on'); stopEmote(W.player); stopEmoteSound(); if (b.dataset.pp) startEmote(W.player, b.dataset.pp); sfx('click', .5); });
+  e.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => { PH.filter = b.dataset.pf; e.querySelectorAll('[data-pf]').forEach(x => x.classList.toggle('on', x === b)); $('#game').style.filter = phFilter(); sfx('click', .5); });
+  $('#phfr').onclick = () => { PH.freeze = !PH.freeze; $('#phfr').classList.toggle('on', PH.freeze); sfx('click', .5); };
+  $('#phtag').onclick = () => { PH.tags = !PH.tags; const u = W.player.userData; [u.tag, u.ttag, u.ownerFx && u.ownerFx.badge].forEach(x => x && (x.visible = PH.tags)); $('#phtag').textContent = 'NAME: ' + (PH.tags ? 'ON' : 'OFF'); $('#phtag').classList.toggle('on', PH.tags); sfx('click', .5); };
+  $('#phsnap').onclick = snapPhoto;
+  // drag anywhere (not on the buttons) to turn the camera around you
+  e.addEventListener('pointerdown', ev => { if (ev.target.closest('button,input,.phbar,.phside')) return; PH.drag = {x:ev.clientX, y:ev.clientY, yaw:PH.yaw, h:PH.h}; });
+  e.addEventListener('pointermove', ev => { if (!PH.drag) return; PH.yaw = PH.drag.yaw - (ev.clientX - PH.drag.x)*.012; PH.h = Math.max(.3, Math.min(6, PH.drag.h + (ev.clientY - PH.drag.y)*.012)); $('#phh').value = PH.h; });
+  e.addEventListener('pointerup', () => PH.drag = null); e.addEventListener('pointercancel', () => PH.drag = null);
+  W.cutCam = () => { const P = W.pl.pos, y = W.pl.y; W.cam.position.set(P.x + Math.sin(PH.yaw)*PH.dist, y + PH.h, P.z + Math.cos(PH.yaw)*PH.dist); W.cam.lookAt(P.x, y + 1.1 + (PH.dist < 3.5 ? .35 : 0), P.z); };
+  sfx('paper', .7); }
+function endPhoto(){ if (!PH.on) return; PH.on = false; W.cutCam = null; if (W.mode === 'cut') W.mode = PH.prev; document.body.classList.remove('incut', 'photo'); $('#game').style.filter = '';
+  const u = W.player.userData; [u.tag, u.ttag, u.ownerFx && u.ownerFx.badge].forEach(x => x && (x.visible = true)); stopEmote(W.player); stopEmoteSound(); PH.freeze = false;
+  const e = $('#photo'); if (e) e.remove(); W.camPos.copy(W.cam.position); sfx('click', .5); }
+function snapPhoto(){ const src = W.R.domElement; renderFrame(); const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d');
+  x.filter = phFilter() || 'none'; x.drawImage(src, 0, 0); x.filter = 'none';
+  const s = c.width/420; x.font = `${Math.round(18*s)}px LO, sans-serif`; x.textAlign = 'right'; x.lineWidth = 5*s; x.strokeStyle = 'rgba(26,11,43,.85)'; x.fillStyle = '#ffe23b';
+  x.strokeText('COOK BURGERS', c.width - 14*s, c.height - 16*s); x.fillText('COOK BURGERS', c.width - 14*s, c.height - 16*s);
+  const url = c.toDataURL('image/jpeg', .92); const fl = $('#phflash'); fl.className = ''; void fl.offsetWidth; fl.className = 'on'; sfx('click', 1, .5); setTimeout(() => sfx('paper', .7, 1.4), 90);
+  const e = document.createElement('div'); e.id = 'phprev'; e.innerHTML = `<div class="phpic"><img src="${url}"></div><div class="phbtns"><button class="btn o go" id="phsave">SAVE</button>${navigator.share ? ' <button class="btn o" id="phshare">SHARE</button>' : ''} <button class="btn o" id="phback">BACK</button></div>`;
+  document.body.appendChild(e);
+  $('#phback').onclick = () => e.remove();
+  $('#phsave').onclick = () => { const name = 'cook-burgers-' + Date.now() + '.jpg';
+    if (window.CBApp && CBApp.savePhoto){ const ok = CBApp.savePhoto(url.split(',')[1], name); toast(ok ? 'Saved to your Pictures!' : "Couldn't save the photo", ok ? '#5aff6a' : '#ff8a8a'); }
+    else { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('Photo saved!', '#5aff6a'); } };
+  if ($('#phshare')) $('#phshare').onclick = async () => { try { const blob = await (await fetch(url)).blob(); const f = new File([blob], 'cook-burgers.jpg', {type:'image/jpeg'}); if (navigator.canShare && navigator.canShare({files:[f]})) await navigator.share({files:[f], title:'Cook Burgers'}); else toast("Sharing doesn't work here, press SAVE", '#ffe23b'); } catch(er){} }; }
+
 // ================= COOK BURGERS: owner TEST menu (private) - bots you control, fake duel server, test every animation =================
 // Everything here runs only on your phone. Nothing goes to the server, nobody sees it, and your save is put back after every test.
 const TB = {mode:'normal', bet:'random', trade:'fair', accept:'fast', snap:null, duel:null};
@@ -7475,11 +7567,14 @@ function popCard(it, isNew, title){
 function openEmotes(tab){ tab = tab || UI.emoTab || 'emote'; UI.emoTab = tab; const e = $('#emos'); e.className = 'on';
   const list = tab === 'emote' ? EMOTES : EMOJIS;
   const vis = list.filter(x => !x.ev || eventOn(x.ev) || (tab === 'emote' ? S.emotes[x.id] : S.emojis[x.id]));
-  e.innerHTML = `<div class="emobox"><div class="tabs"><button class="${tab === 'emote' ? 'on' : ''}" data-et="emote">EMOTES</button><button class="${tab === 'emoji' ? 'on' : ''}" data-et="emoji">EMOJIS</button></div><div class="emogrid">` +
+  e.innerHTML = `<div class="emobox"><div class="tabs"><button class="${tab === 'emote' ? 'on' : ''}" data-et="emote">EMOTES</button><button class="${tab === 'emoji' ? 'on' : ''}" data-et="emoji">EMOJIS</button><button id="emoPhoto">${icon('photo')} PHOTO</button></div><div class="emogrid">` +
     vis.map(x => { const own = tab === 'emote' ? S.emotes[x.id] || (x.ev && eventOn(x.ev)) : S.emojis[x.id] || (x.ev && eventOn(x.ev)); const pic = tab === 'emoji' ? `<img src="${EMOJI_URL[x.id]}">` : `<div class="emi">${EMOTE_ICON[x.id] || ''}</div>`;
       return `<button class="emc ${own ? '' : 'lock'}" data-e="${x.id}">${pic}<b>${x.n}</b>${own ? '' : `<small>${fmt(x.price)}</small>`}${x.ev ? '<i class="lim">LIMITED</i>' : ''}</button>`; }).join('') + `</div></div>`;
   e.querySelectorAll('[data-et]').forEach(b => b.onclick = ev => { ev.stopPropagation(); sfx('click', .5); openEmotes(b.dataset.et); });
+  $('#emoPhoto').onclick = ev => { ev.stopPropagation(); if (W.mode === 'duel'){ toast('No photos in a duel', '#ff8a8a'); return; } startPhoto(); };
   e.querySelectorAll('[data-e]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const id = b.dataset.e, x = list.find(q => q.id === id); const own = tab === 'emote' ? S.emotes[id] || (x.ev && eventOn(x.ev)) : S.emojis[id] || (x.ev && eventOn(x.ev));
+    const buy = () => { if (S.coins < x.price){ sfx('bonk2', .5); toast('Need ' + fmt(x.price) + ' coins'); return; } S.coins -= x.price; (tab === 'emote' ? S.emotes : S.emojis)[id] = 1; sfx('bell2', .8); coinTick(); save(); toast('Unlocked ' + x.n + '!', '#5aff6a'); if ($('#emos').className) openEmotes(tab); };
+    if (!own && tab === 'emote'){ closeEmotes(); openMirror(id, buy); return; }  // see it on you first
     if (!own){ if (S.coins < x.price){ sfx('bonk2', .5); toast('Need ' + fmt(x.price) + ' coins'); return; } S.coins -= x.price; (tab === 'emote' ? S.emotes : S.emojis)[id] = 1; sfx('bell2', .8); coinTick(); save(); toast('Unlocked ' + x.n + '!', '#5aff6a'); openEmotes(tab); return; }
     closeEmotes(); if (tab === 'emote') doEmote(id); else doEmoji(id); });
 }
