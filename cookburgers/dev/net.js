@@ -194,6 +194,7 @@ PANELS.admin = (b, t, tab='give') => {
   t.textContent = (NET.rank || '').toUpperCase() + ' PANEL'; UI.adTab = tab;
   const lv = {owner:3, admin:2, mod:1}[NET.rank] || 0;
   let h = `<div class="tabs">${[['give','GIFT'],['say','SAY'],['mod','WARN / KICK'],['server','SERVER'],['reports','REPORTS'],['cmd','COMMANDS']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-at="${k}">${n}</button>`).join('')}</div>`;
+  if (isOwner()) h += `<div class="center abown"><button class="btn o go" id="aBook">${icon('abook')} ADMIN BOOK</button> <button class="btn o go" id="aTest">${icon('test')} TEST (ONLY YOU)</button></div>`;
   h += `<div class="srow"><b>SHOW MY NAME</b><div><button class="hb ${S.settings.adminHide ? '' : 'on'}" id="ahide">${S.settings.adminHide ? 'HIDDEN' : 'SHOWN'}</button></div></div>`;
   if (tab === 'give'){ h += `<div class="sub">Gift any burger, mutation, level or coins. To one player or everyone.</div>
     <div class="srow"><b>TO</b><input id="ato" placeholder="username (or leave empty = EVERYONE)" maxlength="16"></div>
@@ -213,6 +214,7 @@ PANELS.admin = (b, t, tab='give') => {
   h += `<div class="sub" id="adlog"></div>`;
   b.innerHTML = h; const re = () => PANELS.admin(b, t, tab);
   b.querySelectorAll('[data-at]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.admin(b, t, x.dataset.at); });
+  if ($('#aBook')){ $('#aBook').onclick = () => openBook(); $('#aTest').onclick = () => openPanel('test'); }
   $('#ahide').onclick = () => { S.settings.adminHide = !S.settings.adminHide; save(); re(); };
   const A = o => NET.hubSend(Object.assign({t:'admin', hidden:!!S.settings.adminHide}, o));
   if ($('#agive')) $('#agive').onclick = () => { const to = cleanName($('#ato').value), id = $('#abg').value, n = Math.max(1, Math.min(50, +$('#acnt').value || 1)), coins = Math.max(0, +$('#acoin').value || 0);

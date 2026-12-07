@@ -306,6 +306,34 @@ body.evon #lefthud{top:calc(env(safe-area-inset-top) + 86px)}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px}
 .lc{font-family:LO;border:3px solid #1a0b2b;border-radius:12px;background:#fff;padding:8px 4px;color:#2a1440;display:flex;flex-direction:column;gap:2px;align-items:center;position:relative}
 .lc.on{background:#d8ffd0;box-shadow:0 0 0 3px #2ac04a}.lc.lock{background:#eee6f6}.lc small{font-family:Arial;font-weight:900;font-size:11px;color:#d88a00}.lc .lim{position:absolute;top:-6px;right:-4px}
+
+/* ADMIN BOOK */
+#abook{position:fixed;inset:0;z-index:80;background:radial-gradient(circle at 50% 40%,#3a2418,#0e0806 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:abin .35s ease-out}
+#abook.out{animation:about .35s ease-in forwards}
+@keyframes abin{from{opacity:0;transform:scale(.9)}} @keyframes about{to{opacity:0;transform:scale(.92)}}
+.abwrap{position:relative;width:min(92vw,520px);height:min(70vh,720px);perspective:1800px}
+.abpage{position:absolute;inset:0;background:#f6ecd2 linear-gradient(90deg,rgba(90,60,20,.28),rgba(90,60,20,0) 7%,rgba(0,0,0,0) 93%,rgba(90,60,20,.12));border-radius:4px 14px 14px 4px;box-shadow:0 18px 50px rgba(0,0,0,.6),inset 0 0 40px rgba(140,100,40,.25);overflow:auto;padding:22px 22px 34px 30px;box-sizing:border-box;color:#2a1a0c;transform-origin:left center;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.abpage::before{content:'';position:absolute;left:0;top:0;bottom:0;width:12px;background:linear-gradient(90deg,#5a3418,#8a5a2a)}
+.ableaf{z-index:3;transition:transform .6s cubic-bezier(.45,.05,.4,1),box-shadow .6s;overflow:hidden}
+.ableaf.fwd.go{transform:rotateY(-178deg);box-shadow:-20px 10px 40px rgba(0,0,0,.2)}
+.ableaf.back.go{transform:rotateY(0deg)!important}
+.abh{font-size:26px;color:#7a2a10;border-bottom:3px double #a07a3a;padding-bottom:6px;margin-bottom:10px;letter-spacing:1px}
+.abb{font-family:LO;font-size:15px;line-height:1.35}
+.abr{display:grid;grid-template-columns:38% 1fr auto;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(120,80,30,.35);align-items:baseline}
+.abr b{color:#3a1a08} .abr span{color:#4a3420} .abr i{font-style:normal;color:#9a5a1a;font-weight:bold;white-space:nowrap}
+.abnote{font-style:italic;color:#6a4a20;margin-bottom:8px} .abtag{display:inline-block;font-style:normal;font-weight:bold;color:#1a0b06;padding:1px 8px;border-radius:6px;border:2px solid #2a1408;margin-right:4px} .abgap{height:14px}
+.abfoot{position:absolute;bottom:10px;right:18px;font-size:13px;color:#9a7a4a}
+.abcover{position:absolute;inset:0;z-index:5;border-radius:6px 16px 16px 6px;background:#5a1a12 repeating-linear-gradient(45deg,rgba(0,0,0,.06) 0 3px,rgba(255,255,255,.03) 3px 6px);border:3px solid #2a0a06;box-shadow:0 20px 60px rgba(0,0,0,.7),inset 0 0 0 10px #6a2416,inset 0 0 0 13px #d8a84a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transform-origin:left center;transition:transform .9s cubic-bezier(.5,0,.3,1);cursor:pointer}
+.abcover.open{transform:rotateY(-170deg)}
+.abc1 .gi{width:110px;height:110px;fill:#e8c060;filter:drop-shadow(0 3px 0 #2a0a06)}
+.abc2{font-size:46px;color:#f0c860;text-shadow:0 3px 0 #2a0a06,0 0 18px rgba(255,200,80,.4)} .abc3{font-family:LO;color:#e8c890;letter-spacing:2px;font-size:13px} .abc4{font-family:LO;color:#c89a6a;font-size:13px;animation:pulse 1.4s infinite}
+.abtabs{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:94vw;margin-top:12px}
+.abtabs button{font-family:LO;font-size:12px;padding:5px 9px;border-radius:8px;border:2px solid #2a0a06;background:#c89a5a;color:#2a1408}
+.abtabs button.on{background:#f0c860;transform:translateY(-2px)}
+.abnav{display:flex;gap:18px;align-items:center;margin-top:10px;color:#f0c860;font-size:20px}
+.abnav button,#abx{width:52px;height:52px;border-radius:50%;border:3px solid #2a0a06;background:#f0c860;font-size:24px;color:#2a0a06}
+#abx{position:absolute;top:14px;right:14px;width:46px;height:46px;font-size:20px;background:#ff6a5a}
+.abown{margin:4px 0 8px} .abown .btn .gi{width:22px;height:22px;vertical-align:-5px}
 </style></head>
 <body>
 <div id="game"></div>

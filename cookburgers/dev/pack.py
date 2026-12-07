@@ -5,7 +5,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(here, 'game.html'), encoding='utf-8').read()
 three = open(os.path.join(here, 'three-bundle.js'), encoding='utf-8').read()
 font = base64.b64encode(open(os.path.join(here, 'font.woff2'), 'rb').read()).decode()
-js = '\n'.join(open(os.path.join(here, f), encoding='utf-8').read() for f in ['data.js', 'models.js', 'emojis.js', 'chars.js', 'cosmetics.js', 'icons.js', 'fx.js', 'world.js', 'audio.js', 'net.js', 'tutorial.js', 'game.js', 'plaza.js', 'duel.js', 'words.js', 'account.js', 'events.js', 'casino.js', 'daily.js', 'ui.js'])
+js = '\n'.join(open(os.path.join(here, f), encoding='utf-8').read() for f in ['data.js', 'models.js', 'emojis.js', 'chars.js', 'cosmetics.js', 'icons.js', 'fx.js', 'world.js', 'audio.js', 'net.js', 'tutorial.js', 'game.js', 'plaza.js', 'duel.js', 'words.js', 'account.js', 'events.js', 'casino.js', 'daily.js', 'testbots.js', 'abook.js', 'ui.js'])
 snd = {}
 for f in sorted(os.listdir(os.path.join(here, 'snd'))):
     if f.endswith('.mp3'):

@@ -306,6 +306,34 @@ body.evon #lefthud{top:calc(env(safe-area-inset-top) + 86px)}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px}
 .lc{font-family:LO;border:3px solid #1a0b2b;border-radius:12px;background:#fff;padding:8px 4px;color:#2a1440;display:flex;flex-direction:column;gap:2px;align-items:center;position:relative}
 .lc.on{background:#d8ffd0;box-shadow:0 0 0 3px #2ac04a}.lc.lock{background:#eee6f6}.lc small{font-family:Arial;font-weight:900;font-size:11px;color:#d88a00}.lc .lim{position:absolute;top:-6px;right:-4px}
+
+/* ADMIN BOOK */
+#abook{position:fixed;inset:0;z-index:80;background:radial-gradient(circle at 50% 40%,#3a2418,#0e0806 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:abin .35s ease-out}
+#abook.out{animation:about .35s ease-in forwards}
+@keyframes abin{from{opacity:0;transform:scale(.9)}} @keyframes about{to{opacity:0;transform:scale(.92)}}
+.abwrap{position:relative;width:min(92vw,520px);height:min(70vh,720px);perspective:1800px}
+.abpage{position:absolute;inset:0;background:#f6ecd2 linear-gradient(90deg,rgba(90,60,20,.28),rgba(90,60,20,0) 7%,rgba(0,0,0,0) 93%,rgba(90,60,20,.12));border-radius:4px 14px 14px 4px;box-shadow:0 18px 50px rgba(0,0,0,.6),inset 0 0 40px rgba(140,100,40,.25);overflow:auto;padding:22px 22px 34px 30px;box-sizing:border-box;color:#2a1a0c;transform-origin:left center;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.abpage::before{content:'';position:absolute;left:0;top:0;bottom:0;width:12px;background:linear-gradient(90deg,#5a3418,#8a5a2a)}
+.ableaf{z-index:3;transition:transform .6s cubic-bezier(.45,.05,.4,1),box-shadow .6s;overflow:hidden}
+.ableaf.fwd.go{transform:rotateY(-178deg);box-shadow:-20px 10px 40px rgba(0,0,0,.2)}
+.ableaf.back.go{transform:rotateY(0deg)!important}
+.abh{font-size:26px;color:#7a2a10;border-bottom:3px double #a07a3a;padding-bottom:6px;margin-bottom:10px;letter-spacing:1px}
+.abb{font-family:LO;font-size:15px;line-height:1.35}
+.abr{display:grid;grid-template-columns:38% 1fr auto;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(120,80,30,.35);align-items:baseline}
+.abr b{color:#3a1a08} .abr span{color:#4a3420} .abr i{font-style:normal;color:#9a5a1a;font-weight:bold;white-space:nowrap}
+.abnote{font-style:italic;color:#6a4a20;margin-bottom:8px} .abtag{display:inline-block;font-style:normal;font-weight:bold;color:#1a0b06;padding:1px 8px;border-radius:6px;border:2px solid #2a1408;margin-right:4px} .abgap{height:14px}
+.abfoot{position:absolute;bottom:10px;right:18px;font-size:13px;color:#9a7a4a}
+.abcover{position:absolute;inset:0;z-index:5;border-radius:6px 16px 16px 6px;background:#5a1a12 repeating-linear-gradient(45deg,rgba(0,0,0,.06) 0 3px,rgba(255,255,255,.03) 3px 6px);border:3px solid #2a0a06;box-shadow:0 20px 60px rgba(0,0,0,.7),inset 0 0 0 10px #6a2416,inset 0 0 0 13px #d8a84a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transform-origin:left center;transition:transform .9s cubic-bezier(.5,0,.3,1);cursor:pointer}
+.abcover.open{transform:rotateY(-170deg)}
+.abc1 .gi{width:110px;height:110px;fill:#e8c060;filter:drop-shadow(0 3px 0 #2a0a06)}
+.abc2{font-size:46px;color:#f0c860;text-shadow:0 3px 0 #2a0a06,0 0 18px rgba(255,200,80,.4)} .abc3{font-family:LO;color:#e8c890;letter-spacing:2px;font-size:13px} .abc4{font-family:LO;color:#c89a6a;font-size:13px;animation:pulse 1.4s infinite}
+.abtabs{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:94vw;margin-top:12px}
+.abtabs button{font-family:LO;font-size:12px;padding:5px 9px;border-radius:8px;border:2px solid #2a0a06;background:#c89a5a;color:#2a1408}
+.abtabs button.on{background:#f0c860;transform:translateY(-2px)}
+.abnav{display:flex;gap:18px;align-items:center;margin-top:10px;color:#f0c860;font-size:20px}
+.abnav button,#abx{width:52px;height:52px;border-radius:50%;border:3px solid #2a0a06;background:#f0c860;font-size:24px;color:#2a0a06}
+#abx{position:absolute;top:14px;right:14px;width:46px;height:46px;font-size:20px;background:#ff6a5a}
+.abown{margin:4px 0 8px} .abown .btn .gi{width:22px;height:22px;vertical-align:-5px}
 </style></head>
 <body>
 <div id="game"></div>
@@ -5773,6 +5801,7 @@ PANELS.admin = (b, t, tab='give') => {
   t.textContent = (NET.rank || '').toUpperCase() + ' PANEL'; UI.adTab = tab;
   const lv = {owner:3, admin:2, mod:1}[NET.rank] || 0;
   let h = `<div class="tabs">${[['give','GIFT'],['say','SAY'],['mod','WARN / KICK'],['server','SERVER'],['reports','REPORTS'],['cmd','COMMANDS']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-at="${k}">${n}</button>`).join('')}</div>`;
+  if (isOwner()) h += `<div class="center abown"><button class="btn o go" id="aBook">${icon('abook')} ADMIN BOOK</button> <button class="btn o go" id="aTest">${icon('test')} TEST (ONLY YOU)</button></div>`;
   h += `<div class="srow"><b>SHOW MY NAME</b><div><button class="hb ${S.settings.adminHide ? '' : 'on'}" id="ahide">${S.settings.adminHide ? 'HIDDEN' : 'SHOWN'}</button></div></div>`;
   if (tab === 'give'){ h += `<div class="sub">Gift any burger, mutation, level or coins. To one player or everyone.</div>
     <div class="srow"><b>TO</b><input id="ato" placeholder="username (or leave empty = EVERYONE)" maxlength="16"></div>
@@ -5792,6 +5821,7 @@ PANELS.admin = (b, t, tab='give') => {
   h += `<div class="sub" id="adlog"></div>`;
   b.innerHTML = h; const re = () => PANELS.admin(b, t, tab);
   b.querySelectorAll('[data-at]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.admin(b, t, x.dataset.at); });
+  if ($('#aBook')){ $('#aBook').onclick = () => openBook(); $('#aTest').onclick = () => openPanel('test'); }
   $('#ahide').onclick = () => { S.settings.adminHide = !S.settings.adminHide; save(); re(); };
   const A = o => NET.hubSend(Object.assign({t:'admin', hidden:!!S.settings.adminHide}, o));
   if ($('#agive')) $('#agive').onclick = () => { const to = cleanName($('#ato').value), id = $('#abg').value, n = Math.max(1, Math.min(50, +$('#acnt').value || 1)), coins = Math.max(0, +$('#acoin').value || 0);
@@ -7051,6 +7081,195 @@ function animPet(g, t, dt){ const u = g.userData, pet = u.petObj; if (!pet) retu
   else if (mv){ pet.position.y = Math.abs(Math.sin(t*14))*.18; pet.rotation.set(0, 0, Math.sin(t*14)*.12); }
   else { pet.position.y = Math.abs(Math.sin(t*2.2))*.05; pet.rotation.set(0, Math.sin(t*.7)*.2, 0); }
   pet.children.forEach(c => { if (c.userData.foot) c.position.z = .04 + (mv || em ? Math.sin(t*14 + c.userData.foot*1.6)*.07 : 0); }); }
+
+// ================= COOK BURGERS: owner TEST menu (private) - bots you control, fake duel server, test every animation =================
+// Everything here runs only on your phone. Nothing goes to the server, nobody sees it, and your save is put back after every test.
+const TB = {mode:'normal', bet:'random', trade:'fair', accept:'fast', snap:null, duel:null};
+const TB_NAME = 'TestBot';
+// the whole save is copied before a test (also to the phone's storage, so closing the app mid-test still puts it back next time)
+function tbSnap(){ if (TB.snap) return; TB.snap = JSON.stringify(S); try { localStorage.setItem('cb_tbsnap', TB.snap); } catch(e){} }
+function tbRestore(quiet){ if (!TB.snap) return; const o = JSON.parse(TB.snap); TB.snap = null; try { localStorage.removeItem('cb_tbsnap'); } catch(e){}
+  const keep = {played:S.played, look:S.look, settings:S.settings, owned:S.owned, coins:Math.max(0, S.coins - (TB.coinD || 0))}; TB.coinD = 0;  // coins you earned while testing stay, test coins go
+  Object.keys(S).forEach(k => { if (!(k in o)) delete S[k]; }); Object.assign(S, o, keep); S.duelBet = null; save(); refreshShelf();
+  if (!quiet) toast('TEST OVER: your real stuff is back the way it was', '#9ad8ff', 3.5); }
+setTimeout(() => { try { const z = localStorage.getItem('cb_tbsnap'); if (z && !TB.snap){ TB.snap = z; tbRestore(true); } } catch(e){} }, 0);
+function tbBurger(){ const pool = B.filter(b => !b.look.secret && !b.look.eternal && b.id !== 'ownerb'); const b = pool[Math.floor(Math.random()*pool.length)]; return {id:b.id, lv:1 + Math.floor(Math.random()*3), mut:Math.random() < .3 ? MUTS[Math.floor(Math.random()*6)].id : null, k:900000 + Math.floor(Math.random()*9999)}; }
+// ---- the hub: requests + trades from the bot (handled here, never sent) ----
+const _hubSend = NET.hubSend;
+NET.hubSend = o => {
+  if (o.t === 'ans' && String(o.to).toLowerCase() === 'testbot'){ if (!o.ok) return toast('You said NO to TestBot', '#9ad8ff');
+    if (o.k === 'duel') return NET.onHub({t:'duelGo', id:'test' + Date.now(), opp:TB_NAME});
+    if (o.k === 'friend') return NET.onHub({t:'friendYes', name:TB_NAME, user:'testbot'});
+    if (o.k === 'trade'){ tbSnap(); TB.tr = {mine:[], theirs:TB.trade === 'nothing' ? [] : TB.trade === 'scam' ? [] : [tbBurger()], myC:0, theirC:TB.trade === 'scam' ? 1 : 0, acc:{}}; return tbTradeState(); } }
+  if (o.t === 'trade' && TB.tr){ const t = TB.tr;
+    if (o.k === 'cancel'){ TB.tr = null; tbRestore(); return; }
+    if (o.k === 'offer'){ t.mine = (o.items || []).slice(0, 4); t.myC = Math.max(0, +o.coins || 0); t.acc = {}; if (TB.trade === 'greedy') t.theirs = [tbBurger(), tbBurger()]; tbTradeState(); return; }
+    if (o.k === 'accept'){ t.acc.me = 1; tbTradeState(); if (TB.accept === 'never') return setTimeout(() => toast('TestBot will never accept (your test setting)', '#9ad8ff'), 600);
+      if (TB.accept === 'cancel') return setTimeout(() => { TB.tr = null; NET.onHub({t:'tradeCancel', why:'TestBot cancelled'}); tbRestore(); }, 1200);
+      setTimeout(() => { if (!TB.tr) return; TB.tr = null; TB.coinD = (TB.coinD || 0) + t.theirC - Math.min(S.coins, t.myC); NET.onHub({t:'tradeDone', give:t.mine, get:t.theirs, giveCoins:t.myC, getCoins:t.theirC, with:TB_NAME}); setTimeout(tbRestore, 2500); }, TB.accept === 'slow' ? 4000 : 900); return; } }
+  if (o.t === 'trade' && !TB.tr || o.t !== 'trade') return _hubSend(o); };
+function tbTradeState(){ const t = TB.tr; NET.onHub({t:'tradeState', with:TB_NAME, mine:t.mine, theirs:t.theirs, myCoins:t.myC, theirCoins:t.theirC, acc:{me:!!t.acc.me, them:false}, wait:0}); }
+function tbRequest(k){ closePanel(); NET.onHub({t:'req', k, from:TB_NAME, user:'testbot', dw:7, title:'Test Dummy', rank:null}); }
+// ---- fake duel server (same rules as the real one) with the bot on side 1 ----
+const _WS = window.WebSocket;
+window.WebSocket = function(url, p){ if (/\/ws\/duel\?id=test/.test(url)) return new LocalDuel(); return p ? new _WS(url, p) : new _WS(url); };
+Object.assign(window.WebSocket, {CONNECTING:0, OPEN:1, CLOSING:2, CLOSED:3});
+const LD_ROUND = 180, LD_WIN = 3, LD_BX = 14;
+class LocalDuel {
+  constructor(){ this.readyState = 0; tbSnap(); TB.duel = this; this.phase = 'setup'; this.mode = 'b'; this.bet = [null, tbBurger()]; this.acc = [false, false]; this.score = [0, 0]; this.carry = [-1, -1]; this.live = false;
+    this.p = [{x:-LD_BX + 3, z:0, f:0, stun:0, mustard:0}, {x:LD_BX - 3, z:0, f:-Math.PI/2, stun:0, mustard:0, lastSwing:0, lastSquirt:0}];
+    setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); this.out({t:'hello', side:0, phase:'setup'}); this.out({t:'look', side:1, look:{body:'casual', skin:0xa86a42, shirt:0xe0263f, pants:0x2a2a30, hatType:'cap', hat:0x2a2a30, hair:0x1a1210}, name:TB_NAME, title:'Test Dummy'}); this.state(); }, 60); }
+  out(o){ setTimeout(() => this.onmessage && this.readyState === 1 && this.onmessage({data:JSON.stringify(o)}), 0); }
+  close(){ if (this.readyState === 3) return; this.readyState = 3; clearInterval(this.ai); clearTimeout(this.timer); TB.duel = null; setTimeout(tbRestore, 300); }
+  state(){ this.out({t:'setup', mode:this.mode, myBet:this.bet[0], theirBet:this.bet[1], acc:{me:this.acc[0], them:this.acc[1]}, wait:0, opp:TB_NAME}); }
+  send(d){ if (d === 'ping') return this.out('pong'); let m; try { m = JSON.parse(d); } catch(e){ return; } const now = Date.now(), me = this.p[0], bot = this.p[1];
+    if (this.phase === 'setup'){ if (m.t === 'decline'){ this.phase = 'over'; this.out({t:'end', why:'You declined'}); return; }
+      if (m.t === 'mode'){ this.mode = m.m; this.acc = [false, false]; this.state(); return; }
+      if (m.t === 'bet'){ this.bet[0] = m.item; this.acc = [false, false]; this.state(); return; }
+      if (m.t === 'accept' && this.bet[0]){ this.acc[0] = true; this.state(); if (TB.mode === 'decline'){ setTimeout(() => { this.phase = 'over'; this.out({t:'end', why:'TestBot said DECLINE'}); }, 1500); return; }
+        setTimeout(() => { if (this.phase !== 'setup') return; this.acc[1] = true; this.phase = 'play'; this.score = [0, 0]; this.out({t:'start', mode:this.mode, bets:this.bet, names:[S.name, TB_NAME]}); setTimeout(() => { S.duelBet = null; }, 50); this.newRound(); this.ai = setInterval(() => this.botTick(), 100); }, 1500); }
+      return; }
+    if (this.phase === 'over'){ if (m.t === 'rematch'){ this.out({t:'remAsk', name:TB_NAME}); setTimeout(() => { this.phase = 'setup'; this.bet = [null, tbBurger()]; this.acc = [false, false]; this.carry = [-1, -1]; this.state(); }, 1200); } return; }
+    if (this.phase !== 'play') return;
+    if (m.t === 'leave') return this.finish(1, 'gave up');
+    if (m.t === 'p'){ me.x = +m.x || 0; me.z = +m.z || 0; me.f = +m.f || 0; if (this.carry[1] === 0 && this.live && Math.hypot(me.x + LD_BX, me.z) < 2.4) this.point(0); return; }
+    if (!this.live) return;
+    if (m.t === 'grab'){ if (this.carry[1] < 0 && now > me.stun && now > me.mustard && Math.hypot(me.x - LD_BX, me.z) < 2.6){ this.carry[1] = 0; this.out({t:'carry', who:0, carry:this.carry}); } return; }
+    if (m.t === 'swing') return this.swing(0);
+    if (m.t === 'squirt' && this.mode === 'bm') return this.squirt(0, +m.d || 0); }
+  swing(i){ const now = Date.now(), p = this.p[i], o = this.p[1 - i]; if (now < p.stun || now < p.mustard) return; this.out({t:'swing', side:i});
+    const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz), dot = d > 0 ? (dx*Math.sin(p.f) + dz*Math.cos(p.f))/d : 1;
+    if (d < 2.8 && dot > 0){ o.stun = now + 500; if (i === 0){ o.x += (d ? dx/d : 0)*2.2; o.z += (d ? dz/d : 0)*2.2; } const hit = {t:'hit', to:1 - i, kx:d ? dx/d : 0, kz:d ? dz/d : 0}; const c = this.carry.indexOf(1 - i); if (c >= 0){ this.carry[c] = -1; hit.drop = c; } hit.carry = this.carry; this.out(hit); } }
+  squirt(i, dir){ const p = this.p[i], sx = p.x, sz = p.z; this.out({t:'squirt', by:i, x:sx, z:sz, d:dir}); const vx = Math.sin(dir), vz = Math.cos(dir), o = this.p[1 - i], along = (o.x - sx)*vx + (o.z - sz)*vz;
+    if (along > 0 && along < 15.4) setTimeout(() => { if (!this.live) return; const a2 = (o.x - sx)*vx + (o.z - sz)*vz, s2 = Math.abs((o.x - sx)*vz - (o.z - sz)*vx);
+      if (a2 > -.5 && a2 < 16 && s2 < 1.1){ o.mustard = Date.now() + 2500; const c = this.carry.indexOf(1 - i); const msg = {t:'mustard', to:1 - i, dur:2.5}; if (c >= 0){ this.carry[c] = -1; msg.drop = c; } msg.carry = this.carry; this.out(msg); } }, along/14*1000); }
+  newRound(){ this.live = false; this.carry = [-1, -1]; this.p.forEach(p => { p.stun = 0; p.mustard = 0; }); this.p[1].x = LD_BX - 3; this.p[1].z = 0;
+    this.out({t:'round', score:this.score, n:this.score[0] + this.score[1] + 1, time:LD_ROUND}); clearTimeout(this.timer); this.timer = setTimeout(() => { if (this.phase !== 'play') return; this.live = true; this.out({t:'go', time:LD_ROUND}); this.timer = setTimeout(() => { if (this.live){ this.out({t:'timeup', score:this.score}); this.newRound(); } }, LD_ROUND*1000); }, 3500); }
+  point(i){ this.live = false; this.score[i]++; clearTimeout(this.timer); this.out({t:'point', who:i, score:this.score}); if (this.score[i] >= LD_WIN) setTimeout(() => this.finish(i, 'score'), 2500); else this.timer = setTimeout(() => this.newRound(), 2500); }
+  finish(w, why){ if (this.phase === 'over') return; this.phase = 'over'; this.live = false; clearInterval(this.ai); clearTimeout(this.timer); this.out({t:'over', winner:w, why, bets:this.bet, score:this.score}); }
+  // the bot's brain (pick how it plays in the TEST menu)
+  botTick(){ if (!this.live) return; const now = Date.now(), b = this.p[1], me = this.p[0], dt = .1; if (now < b.stun || now < b.mustard) return this.botSend(0);
+    let tx = b.x, tz = b.z, sp = 6.5; const mode = TB.mode, dMe = Math.hypot(me.x - b.x, me.z - b.z);
+    if (mode === 'still') return this.botSend(0);
+    if (mode === 'lose'){ tx = me.x + 6; tz = me.z + 4; sp = 3; }
+    else if (mode === 'runaway'){ tx = b.x + (b.x - me.x); tz = b.z + (b.z - me.z); }
+    else if (mode === 'aggressive' || this.carry[1] === 0 && (dMe < 9 || mode === 'win')){ tx = me.x; tz = me.z; }
+    else if (this.carry[0] === 1){ tx = LD_BX; tz = 0; }
+    else { tx = -LD_BX; tz = 0; }
+    const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
+    if (d > .4){ const step = Math.min(d, sp*dt*(mode === 'win' ? 1.25 : 1)); b.x += dx/d*step; b.z += dz/d*step; b.f = Math.atan2(dx, dz); }
+    b.x = Math.max(-LD_BX - 2, Math.min(LD_BX + 2, b.x)); b.z = Math.max(-9, Math.min(9, b.z));
+    for (const [cx, cz, r] of COVER){ const ex = b.x - cx, ez = b.z - cz, e = Math.hypot(ex, ez); if (e < r + .5 && e > 0){ b.x = cx + ex/e*(r + .5); b.z = cz + ez/e*(r + .5); } }  // no walking through the crates
+    if (this.carry[0] < 0 && Math.hypot(b.x + LD_BX, b.z) < 2.6 && mode !== 'lose'){ this.carry[0] = 1; this.out({t:'carry', who:1, carry:this.carry}); }
+    if (this.carry[0] === 1 && Math.hypot(b.x - LD_BX, b.z) < 2.4) this.point(1);
+    if (dMe < 2.6 && now - b.lastSwing > (mode === 'aggressive' ? 450 : 900) && mode !== 'lose'){ b.lastSwing = now; b.f = Math.atan2(me.x - b.x, me.z - b.z); this.swing(1); }
+    if (this.mode === 'bm' && (mode === 'squirt' || mode === 'aggressive' || Math.random() < .03) && now - b.lastSquirt > (mode === 'squirt' ? 900 : 3500) && dMe < 14){ b.lastSquirt = now; b.f = Math.atan2(me.x - b.x, me.z - b.z); this.squirt(1, b.f); }
+    this.botSend(d > .4 ? 3 : 0); }
+  botSend(a){ const b = this.p[1]; this.out({t:'p', side:1, x:b.x, z:b.z, y:0, f:b.f, a:a | (this.carry[0] === 1 ? 8 : 0)}); }
+}
+// ---- test every animation ----
+const TB_ANIMS = [
+  ['Rare burger reveal', () => rareReveal({id:luckPool('M')[0].id, lv:1, mut:'rainbow'}, 'TEST')], ['New ingredient catch', () => catchNew && catchNew(Object.keys(ING)[3])],
+  ['Burger crate', () => { tbSnap(); openCrate(CRATES[0], true); setTimeout(tbRestore, 11000); }], ['Galaxy crate', () => { tbSnap(); openCrate(CRATES[2], true); setTimeout(tbRestore, 11000); }], ['Jackpot', () => bigWin('JACKPOT!', '+1.00B coins')],
+  ['Party: disco', () => partyIntro('disco')], ['Message to everyone', () => showSay({by:S.name, text:'This is a test message'})], ['Warning', () => showWarn({c:1, msg:'Test warning', by:'Owner'})],
+  ['Kicked screen', () => showBig('KICKED', 'Test: you got kicked', '#ff5a5a')], ['Banner', () => banner('TEST BANNER: Admin abuse in 60s!')], ['Daily reward', () => bigWin('DAY 7', '+1.00M coins')]];
+PANELS.test = (b, t, tab='bots') => { if (!isOwner()){ closePanel(); return; } t.textContent = 'TEST (ONLY YOU)';
+  const opt = (k, list) => `<div>${list.map(([v, n]) => `<button class="hb ${TB[k] === v ? 'on' : ''}" data-tk="${k}" data-tv="${v}">${n}</button>`).join('')}</div>`;
+  let h = `<div class="tabs">${[['bots','BOTS'],['anims','ANIMATIONS'],['cut','CUTSCENES'],['world','WORLD']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-tt="${k}">${n}</button>`).join('')}</div><div class="sub">Only on your phone. Nobody sees it. Your save goes back to normal after every test.</div>`;
+  if (tab === 'bots') h += `<h3 class="o">TESTBOT SENDS YOU</h3><div class="center"><button class="btn o go" data-treq="duel">DUEL REQUEST</button> <button class="btn o go" data-treq="trade">TRADE REQUEST</button> <button class="btn o go" data-treq="friend">FRIEND REQUEST</button></div>
+    <h3 class="o">IN DUELS THE BOT</h3><div class="srow">${opt('mode', [['normal','PLAYS NORMAL'],['aggressive','ATTACKS YOU'],['squirt','SPAMS MUSTARD'],['runaway','RUNS AWAY'],['still','STANDS STILL'],['lose','LETS YOU WIN'],['win','TRIES TO WIN'],['decline','SAYS DECLINE']])}</div>
+    <h3 class="o">IN TRADES THE BOT</h3><div class="srow"><b>OFFERS</b>${opt('trade', [['fair','1 BURGER'],['greedy','2 WHEN YOU OFFER'],['nothing','NOTHING'],['scam','1 COIN (SCAM)']])}</div><div class="srow"><b>ACCEPTS</b>${opt('accept', [['fast','FAST'],['slow','SLOW'],['never','NEVER'],['cancel','CANCELS']])}</div>`;
+  if (tab === 'anims') h += `<div class="lgrid">${TB_ANIMS.map(([n], i) => `<button class="lc" data-ta="${i}"><b>${n}</b></button>`).join('')}</div><h3 class="o">EMOTES</h3><div class="lgrid">${EMOTES.map(e => `<button class="lc" data-te="${e.id}"><b>${e.n}</b></button>`).join('')}${AFKS.map(a => `<button class="lc" data-te="afk_${a.id}"><b>AFK ${a.n}</b></button>`).join('')}</div>`;
+  if (tab === 'cut') h += typeof CUTS === 'object' ? `<div class="lgrid">${Object.keys(CUTS).map(k => `<button class="lc" data-tc="${k}"><b>${CUTS[k].n}</b></button>`).join('')}</div>` : '<div class="empty">Cutscenes coming</div>';
+  if (tab === 'world') h += `<div class="lgrid">${WEATHER.map(w => `<button class="lc" data-tw="${w.id}"><b>${w.n}</b><small>weather</small></button>`).join('')}${PARTIES.map(p => `<button class="lc" data-tp="${p.id}"><b>${p.n}</b><small>party (30s, only you)</small></button>`).join('')}</div>`;
+  b.innerHTML = h;
+  b.querySelectorAll('[data-tt]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.test(b, t, x.dataset.tt); });
+  b.querySelectorAll('[data-tk]').forEach(x => x.onclick = () => { TB[x.dataset.tk] = x.dataset.tv; sfx('click', .5); PANELS.test(b, t, tab); });
+  b.querySelectorAll('[data-treq]').forEach(x => x.onclick = () => tbRequest(x.dataset.treq));
+  b.querySelectorAll('[data-ta]').forEach(x => x.onclick = () => { closePanel(); try { TB_ANIMS[+x.dataset.ta][1](); } catch(e){ toast('Test failed: ' + e.message, '#ff8a8a', 5); } });
+  b.querySelectorAll('[data-te]').forEach(x => x.onclick = () => { closePanel(); startEmote(W.player, x.dataset.te); });
+  b.querySelectorAll('[data-tc]').forEach(x => x.onclick = () => { closePanel(); playCut(x.dataset.tc, true); });
+  b.querySelectorAll('[data-tw]').forEach(x => x.onclick = () => { closePanel(); if (typeof startWeather === 'function') startWeather(x.dataset.tw); else toast('No weather starter', '#ff8a8a'); });
+  b.querySelectorAll('[data-tp]').forEach(x => x.onclick = () => { closePanel(); const was = NET.abuse; NET.abuse = {start:Date.now() - 1, end:Date.now() + 30000}; partyStart(x.dataset.tp, 30); setTimeout(() => { NET.abuse = was; }, 30500); }); };
+
+// ================= COOK BURGERS: ADMIN BOOK (owner only) - everything in the game, page by page, real page flips =================
+// Built from the game's own lists every time it opens, so new burgers / pets / quests show up by themselves.
+const AB = {i:0, pages:null, busy:false};
+function abZone(b){ return b.ing.length ? Math.max(...b.ing.map(i => (ING[i] || {z:0}).z)) : -1; }
+function abPct(w, all){ return (w/all*100).toFixed(w/all < .01 ? 2 : 1) + '%'; }
+function abRow(a, b, c){ return `<div class="abr"><b>${a}</b><span>${b}</span>${c !== undefined ? `<i>${c}</i>` : ''}</div>`; }
+function abPages(){
+  const P = [], pg = (t, h, k) => P.push({t, h, k});
+  const rarW = Object.values(RAR).reduce((a, r) => a + r.w, 0);
+  // ---- secrets first (the stuff that's easy to forget) ----
+  pg('SECRETS', `<div class="abnote">Things nobody is told about. Only you know these.</div>` +
+    abRow('MOONWALK', 'Run, jump, then pull back the other way while in the air. You moonwalk for 5 seconds when you land (also works in duels).') +
+    abRow('SPIN GLITCH', 'Stand on top of the dice table when the dice lands. You get launched and spin.') +
+    abRow('LONG NECK', 'Every time you go through a zone portal: 3% chance your neck stretches for 45 seconds.') +
+    abRow('GIANT BURGER', 'Every time a burger lands on your shelf: 2% chance it blows up huge, then pops back. Does nothing else.') +
+    abRow('ETERNAL CORE', 'Only on SATURDAYS (eclipse) in Glitch World: 4% chance a glowing core runs around. Catch it.') +
+    abRow('OWNER BURGER', 'Only the owner can make or gift it. Nobody can trade it, win it or roll it.'), 'sec');
+  pg('SECRET BURGERS', `<div class="abnote"><span class="abtag" style="background:${RAR.S.col}">Secret</span> ${fmt(RAR.S.inc)} coins a second. Merge only: put these two burgers together (any level).</div>` + SECRETS.map(s => abRow(s.n, s.look.secret.map(id => (BID[id] ? BID[id].n : (ING[id] ? ING[id].n : id))).join(' + '))).join(''), 'sec');
+  pg('ETERNAL STACK', `<div class="abnote">The best burger in the game.</div>` + abRow('YOU NEED', ETERNAL_NEEDS.map(id => BID[id].n + ' (level ' + MAXLV + ')').join(', ')) + abRow('PLUS', '1 Eternal Core + the Rainbow Pot') + abRow('GIVES', fmt(RAR.X.inc) + ' coins a second, more with every layer'), 'sec');
+  // ---- burgers ----
+  const order = ['C','R','E','L','M','A','X','O'];  // Secret ones have their own page up top
+  for (const r of order){ const list = B.filter(b => b.r === r); for (let i = 0; i < list.length; i += 9)
+    pg(RAR[r].name.toUpperCase() + ' BURGERS' + (list.length > 9 ? ' ' + (i/9 + 1) : ''), `<div class="abnote"><span class="abtag" style="background:${RAR[r].col}">${RAR[r].name}</span> ${fmt(RAR[r].inc)} coins a second at level 1 (x2.5 every level)${RAR[r].w ? ' · roll chance ' + abPct(RAR[r].w, rarW) : ''}</div>` +
+      list.slice(i, i + 9).map(b => abRow(b.n + (b.look.ev ? ' (EVENT)' : ''), b.ing.length ? b.ing.map(x => ING[x] ? ING[x].n : x).join(', ') : (b.look.secret ? 'merge only' : 'special'), abZone(b) >= 0 ? ZONES[abZone(b)].n : '')).join(''), 'bur'); }
+  // ---- mutations + weather ----
+  const ww = WEATHER.reduce((a, w) => a + w.w, 0);
+  pg('MUTATIONS', MUTS.map(m => abRow(`<span style="color:${m.col}">${m.n}</span>`, 'x' + m.x + ' coins', m.w ? 'weather: ' + (WEATHER.find(w => w.id === m.w) || {n:m.w}).n : '')).join(''), 'mut');
+  pg('WEATHER', `<div class="abnote">Weather lasts 60 seconds. Burgers cooked in it can get its mutation.</div>` + WEATHER.map(w => abRow(w.n, 'gives ' + ((MUTS.find(m => m.id === w.mut) || {}).n || '-'), abPct(w.w, ww))).join(''), 'mut');
+  pg('POTS + DICE', POTS.map(p => abRow(p.n, p.info, fmt(p.price))).join('') + '<div class="abgap"></div>' + DICE.map(d => abRow(d.n, d.cd + 's wait, x' + d.boost + ' luck', fmt(d.price))).join(''), 'mut');
+  // ---- zones + ingredients ----
+  pg('ZONES', ZONES.map((z, i) => abRow(z.n, Object.keys(ING).filter(k => ING[k].z === i && k !== 'core').map(k => ING[k].n).join(', ') || '-', z.rebirth ? 'REBIRTH' : fmt(z.price))).join(''), 'zon');
+  // ---- luck ----
+  pg('CRATES', `<div class="abnote">Cost = your luck base x the number. Luck base = your coins a second x 60 (at least 100).</div>` + CRATES.map(c => abRow(c.n + ' (x' + c.k + ')', Object.entries(c.w).map(([r, w]) => RAR[r].name + ' ' + w + '%').join(', '), c.mut ? 'mutation ' + c.mut*100 + '%' : '')).join(''), 'luk');
+  const sw = SLOT.reduce((a, s) => a + s.w, 0);
+  pg('SLOTS + WHEEL', `<div class="abnote">Slots: 3 the same = the win below. Only the first 2 the same = x1.5. Pays back about 97.5% (the game wins a tiny bit).</div>` + SLOT.map(s => abRow(RAR[s.r].name, 'x' + s.x, abPct(s.w, sw))).join('') +
+    '<div class="abgap"></div><div class="abnote">Wheel: 1 free spin a day, then 8x luck base.</div>' + (() => { const g = wheelSegs(), t = g.reduce((a, s) => a + s.w, 0); return g.map(s => abRow(s.n, s.crate ? 'crate' : s.ginger ? 'gingerbread burger' : s.jack ? '100x luck base' : 'coins', abPct(s.w, t))).join(''); })(), 'luk');
+  // ---- daily ----
+  pg('DAILY + QUESTS', DAILY.map((d, i) => abRow('DAY ' + (i + 1), d.n + (d.k ? ' (x' + d.k + ' luck base)' : ''))).join('') + '<div class="abgap"></div><div class="abnote">3 quests a day (same for everyone that day). All 3 = a free GOLDEN CRATE.</div>' +
+    QUESTS.map(q => abRow(q.n.replace('{n}', q.ns.join(' / ')), 'x' + q.k + ' luck base')).join(''), 'day');
+  pg('PETS', `<div class="abnote">Pets follow you and copy your emotes.</div>` + PETS.filter(p => p.id !== 'none').map(p => abRow(p.n, p.ev ? 'EVENT (free while it is on)' : p.how || 'shop', p.price ? fmt(p.price) : 'free')).join(''), 'day');
+  // ---- looks ----
+  for (const slot of ['hat','face','back']) pg('LOCKER: ' + slot.toUpperCase() + 'S', COS[slot].filter(x => x.id !== 'none').map(x => abRow(x.n, x.ev ? 'EVENT' : x.price ? 'shop' : 'free', x.price ? fmt(x.price) : '')).join(''), 'loo');
+  pg('EMOTES + AFK', EMOTES.map(e => abRow(e.n, e.price ? 'shop' : 'free', e.price ? fmt(e.price) : '')).join('') + '<div class="abgap"></div>' + AFKS.map(a => abRow('AFK: ' + a.n, a.price ? 'shop' : 'free', a.price ? fmt(a.price) : '')).join(''), 'loo');
+  pg('TITLES', TITLES.map(t => abRow(t.id, t.how)).join(''), 'loo');
+  // ---- owner stuff ----
+  pg('PARTY EVENTS', `<div class="abnote">Only during ADMIN ABUSE (or press one in the admin panel SERVER tab while abuse is on).</div>` + PARTIES.map(p => abRow(p.n, p.info)).join(''), 'own');
+  pg('ADMIN COMMANDS', `<div class="abnote">Type these in the COMMANDS tab.</div>` + [
+    ['/give name burger [mutation] [level] [count]', 'gift a burger'], ['/coins name 1000', 'gift coins'], ['/giveall burger', 'everyone online gets it'], ['/warn name message', 'warning pop up'],
+    ['/kick name', 'kick from the server'], ['/ban name', 'ban forever'], ['/tempban name minutes', 'ban for a while'], ['/unban name', 'take a ban back'], ['/abuse wait minutes', 'start admin abuse (wait 0 = now)'],
+    ['/notice minutes', 'tell everyone the game restarts soon'], ['/shutdown room', 'close a server'], ['/role name admin|mod|none', 'make someone admin or mod'], ['/list', 'everyone online']].map(([a, b]) => abRow(a, b)).join(''), 'own');
+  pg('RULES THE GAME DOES BY ITSELF', abRow('AFK KICK', 'Not moving for 20 minutes = kicked from the server (a warning comes first).') + abRow('BAD WORDS', 'Bad names and display names are blocked when you make an account.') +
+    abRow('LEFT A DUEL', 'Closing the app or no internet for 30 seconds in a fight = you lose your bet burger.') + abRow('CLOUD SAVE', 'Every 45 seconds and when you leave the app. On a new phone the save with more play time wins.') +
+    abRow('BURGER OF THE DAY', 'One burger a day gives x3 coins.') + abRow('TEST MENU', 'Bots, every animation, every cutscene. Only you. Your save goes back after every test.'), 'own');
+  return P; }
+const AB_TABS = [['sec','SECRETS'],['bur','BURGERS'],['mut','MUTATIONS'],['zon','ZONES'],['luk','LUCK'],['day','DAILY'],['loo','LOOKS'],['own','OWNER']];
+function openBook(){ if (!isOwner()) return; closePanel(); AB.pages = abPages(); AB.i = 0; AB.busy = false;
+  const e = document.createElement('div'); e.id = 'abook'; e.innerHTML = `<div class="abwrap"><div class="abcover" id="abcover"><div class="abc1">${icon('abook')}</div><div class="o abc2">ADMIN BOOK</div><div class="abc3">COOK BURGERS · ONLY ${String(S.name).replace(/[<>&"]/g, '').toUpperCase()}</div><div class="abc4">tap to open</div></div>
+    <div class="abpage" id="abpage"></div></div><div class="abtabs">${AB_TABS.map(([k, n]) => `<button data-abt="${k}">${n}</button>`).join('')}</div>
+    <div class="abnav"><button id="abprev" class="o">&lt;</button><span id="abnum" class="o"></span><button id="abnext" class="o">&gt;</button></div><button id="abx" class="o">X</button>`;
+  document.body.appendChild(e); sfx('paper', .8);
+  const cover = $('#abcover'); cover.onclick = () => { if (cover.classList.contains('open')) return; cover.classList.add('open'); sfx('paper', .9, .8); abDraw(); setTimeout(() => cover.style.display = 'none', 900); };
+  $('#abx').onclick = () => { sfx('paper', .6); e.classList.add('out'); setTimeout(() => e.remove(), 350); };
+  $('#abprev').onclick = () => abFlip(-1); $('#abnext').onclick = () => abFlip(1);
+  e.querySelectorAll('[data-abt]').forEach(x => x.onclick = () => { const i = AB.pages.findIndex(p => p.k === x.dataset.abt); if (i >= 0 && i !== AB.i){ cover.click(); abFlip(i - AB.i); } });
+  let sx = null; e.addEventListener('touchstart', ev => { sx = ev.touches[0].clientX; }, {passive:true});
+  e.addEventListener('touchend', ev => { if (sx === null) return; const dx = ev.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 50 && cover.classList.contains('open')) abFlip(dx < 0 ? 1 : -1); }, {passive:true});
+  abDraw(); }
+function abHtml(i){ const p = AB.pages[i]; return `<div class="abh o">${p.t}</div><div class="abb">${p.h}</div><div class="abfoot">${i + 1} / ${AB.pages.length}</div>`; }
+function abDraw(){ const pg = $('#abpage'); if (!pg) return; pg.innerHTML = abHtml(AB.i); pg.scrollTop = 0; $('#abnum').textContent = (AB.i + 1) + ' / ' + AB.pages.length;
+  const k = AB.pages[AB.i].k; document.querySelectorAll('[data-abt]').forEach(x => x.classList.toggle('on', x.dataset.abt === k)); }
+// page flip: the old page turns over like paper on top of the new one
+function abFlip(d){ const to = Math.max(0, Math.min(AB.pages.length - 1, AB.i + d)); if (to === AB.i || AB.busy) return; AB.busy = true; const pg = $('#abpage'), old = AB.i;
+  const leaf = document.createElement('div'); leaf.className = 'abpage ableaf ' + (d > 0 ? 'fwd' : 'back');
+  leaf.innerHTML = abHtml(d > 0 ? old : to); pg.parentNode.appendChild(leaf); sfx('paper', .7, .9 + Math.random()*.25);
+  if (d > 0){ AB.i = to; abDraw(); } else leaf.style.transform = 'rotateY(-178deg)';
+  requestAnimationFrame(() => requestAnimationFrame(() => { leaf.classList.add('go'); }));
+  let done = false; const end = () => { if (done) return; done = true; if (d < 0){ AB.i = to; abDraw(); } leaf.remove(); AB.busy = false; };
+  leaf.addEventListener('transitionend', e => { if (e.propertyName === 'transform') end(); }); setTimeout(end, 2500); }  // waits for the page to really finish turning
 
 // ================= COOK BURGERS: screens, buttons, panels =================
 const UI = {panel:null, sel:[], sniff:0};
