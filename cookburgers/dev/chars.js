@@ -52,7 +52,7 @@ function applyLook(g, look){
   c('Shirt', look.shirt ?? 0x2a6ad0); c('Pants', look.pants ?? 0x3a2a5a);
   if (u.body === 'chef'){ c('Clothes', look.shirt === 0x2a6ad0 || look.shirt === undefined ? 0xffffff : look.shirt); c('DarkClothes', look.pants ?? 0xf4f4f4); c('Band', look.hat ?? 0xd8261a); }
   c('Belt', 0x3a2416);
-  if (M.Face){ M.Face.color.setHex(0xffffff); M.Face.emissive = new THREE.Color(0x222222); }
+  if (M.Face){ const white = look.eyes === 'white'; M.Face.color.setHex(white ? 0xffffff : 0x1c1410); M.Face.emissive = new THREE.Color(white ? 0x222222 : 0); M.Face.roughness = white ? .6 : .35; } // eyes: dark (default) or white, picked in the Locker
   // hat
   if (u.hat){ u.headAnchor.remove(u.hat); u.hat = null; }
   const ht = look.hatType || 'none';
@@ -113,8 +113,8 @@ function bendBone(g, name, axis, ang){ const u = g.userData, b = u.bones[name]; 
 // leg reach: foot goes to [x,y,z] (his own space, model units before scale), knee points toward pole. Works with the floor-pinned feet (fixFeet puts them on the shin after)
 const _aq = new THREE.Quaternion();
 function aimVec(bone, lv, wdir){ bone.parent.getWorldQuaternion(_aq).invert(); bone.quaternion.copy(_aq.multiply(new THREE.Quaternion().setFromUnitVectors(lv.clone().normalize(), wdir.clone().normalize()))); bone.updateMatrixWorld(true); }
-function legIK(g, s, f, p){ const u = g.userData, b = u.bones, up = b['UpperLeg' + s], lo = b['LowerLeg' + s], F = u.foot[s]; if (!F) return; u.legs = 1; u.model.updateMatrixWorld(true);
-  const MP = (x, y, z) => u.model.localToWorld(new THREE.Vector3(x, y, z).divideScalar(CH.scale)), o = MP(0, 0, 0);
+function legIK(g, s, f, p, ground){ const u = g.userData, b = u.bones, up = b['UpperLeg' + s], lo = b['LowerLeg' + s], F = u.foot[s]; if (!F) return; u.legs = 1; u.model.updateMatrixWorld(true);
+  const MP = ground ? (x, y, z) => g.localToWorld(new THREE.Vector3(x, y, z)) : (x, y, z) => u.model.localToWorld(new THREE.Vector3(x, y, z).divideScalar(CH.scale)), o = MP(0, 0, 0);
   const kl = lo.position.clone(), a = up.getWorldPosition(new THREE.Vector3()), l1 = kl.length()*up.getWorldScale(new THREE.Vector3()).x, l2 = F.off.length();
   const tgt = MP(...f), d = tgt.clone().sub(a), dist = Math.min(d.length(), (l1 + l2)*.999); d.normalize();
   const ang = Math.acos(Math.max(-1, Math.min(1, (l1*l1 + dist*dist - l2*l2)/(2*l1*dist)))), pole = MP(...p).sub(o).normalize();
@@ -157,27 +157,32 @@ function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote =
 // the L: index finger up + thumb out, on the right fist (only shows during Take the L)
 function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .3, 4, 10), m); idx.position.set(0, .24, .05); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.056, .2, 4, 10), m); th.rotation.z = Math.PI/2; th.position.set(-.17, .05, .05); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }
 const ss = t => t*t*(3 - 2*t);
-// keys: [time 0..1, {y, rz, ry, x, R:[hand x,y,z, pole x,y,z], L:[...], LL:[turn, out, fwd, knee], LR:[...]}]
-const LEG0 = {L:[0, .03, 0, .04], R:[0, -.03, 0, .04]};
+// keys: [time 0..1, {y, x, rz, ry, R:[hand x,y,z, elbow x,y,z], L:[...], LL:[foot x,y,z, knee x,y,z], LR:[...]}]. Feet are on the real floor (stay planted when the body moves)
+const EMO_FT = {L:[.15, 0, .03, 0, 0, 1], R:[-.15, 0, .03, 0, 0, 1]};
 function playKeys(g, keys, ph){ const u = g.userData, m = u.model; let i = 0; while (i < keys.length - 2 && ph > keys[i + 1][0]) i++;
   const [t0, A] = keys[i], [t1, B] = keys[i + 1], q = ss(Math.min(1, Math.max(0, (ph - t0)/(t1 - t0)))), L = (a, b) => (a ?? 0) + ((b ?? 0) - (a ?? 0))*q, LV = (a, b, d) => (a || d).map((x, n) => x + ((b || d)[n] - x)*q);
   m.position.y = L(A.y, B.y); m.position.x = L(A.x, B.x); m.rotation.z = L(A.rz, B.rz); m.rotation.y = L(A.ry, B.ry);
-  if (A.R || B.R){ const v = LV(A.R, B.R, A.R || B.R); armTo(g, 'R', v[0], v[1], v[2], v[3], v[4], v[5]); }
-  if (A.L || B.L){ const v = LV(A.L, B.L, A.L || B.L); armTo(g, 'L', v[0], v[1], v[2], v[3], v[4], v[5]); }
-  for (const [s, k] of [['L', 'LL'], ['R', 'LR']]){ if (!A[k] && !B[k]) continue; const v = LV(A[k], B[k], LEG0[s]); poseBone(g, 'UpperLeg' + s, [[[0, 1, 0], v[0]], [[0, 0, 1], v[1]], [[1, 0, 0], v[2]]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], v[3]); } }
+  if (A.R || B.R){ const v = LV(A.R, B.R, A.R || B.R); armTo(g, 'R', v[0], v[1] + m.position.y, v[2], v[3], v[4], v[5]); }
+  if (A.L || B.L){ const v = LV(A.L, B.L, A.L || B.L); armTo(g, 'L', v[0], v[1] + m.position.y, v[2], v[3], v[4], v[5]); }
+  for (const [s, k] of [['L', 'LL'], ['R', 'LR']]){ const v = LV(A[k], B[k], EMO_FT[s]); legIK(g, s, v.slice(0, 3), v.slice(3), true); } }
 // the moves (copied from the real emotes, frame by frame)
 const MOVES = {
-  // floss: straight arms swing side to side, one in front of the hips + one behind, hips go the other way. 0.64s
-  floss: (() => { const side = (s, rFront) => ({x:-s*.08, rz:s*.05, R:[s*.55, .98, rFront ? .32 : -.3, 0, -1, 0], L:[s*.55, .98, rFront ? -.3 : .32, 0, -1, 0], LL:[0, .05 - s*.03, 0, .1], LR:[0, -.05 - s*.03, 0, .1]});
+  // floss: straight arms swing side to side at the chest, one in front + one behind, hips go the other way, feet planted, knees soft. 0.48s
+  floss: (() => { const side = (s, rFront) => ({x:-s*.09, y:-.05, rz:s*.05, R:[s*.55, .98, rFront ? .32 : -.3, 0, -1, 0], L:[s*.55, .98, rFront ? -.3 : .32, 0, -1, 0], LL:[.17, 0, .02, 0, .2, 1], LR:[-.17, 0, .02, 0, .2, 1]});
     return [[0, side(1, true)], [.5, side(-1, false)], [1, side(1, true)]]; })(),
-  // default dance: arms swing across the chest + knee pops, then arms down + side steps. 1.6s
-  default: (() => { const chest = (s) => ({y:-.03, ry:s*.12, R:[s*.25, 1.12, .5, 0, -1, -.4], L:[s*.25, 1.02, .46, 0, -1, -.4]}); const kn = (s) => s > 0 ? {LL:[0, .1, -.9, 1.5]} : {LR:[0, -.1, -.9, 1.5]};
-    return [[0, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})], [.12, Object.assign(chest(-1), kn(1), {y:.05})], [.25, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})], [.37, Object.assign(chest(-1), kn(-1), {y:.05})], [.5, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})],
-      [.62, {x:.12, rz:-.05, R:[-.32, .85, .22, 0, -1, -.3], L:[.3, .82, -.12, 0, -1, -.3], LL:[0, .22, -.15, .35], LR:[0, -.04, 0, .05]}], [.75, {x:-.12, rz:.05, R:[-.3, .82, -.12, 0, -1, -.3], L:[.32, .85, .22, 0, -1, -.3], LL:[0, .04, 0, .05], LR:[0, -.22, -.15, .35]}],
-      [.87, {x:.12, rz:-.05, R:[-.32, .85, .22, 0, -1, -.3], L:[.3, .82, -.12, 0, -1, -.3], LL:[0, .22, -.15, .35], LR:[0, -.04, 0, .05]}], [1, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})]]; })(),
-  // electro shuffle: hands up by the head shaking + knee pops, then arms pump low + feet slide out and in. 2s
-  electro: (() => { const up = (s) => ({y:.02, R:[-.5 + s*.06, 2.45, .05, -1, 0, 0], L:[.5 + s*.06, 2.45, .05, 1, 0, 0]}); const pop = (s) => s > 0 ? {LL:[0, .12, -.6, 1.1], LR:LEG0.R} : {LL:LEG0.L, LR:[0, -.12, -.6, 1.1]};
-    const low = (s) => ({y:-.06, R:[-.32, .92 + s*.12, .22, 0, -1, -.5], L:[.32, .92 - s*.12, .22, 0, -1, -.5]}); const slide = (o) => ({LL:[o ? .5 : 0, o ? .38 : .05, 0, .2], LR:[o ? -.5 : 0, o ? -.38 : -.05, 0, .2]});
+  // default dance: fists swing across the chest + knee lifts (little hop), then arms swing low + side steps out and back. 1.6s
+  default: (() => { const chest = (s) => ({y:-.03, ry:s*.12, R:[s*.25, 1.12, .5, 0, -1, -.4], L:[s*.25, 1.02, .46, 0, -1, -.4]});
+    const knee = (s) => s > 0 ? {y:.06, LL:[.13, .34, .2, 0, .4, 1], LR:[-.15, 0, .03, 0, .2, 1]} : {y:.06, LR:[-.13, .34, .2, 0, .4, 1], LL:[.15, 0, .03, 0, .2, 1]};
+    const dn = {LL:[.15, 0, .03, 0, .2, 1], LR:[-.15, 0, .03, 0, .2, 1]};
+    const step = (s) => ({x:s*.1, y:-.04, rz:-s*.05, R:s > 0 ? [-.32, .85, .22, 0, -1, -.3] : [-.3, .82, -.12, 0, -1, -.3], L:s > 0 ? [.3, .82, -.12, 0, -1, -.3] : [.32, .85, .22, 0, -1, -.3],
+      LL:s > 0 ? [.36, .05, .02, 1, .3, .6] : [.17, 0, .03, 0, .2, 1], LR:s > 0 ? [-.17, 0, .03, 0, .2, 1] : [-.36, .05, .02, -1, .3, .6]});
+    return [[0, Object.assign(chest(1), dn)], [.12, Object.assign(chest(-1), knee(1))], [.25, Object.assign(chest(1), dn)], [.37, Object.assign(chest(-1), knee(-1))], [.5, Object.assign(chest(1), dn)],
+      [.62, step(1)], [.75, step(-1)], [.87, step(1)], [1, Object.assign(chest(1), dn)]]; })(),
+  // electro shuffle: arms thrown up in a wide V waving + knee pops, then arms pump low + feet slide out and in. 2s
+  electro: (() => { const up = (s) => ({y:-.03, R:[-.72 + s*.05, 1.74 + s*.06, .14, -1, 0, -.2], L:[.72 + s*.05, 1.74 - s*.06, .14, 1, 0, -.2]});
+    const pop = (s) => s > 0 ? {LL:[.15, .1, .1, 0, .2, 1], LR:[-.15, 0, .03, 0, .2, 1]} : {LL:[.15, 0, .03, 0, .2, 1], LR:[-.15, .1, .1, 0, .2, 1]};
+    const low = (s) => ({y:-.07, R:[-.32, .92 + s*.12, .22, 0, -1, -.5], L:[.32, .92 - s*.12, .22, 0, -1, -.5]});
+    const slide = (o) => o ? {LL:[.34, 0, .06, 1, .2, .8], LR:[-.34, 0, .06, -1, .2, .8]} : {LL:[.1, 0, .03, 0, .2, 1], LR:[-.1, 0, .03, 0, .2, 1]};
     return [[0, Object.assign(up(1), pop(1))], [.1, Object.assign(up(-1), pop(-1))], [.2, Object.assign(up(1), pop(1))], [.3, Object.assign(up(-1), pop(-1))], [.4, Object.assign(up(1), pop(1))],
       [.5, Object.assign(low(1), slide(true))], [.6, Object.assign(low(-1), slide(false))], [.7, Object.assign(low(1), slide(true))], [.8, Object.assign(low(-1), slide(false))], [.9, Object.assign(low(1), slide(true))], [1, Object.assign(up(1), pop(1))]]; })(),
 };

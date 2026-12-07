@@ -4835,7 +4835,7 @@ function applyLook(g, look){
   c('Shirt', look.shirt ?? 0x2a6ad0); c('Pants', look.pants ?? 0x3a2a5a);
   if (u.body === 'chef'){ c('Clothes', look.shirt === 0x2a6ad0 || look.shirt === undefined ? 0xffffff : look.shirt); c('DarkClothes', look.pants ?? 0xf4f4f4); c('Band', look.hat ?? 0xd8261a); }
   c('Belt', 0x3a2416);
-  if (M.Face){ M.Face.color.setHex(0xffffff); M.Face.emissive = new THREE.Color(0x222222); }
+  if (M.Face){ const white = look.eyes === 'white'; M.Face.color.setHex(white ? 0xffffff : 0x1c1410); M.Face.emissive = new THREE.Color(white ? 0x222222 : 0); M.Face.roughness = white ? .6 : .35; } // eyes: dark (default) or white, picked in the Locker
   // hat
   if (u.hat){ u.headAnchor.remove(u.hat); u.hat = null; }
   const ht = look.hatType || 'none';
@@ -4896,8 +4896,8 @@ function bendBone(g, name, axis, ang){ const u = g.userData, b = u.bones[name]; 
 // leg reach: foot goes to [x,y,z] (his own space, model units before scale), knee points toward pole. Works with the floor-pinned feet (fixFeet puts them on the shin after)
 const _aq = new THREE.Quaternion();
 function aimVec(bone, lv, wdir){ bone.parent.getWorldQuaternion(_aq).invert(); bone.quaternion.copy(_aq.multiply(new THREE.Quaternion().setFromUnitVectors(lv.clone().normalize(), wdir.clone().normalize()))); bone.updateMatrixWorld(true); }
-function legIK(g, s, f, p){ const u = g.userData, b = u.bones, up = b['UpperLeg' + s], lo = b['LowerLeg' + s], F = u.foot[s]; if (!F) return; u.legs = 1; u.model.updateMatrixWorld(true);
-  const MP = (x, y, z) => u.model.localToWorld(new THREE.Vector3(x, y, z).divideScalar(CH.scale)), o = MP(0, 0, 0);
+function legIK(g, s, f, p, ground){ const u = g.userData, b = u.bones, up = b['UpperLeg' + s], lo = b['LowerLeg' + s], F = u.foot[s]; if (!F) return; u.legs = 1; u.model.updateMatrixWorld(true);
+  const MP = ground ? (x, y, z) => g.localToWorld(new THREE.Vector3(x, y, z)) : (x, y, z) => u.model.localToWorld(new THREE.Vector3(x, y, z).divideScalar(CH.scale)), o = MP(0, 0, 0);
   const kl = lo.position.clone(), a = up.getWorldPosition(new THREE.Vector3()), l1 = kl.length()*up.getWorldScale(new THREE.Vector3()).x, l2 = F.off.length();
   const tgt = MP(...f), d = tgt.clone().sub(a), dist = Math.min(d.length(), (l1 + l2)*.999); d.normalize();
   const ang = Math.acos(Math.max(-1, Math.min(1, (l1*l1 + dist*dist - l2*l2)/(2*l1*dist)))), pole = MP(...p).sub(o).normalize();
@@ -4940,27 +4940,32 @@ function stopEmote(g){ const u = g.userData; if (!u.emote) return; if (u.emote =
 // the L: index finger up + thumb out, on the right fist (only shows during Take the L)
 function addLHand(g){ const u = g.userData; if (!u.lhand){ const k = 1/CH.scale, m = u.mats.Skin, h = new THREE.Group(); const idx = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .3, 4, 10), m); idx.position.set(0, .24, .05); h.add(idx); const th = new THREE.Mesh(new THREE.CapsuleGeometry(.056, .2, 4, 10), m); th.rotation.z = Math.PI/2; th.position.set(-.17, .05, .05); h.add(th); h.scale.setScalar(k); u.bones.FistR.add(h); u.lhand = h; } u.lhand.visible = true; }
 const ss = t => t*t*(3 - 2*t);
-// keys: [time 0..1, {y, rz, ry, x, R:[hand x,y,z, pole x,y,z], L:[...], LL:[turn, out, fwd, knee], LR:[...]}]
-const LEG0 = {L:[0, .03, 0, .04], R:[0, -.03, 0, .04]};
+// keys: [time 0..1, {y, x, rz, ry, R:[hand x,y,z, elbow x,y,z], L:[...], LL:[foot x,y,z, knee x,y,z], LR:[...]}]. Feet are on the real floor (stay planted when the body moves)
+const EMO_FT = {L:[.15, 0, .03, 0, 0, 1], R:[-.15, 0, .03, 0, 0, 1]};
 function playKeys(g, keys, ph){ const u = g.userData, m = u.model; let i = 0; while (i < keys.length - 2 && ph > keys[i + 1][0]) i++;
   const [t0, A] = keys[i], [t1, B] = keys[i + 1], q = ss(Math.min(1, Math.max(0, (ph - t0)/(t1 - t0)))), L = (a, b) => (a ?? 0) + ((b ?? 0) - (a ?? 0))*q, LV = (a, b, d) => (a || d).map((x, n) => x + ((b || d)[n] - x)*q);
   m.position.y = L(A.y, B.y); m.position.x = L(A.x, B.x); m.rotation.z = L(A.rz, B.rz); m.rotation.y = L(A.ry, B.ry);
-  if (A.R || B.R){ const v = LV(A.R, B.R, A.R || B.R); armTo(g, 'R', v[0], v[1], v[2], v[3], v[4], v[5]); }
-  if (A.L || B.L){ const v = LV(A.L, B.L, A.L || B.L); armTo(g, 'L', v[0], v[1], v[2], v[3], v[4], v[5]); }
-  for (const [s, k] of [['L', 'LL'], ['R', 'LR']]){ if (!A[k] && !B[k]) continue; const v = LV(A[k], B[k], LEG0[s]); poseBone(g, 'UpperLeg' + s, [[[0, 1, 0], v[0]], [[0, 0, 1], v[1]], [[1, 0, 0], v[2]]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], v[3]); } }
+  if (A.R || B.R){ const v = LV(A.R, B.R, A.R || B.R); armTo(g, 'R', v[0], v[1] + m.position.y, v[2], v[3], v[4], v[5]); }
+  if (A.L || B.L){ const v = LV(A.L, B.L, A.L || B.L); armTo(g, 'L', v[0], v[1] + m.position.y, v[2], v[3], v[4], v[5]); }
+  for (const [s, k] of [['L', 'LL'], ['R', 'LR']]){ const v = LV(A[k], B[k], EMO_FT[s]); legIK(g, s, v.slice(0, 3), v.slice(3), true); } }
 // the moves (copied from the real emotes, frame by frame)
 const MOVES = {
-  // floss: straight arms swing side to side, one in front of the hips + one behind, hips go the other way. 0.64s
-  floss: (() => { const side = (s, rFront) => ({x:-s*.08, rz:s*.05, R:[s*.55, .98, rFront ? .32 : -.3, 0, -1, 0], L:[s*.55, .98, rFront ? -.3 : .32, 0, -1, 0], LL:[0, .05 - s*.03, 0, .1], LR:[0, -.05 - s*.03, 0, .1]});
+  // floss: straight arms swing side to side at the chest, one in front + one behind, hips go the other way, feet planted, knees soft. 0.48s
+  floss: (() => { const side = (s, rFront) => ({x:-s*.09, y:-.05, rz:s*.05, R:[s*.55, .98, rFront ? .32 : -.3, 0, -1, 0], L:[s*.55, .98, rFront ? -.3 : .32, 0, -1, 0], LL:[.17, 0, .02, 0, .2, 1], LR:[-.17, 0, .02, 0, .2, 1]});
     return [[0, side(1, true)], [.5, side(-1, false)], [1, side(1, true)]]; })(),
-  // default dance: arms swing across the chest + knee pops, then arms down + side steps. 1.6s
-  default: (() => { const chest = (s) => ({y:-.03, ry:s*.12, R:[s*.25, 1.12, .5, 0, -1, -.4], L:[s*.25, 1.02, .46, 0, -1, -.4]}); const kn = (s) => s > 0 ? {LL:[0, .1, -.9, 1.5]} : {LR:[0, -.1, -.9, 1.5]};
-    return [[0, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})], [.12, Object.assign(chest(-1), kn(1), {y:.05})], [.25, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})], [.37, Object.assign(chest(-1), kn(-1), {y:.05})], [.5, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})],
-      [.62, {x:.12, rz:-.05, R:[-.32, .85, .22, 0, -1, -.3], L:[.3, .82, -.12, 0, -1, -.3], LL:[0, .22, -.15, .35], LR:[0, -.04, 0, .05]}], [.75, {x:-.12, rz:.05, R:[-.3, .82, -.12, 0, -1, -.3], L:[.32, .85, .22, 0, -1, -.3], LL:[0, .04, 0, .05], LR:[0, -.22, -.15, .35]}],
-      [.87, {x:.12, rz:-.05, R:[-.32, .85, .22, 0, -1, -.3], L:[.3, .82, -.12, 0, -1, -.3], LL:[0, .22, -.15, .35], LR:[0, -.04, 0, .05]}], [1, Object.assign(chest(1), {LL:LEG0.L, LR:LEG0.R})]]; })(),
-  // electro shuffle: hands up by the head shaking + knee pops, then arms pump low + feet slide out and in. 2s
-  electro: (() => { const up = (s) => ({y:.02, R:[-.5 + s*.06, 2.45, .05, -1, 0, 0], L:[.5 + s*.06, 2.45, .05, 1, 0, 0]}); const pop = (s) => s > 0 ? {LL:[0, .12, -.6, 1.1], LR:LEG0.R} : {LL:LEG0.L, LR:[0, -.12, -.6, 1.1]};
-    const low = (s) => ({y:-.06, R:[-.32, .92 + s*.12, .22, 0, -1, -.5], L:[.32, .92 - s*.12, .22, 0, -1, -.5]}); const slide = (o) => ({LL:[o ? .5 : 0, o ? .38 : .05, 0, .2], LR:[o ? -.5 : 0, o ? -.38 : -.05, 0, .2]});
+  // default dance: fists swing across the chest + knee lifts (little hop), then arms swing low + side steps out and back. 1.6s
+  default: (() => { const chest = (s) => ({y:-.03, ry:s*.12, R:[s*.25, 1.12, .5, 0, -1, -.4], L:[s*.25, 1.02, .46, 0, -1, -.4]});
+    const knee = (s) => s > 0 ? {y:.06, LL:[.13, .34, .2, 0, .4, 1], LR:[-.15, 0, .03, 0, .2, 1]} : {y:.06, LR:[-.13, .34, .2, 0, .4, 1], LL:[.15, 0, .03, 0, .2, 1]};
+    const dn = {LL:[.15, 0, .03, 0, .2, 1], LR:[-.15, 0, .03, 0, .2, 1]};
+    const step = (s) => ({x:s*.1, y:-.04, rz:-s*.05, R:s > 0 ? [-.32, .85, .22, 0, -1, -.3] : [-.3, .82, -.12, 0, -1, -.3], L:s > 0 ? [.3, .82, -.12, 0, -1, -.3] : [.32, .85, .22, 0, -1, -.3],
+      LL:s > 0 ? [.36, .05, .02, 1, .3, .6] : [.17, 0, .03, 0, .2, 1], LR:s > 0 ? [-.17, 0, .03, 0, .2, 1] : [-.36, .05, .02, -1, .3, .6]});
+    return [[0, Object.assign(chest(1), dn)], [.12, Object.assign(chest(-1), knee(1))], [.25, Object.assign(chest(1), dn)], [.37, Object.assign(chest(-1), knee(-1))], [.5, Object.assign(chest(1), dn)],
+      [.62, step(1)], [.75, step(-1)], [.87, step(1)], [1, Object.assign(chest(1), dn)]]; })(),
+  // electro shuffle: arms thrown up in a wide V waving + knee pops, then arms pump low + feet slide out and in. 2s
+  electro: (() => { const up = (s) => ({y:-.03, R:[-.72 + s*.05, 1.74 + s*.06, .14, -1, 0, -.2], L:[.72 + s*.05, 1.74 - s*.06, .14, 1, 0, -.2]});
+    const pop = (s) => s > 0 ? {LL:[.15, .1, .1, 0, .2, 1], LR:[-.15, 0, .03, 0, .2, 1]} : {LL:[.15, 0, .03, 0, .2, 1], LR:[-.15, .1, .1, 0, .2, 1]};
+    const low = (s) => ({y:-.07, R:[-.32, .92 + s*.12, .22, 0, -1, -.5], L:[.32, .92 - s*.12, .22, 0, -1, -.5]});
+    const slide = (o) => o ? {LL:[.34, 0, .06, 1, .2, .8], LR:[-.34, 0, .06, -1, .2, .8]} : {LL:[.1, 0, .03, 0, .2, 1], LR:[-.1, 0, .03, 0, .2, 1]};
     return [[0, Object.assign(up(1), pop(1))], [.1, Object.assign(up(-1), pop(-1))], [.2, Object.assign(up(1), pop(1))], [.3, Object.assign(up(-1), pop(-1))], [.4, Object.assign(up(1), pop(1))],
       [.5, Object.assign(low(1), slide(true))], [.6, Object.assign(low(-1), slide(false))], [.7, Object.assign(low(1), slide(true))], [.8, Object.assign(low(-1), slide(false))], [.9, Object.assign(low(1), slide(true))], [1, Object.assign(up(1), pop(1))]]; })(),
 };
@@ -4992,7 +4997,7 @@ function emotePose(g, dt){
       poseBone(g, 'Head', [[[1, 0, 0], .12*grow], [[0, 0, 1], .08*grow]]);
       u.model.updateMatrixWorld(true);
       const gw = ss(grow); ik2(b.UpperArmR, b.LowerArmR, b.FistR, MP(-.42 - .2*(1 - gw), 1.8 - .8*(1 - gw), .44 - .3*(1 - gw)), MP(-1, 1.4, -.2).sub(MP(0, 1.2, 0)).normalize());
-      if (gw > .5) fistUp(g, 'R', .15*grow);
+      if (gw > .5) fistUp(g, 'R', .15*grow); if (u.lhand) u.lhand.visible = gw > .6;
       armTo(g, 'L', .42, 1.04, -.04, 1, 0, -.35); break; }
     case 'afk_sit': m.position.y = -.6; for (const s of ['L', 'R']){ const k = s === 'L' ? 1 : -1; poseBone(g, 'UpperLeg' + s, [[[0, 0, 1], k*.18], [[1, 0, 0], -1.45]]); bendBone(g, 'LowerLeg' + s, [1, 0, 0], .25); } armTo(g, 'R', -.46, .08, -.38, -1, .2, 0); armTo(g, 'L', .46, .08, -.38, 1, .2, 0); b.Head.rotateY(Math.sin(t*.5)*.25); break;
     case 'afk_sleep': { const k = Math.min(1, t*1.5); m.rotation.x = -k*Math.PI/2; m.position.y = k*.32; m.position.z = -k*1.05; armTo(g, 'R', -.55, 1.3, .3, -1, 0, 0); armTo(g, 'L', .55, 1.3, .3, 1, 0, 0); if ((u.zzT = (u.zzT || 0) - dt) <= 0){ u.zzT = 3; showEmoji(g, 'zzz'); } break; }
@@ -5039,7 +5044,7 @@ function buildHat(type, col){
   const H = new THREE.Group(); H.scale.setScalar(s*.92); H.position.set(0, .5*s, .03*s); g.add(H);
   const bunM = tm(0xffffff, {map:bunTex(0xe8a04a), roughness:.42});
   switch (type){
-    case 'cap': { const cap = ms(new THREE.SphereGeometry(.52,24,12,0,6.3,0,1.45), m); H.add(cap); const bill = ms(new THREE.CylinderGeometry(.4,.4,.05,20,1,false,-Math.PI/2,Math.PI), m); bill.position.set(0,.04,.3); bill.rotation.x = .1; H.add(bill); const b = ms(G.sph, m); b.scale.setScalar(.06); b.position.y = .52; H.add(b); break; }
+    case 'cap': { const cap = ms(new THREE.SphereGeometry(.6,24,12,0,6.3,0,1.45), m); cap.scale.set(1, .9, 1.04); cap.position.set(0, -.04, .02); H.add(cap); const bill = ms(new THREE.CylinderGeometry(.4,.4,.05,20,1,false,-Math.PI/2,Math.PI), m); bill.position.set(0,-.01,.38); bill.rotation.x = .1; H.add(bill); const b = ms(G.sph, m); b.scale.setScalar(.06); b.position.y = .5; H.add(b); break; }
     case 'beanie': { const b = ms(new THREE.SphereGeometry(.54,24,12,0,6.3,0,1.6), m); H.add(b); const rim = ms(new THREE.TorusGeometry(.52,.08,8,24), m); rim.rotation.x = Math.PI/2; rim.position.y = .04; H.add(rim); const p = ms(G.sph, white); p.scale.setScalar(.15); p.position.y = .58; H.add(p); break; }
     case 'headband': { const b3 = ms(new THREE.CylinderGeometry(.5,.5,.12,24,1,true), m); b3.position.y = .02; H.add(b3); for (const sx of [-1,1]){ const t2 = ms(G.box, m); t2.scale.set(.06,.32,.03); t2.position.set(sx*.08,-.1,-.5); t2.rotation.z = sx*.4; H.add(t2); } break; }
     case 'chef': { const band = ms(new THREE.CylinderGeometry(.46,.44,.24,20), white); band.position.y = .2; H.add(band); for (let i=0;i<6;i++){ const puff = ms(G.sph, white); puff.scale.setScalar(.27); const a = i*1.05; puff.position.set(Math.cos(a)*.22,.48,Math.sin(a)*.22); H.add(puff); } const top = ms(G.sph, white); top.scale.setScalar(.3); top.position.y = .58; H.add(top); break; }
@@ -5085,7 +5090,7 @@ PANELS.style = (b, t, tab='body') => {
   const tabs = [['body','BODY'],['hat','HATS'],['face','FACE'],['back','BACK'],['afk','AFK'],['titles','TITLES']];
   let h = `<div class="tabs">${tabs.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-lt="${k}">${n}</button>`).join('')}</div>`;
   const row = (k, list) => `<div class="srow"><b>${{skin:'SKIN', hair:'HAIR', shirt:'SHIRT', pants:'PANTS', hat:'HAT COLOR'}[k]}</b><div>${list.map(c => `<i class="dot ${S.look[k] === c ? 'on' : ''}" data-k="${k}" data-c="${c}" style="background:${hex(c)}"></i>`).join('')}</div></div>`;
-  if (tab === 'body') h += `<div class="srow"><b>BODY</b><div>${BODIES.map(x => `<button class="hb ${S.look.body === x.id ? 'on' : ''}" data-body="${x.id}">${x.n.toUpperCase()}</button>`).join('')}</div></div>` + row('skin', SKINS) + row('hair', HAIRS) + row('shirt', COLS) + row('pants', COLS);
+  if (tab === 'body') h += `<div class="srow"><b>BODY</b><div>${BODIES.map(x => `<button class="hb ${S.look.body === x.id ? 'on' : ''}" data-body="${x.id}">${x.n.toUpperCase()}</button>`).join('')}</div></div>` + `<div class="srow"><b>EYES</b><div>${[['dark','DARK'],['white','WHITE']].map(([id, n]) => `<button class="hb ${(S.look.eyes || 'dark') === id ? 'on' : ''}" data-eyes="${id}">${n}</button>`).join('')}</div></div>` + row('skin', SKINS) + row('hair', HAIRS) + row('shirt', COLS) + row('pants', COLS);
   const slotKey = {hat:'hatType', face:'face', back:'back'}[tab];
   if (slotKey){ if (tab === 'hat') h += row('hat', COLS); h += `<div class="lgrid">${COS[tab].filter(x => !x.ev || eventOn(x.ev) || cosOwned(tab, x.id)).map(x => { const own = cosOwned(tab, x.id), on = (S.look[slotKey] || 'none') === x.id; return `<button class="lc ${on ? 'on' : ''} ${own ? '' : 'lock'}" data-cos="${x.id}"><b>${x.n}</b>${x.ev ? '<i class="lim">LIMITED</i>' : ''}<small>${on ? 'WEARING' : own ? 'WEAR' : fmt(x.price)}</small></button>`; }).join('')}</div>`; }
   if (tab === 'afk') h += `<div class="sub">Stand still for 20 seconds and your character does this.</div><div class="lgrid">${AFKS.map(x => { const own = !x.price || (S.cos && S.cos['afk:' + x.id]), on = (S.afk || 'sit') === x.id; return `<button class="lc ${on ? 'on' : ''} ${own ? '' : 'lock'}" data-afk="${x.id}"><b>${x.n}</b><small>${on ? 'USING' : own ? 'USE' : fmt(x.price)}</small></button>`; }).join('')}</div><button class="btn o wide" id="afkTry">TRY IT NOW</button>`;
@@ -5094,6 +5099,7 @@ PANELS.style = (b, t, tab='body') => {
   const buy = (key, price) => { if (S.coins < price){ sfx('bonk2', .4); toast('Need ' + fmt(price) + ' coins'); return false; } S.coins -= price; (S.cos = S.cos || {})[key] = 1; sfx('bell2', .8); coinTick(); return true; };
   b.querySelectorAll('[data-lt]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.style(b, t, x.dataset.lt); });
   b.querySelectorAll('[data-k]').forEach(x => x.onclick = () => { S.look[x.dataset.k] = +x.dataset.c; sfx('click', .5); re(); });
+  b.querySelectorAll('[data-eyes]').forEach(x => x.onclick = () => { S.look.eyes = x.dataset.eyes; sfx('click', .5); re(); });
   b.querySelectorAll('[data-body]').forEach(x => x.onclick = () => { S.look.body = x.dataset.body; sfx('plop', .5); re(); });
   b.querySelectorAll('[data-cos]').forEach(x => x.onclick = () => { const id = x.dataset.cos, it = COS[tab].find(q => q.id === id); if (!cosOwned(tab, id) && !buy(tab + ':' + id, it.price)) return; S.look[slotKey] = id; sfx('plop', .6); re(); });
   b.querySelectorAll('[data-afk]').forEach(x => x.onclick = () => { const it = AFKS.find(q => q.id === x.dataset.afk); if (it.price && !(S.cos && S.cos['afk:' + it.id]) && !buy('afk:' + it.id, it.price)) return; S.afk = it.id; save(); PANELS.style(b, t, tab); });
