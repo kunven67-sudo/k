@@ -5743,7 +5743,7 @@ function showRequest(m){
   const e = $('#chal'); const title = m.k === 'duel' ? 'WANTS TO DUEL!' : m.k === 'trade' ? 'WANTS TO TRADE!' : 'WANTS TO BE FRIENDS!';
   e.innerHTML = `<div class="pc"><div class="pt o">${esc(m.from)}</div>${m.title ? `<div class="ttl">${esc(m.title)}</div>` : ''}<div class="pn o" style="color:${m.k === 'duel' ? '#ff5a6a' : '#7afff0'}">${title}</div>${m.k === 'duel' ? `<div class="sub">${icon('top', 'sm')} Duel wins: <b>${m.dw}</b></div>` : ''}<button class="btn o go" id="cy">ACCEPT</button> <button class="btn o red" id="cn">DECLINE</button><div class="rq"><button class="tskip" id="cb">BLOCK</button></div></div>`;
   e.className = 'on'; sfx('bell2', .7);
-  const done = ok => { e.className = ''; clearTimeout(UI.reqT); NET.hubSend({t:'ans', k:m.k, to:m.from, ok}); };
+  const done = ok => { e.className = ''; clearTimeout(UI.reqT); NET.hubSend({t:'ans', k:m.k, to:m.user || m.from, ok}); };  // answer by USERNAME (display names can be different)
   $('#cy').onclick = () => done(true); $('#cn').onclick = () => done(false);
   $('#cb').onclick = () => { done(false); blockName(m.from); };
   clearTimeout(UI.reqT); UI.reqT = setTimeout(() => { if (e.className === 'on') done(false); }, 15000);
