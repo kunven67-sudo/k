@@ -155,6 +155,13 @@ li{margin:5px 0}
 #play{font-size:34px;width:100%;padding:12px;animation:pulse 1s infinite alternate}
 @keyframes pulse{to{transform:scale(1.06)}}
 #nameErr{font-size:14px;min-height:18px}
+.partyin{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;animation:pin 3.2s forwards;background:radial-gradient(circle,rgba(255,106,240,.55),rgba(80,20,160,.75))}
+.partyin div{font-size:56px;color:#ffe23b;text-align:center;animation:pzoom .5s cubic-bezier(.2,1.6,.4,1)}.partyin small{font-size:20px;color:#fff;margin-top:8px}
+@keyframes pin{0%{opacity:0;background-color:#fff}6%{opacity:1}80%{opacity:1}100%{opacity:0}}@keyframes pzoom{from{transform:scale(3) rotate(-8deg)}to{transform:none}}
+.saypop{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:65;width:min(88vw,460px);background:#1a0b2b;border:5px solid #ffe23b;border-radius:20px;padding:14px 18px;text-align:center;animation:pzoom .4s cubic-bezier(.2,1.6,.4,1);transition:opacity .5s}.saypop.out{opacity:0}
+.saypop .sh{color:#ffe23b;font-size:18px}.saypop .st{color:#fff;font-family:LO;font-size:22px;margin-top:6px;word-wrap:break-word}
+.rep{background:#fff4dc;border:3px solid #1a0b2b;border-radius:12px;padding:8px;margin:6px 0;text-align:left}.rep div{margin:4px 0;font-size:15px;color:#1a0b2b}
+#panel textarea{width:100%;box-sizing:border-box;font-family:LO;font-size:17px;padding:8px;border:4px solid #1a0b2b;border-radius:12px;user-select:text;-webkit-user-select:text}
 #start .box input{width:100%;font-family:LO;font-size:20px;text-align:center;padding:9px;border:4px solid #1a0b2b;border-radius:14px;user-select:text;-webkit-user-select:text;box-sizing:border-box}
 #start .box .sub{font-size:12px;color:#3a1a0a;text-align:center}
 #start .wb{font-size:20px;color:#fff}#start .wn{font-size:38px;color:#ffe23b;text-align:center;word-break:break-all}#start .wu{font-size:14px;color:#3a1a0a;margin-top:-8px}
@@ -5592,7 +5599,9 @@ NET.onHub = m => {
     case 'warn': S.warns = m.count; save(); showWarn(m); return;
     case 'kicked': NET.noRetry = !!m.ban; kickedOut(m.why); return;
     case 'rank': NET.rank = m.rank; updateAdminBtn(); toast(m.rank ? 'You are now ' + m.rank.toUpperCase() + '!' : 'Your admin rank was removed', '#ffe23b', 3); return;
-    case 'abuse': NET.abuse = m.abuse; if (m.abuse) banner('ADMIN ABUSE in ' + Math.max(0, Math.round((m.abuse.start - Date.now())/1000)) + 's! Double money + rare weather!'); return;
+    case 'abuse': NET.abuse = m.abuse; if (m.abuse && !m.abuse.secret) banner('ADMIN ABUSE in ' + Math.max(0, Math.round((m.abuse.start - Date.now())/1000)) + 's! Double money + rare weather!'); if (m.abuse && m.abuse.secret) setTimeout(() => { if (abuseOn()) banner('SURPRISE! SECRET ADMIN ABUSE! Double money!'); }, Math.max(0, m.abuse.start - Date.now()) + 50); if (!m.abuse) toast('Admin abuse is over', '#ff6af0', 3); return;
+    case 'say': showSay(m); return;
+    case 'party': if (abuseOn()) partyStart(m.party, m.secs || 60); return;
     case 'notice': NET.notice = m.notice; if (m.notice) showBig('UPDATE COMING', m.notice.text); return;
     case 'adminRes': toast(m.msg, m.ok ? '#5aff6a' : '#ff8a8a', 3.5); if ($('#adlog')) $('#adlog').textContent = m.msg; return;
   }
@@ -5737,7 +5746,7 @@ function adminCmd(line){
 PANELS.admin = (b, t, tab='give') => {
   t.textContent = (NET.rank || '').toUpperCase() + ' PANEL'; UI.adTab = tab;
   const lv = {owner:3, admin:2, mod:1}[NET.rank] || 0;
-  let h = `<div class="tabs">${[['give','GIFT'],['mod','WARN / KICK'],['server','SERVER'],['cmd','COMMANDS']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-at="${k}">${n}</button>`).join('')}</div>`;
+  let h = `<div class="tabs">${[['give','GIFT'],['say','SAY'],['mod','WARN / KICK'],['server','SERVER'],['reports','REPORTS'],['cmd','COMMANDS']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-at="${k}">${n}</button>`).join('')}</div>`;
   h += `<div class="srow"><b>SHOW MY NAME</b><div><button class="hb ${S.settings.adminHide ? '' : 'on'}" id="ahide">${S.settings.adminHide ? 'HIDDEN' : 'SHOWN'}</button></div></div>`;
   if (tab === 'give'){ h += `<div class="sub">Gift any burger, mutation, level or coins. To one player or everyone.</div>
     <div class="srow"><b>TO</b><input id="ato" placeholder="username (or leave empty = EVERYONE)" maxlength="16"></div>
@@ -5750,6 +5759,10 @@ PANELS.admin = (b, t, tab='give') => {
   if (tab === 'server') h += lv >= 3 ? `<h3 class="o">ADMIN ABUSE</h3><div class="sub">Countdown, then DOUBLE MONEY + rare weather for everyone online.</div><div class="srow"><b>START IN</b><input id="aaw" type="number" value="60" style="width:80px;flex:none"> sec <b>LASTS</b><input id="aal" type="number" value="10" style="width:70px;flex:none"> min</div><div class="center"><button class="btn o go" id="aab">START ADMIN ABUSE</button> <button class="btn o red" id="aas">STOP</button></div>` : '';
   if (tab === 'server') h += `<h3 class="o">UPDATE WARNING</h3><div class="center"><button class="btn o buy" id="anot">"Servers restarting in 5 min, your stuff is saved"</button></div><h3 class="o">SHUT DOWN A BUGGED SERVER</h3><div class="srow"><b>SERVER #</b><input id="asd" type="number" value="1" style="width:80px;flex:none"><button class="btn o red" id="asdb">SHUT DOWN</button></div>` + (lv >= 3 ? `<h3 class="o">ADMINS</h3><div class="srow"><input id="arn" placeholder="username" maxlength="16"><select id="arr"><option value="admin">ADMIN</option><option value="mod">MOD</option><option value="none">REMOVE</option></select><button class="btn o go" id="arb">SET</button></div><div class="srow"><b>POWERS IN DUELS</b><div><button class="hb ${S.settings.adminDuels ? 'on' : ''}" id="aduel">${S.settings.adminDuels ? 'ON' : 'OFF'}</button></div></div>` : '') + `<button class="btn o wide" id="alist">WHO IS ONLINE</button>`;
   if (tab === 'cmd') h += `<div class="sub">Type a command and press GO. Examples:<br>/give Bob gojo rainbow 5 1<br>/coins Bob 1000000<br>/giveall santab frosted<br>/warn Bob stop spamming<br>/tempban Bob 30<br>/abuse 60 10<br>/notice 5<br>/shutdown 2<br>/role Bob mod</div><div class="srow"><input id="acmd" placeholder="/give ..." maxlength="200"><button class="btn o go" id="acgo">GO</button></div>`;
+  if (tab === 'say') h += `<div class="sub">Shows a big message on everyone's screen (every server). Hidden name = it says MESSAGE FROM THE GAME.</div><textarea id="asay" maxlength="200" rows="3" placeholder="Admin abuse in 10 minutes!"></textarea><button class="btn o go wide" id="asayb">SEND TO EVERYONE</button>`;
+  if (tab === 'server' && lv >= 3) h += `<h3 class="o">SECRET ADMIN ABUSE</h3><div class="sub">No countdown. It just starts and everyone gets surprised.</div><div class="srow"><b>LASTS</b><input id="asl" type="number" value="10" style="width:80px;flex:none"> min <b>PARTY</b><select id="asp"><option value="">none</option>${PARTIES.map(p => `<option value="${p.id}">${p.n}</option>`).join('')}</select></div><button class="btn o red wide" id="asb">START SECRET ABUSE NOW</button>
+    <h3 class="o">PARTY EVENTS</h3><div class="sub">Only work during admin abuse. ${abuseOn() ? '<b style="color:#7aff9a">Admin abuse is ON now.</b>' : '<b style="color:#ff8a8a">Admin abuse is off.</b>'}</div><div class="lgrid">${PARTIES.map(p => `<button class="lc" data-party="${p.id}"><b>${p.n}</b><small>${esc(p.info)}</small></button>`).join('')}</div>`;
+  if (tab === 'reports') h += `<div id="arep" class="sub">Loading reports...</div>`;
   h += `<div class="sub" id="adlog"></div>`;
   b.innerHTML = h; const re = () => PANELS.admin(b, t, tab);
   b.querySelectorAll('[data-at]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.admin(b, t, x.dataset.at); });
@@ -5765,6 +5778,13 @@ PANELS.admin = (b, t, tab='give') => {
   if ($('#arb')) $('#arb').onclick = () => A({cmd:'role', to:cleanName($('#arn').value), role:$('#arr').value});
   if ($('#aduel')) $('#aduel').onclick = () => { S.settings.adminDuels = !S.settings.adminDuels; save(); re(); };
   if ($('#alist')) $('#alist').onclick = () => A({cmd:'list'});
+  if ($('#asayb')) $('#asayb').onclick = () => { const m = $('#asay').value.trim(); if (!m) return toast('Type a message'); A({cmd:'say', msg:m}); $('#asay').value = ''; };
+  if ($('#asb')) $('#asb').onclick = () => A({cmd:'abuse', wait:0, mins:+$('#asl').value || 10, secret:1, party:$('#asp').value});
+  b.querySelectorAll('[data-party]').forEach(x => x.onclick = () => { if (!abuseOn()) return toast('Start admin abuse first', '#ff8a8a'); A({cmd:'party', party:x.dataset.party, secs:90}); });
+  if (tab === 'reports'){ const show = r => { const e = $('#arep'); if (!e) return; if (!r.ok) return e.textContent = "Can't load reports"; if (!r.bugs.length) return e.innerHTML = '<div class="empty">No bug reports. Nice!</div>';
+      e.innerHTML = r.bugs.map((x, i) => `<div class="rep"><b>${esc(x.by)}</b> <small>v${esc(x.v || '?')} ${new Date(x.at).toLocaleString()}</small><div>${esc(x.t)}</div><button class="hb" data-rd="${i}">DONE</button></div>`).join('');
+      e.querySelectorAll('[data-rd]').forEach(y => y.onclick = () => NET.api('/api/bugs', {token:S.token, clear:+y.dataset.rd}).then(show)); };
+    NET.api('/api/bugs', {token:S.token}).then(show).catch(() => show({ok:false})); }
   if ($('#acgo')){ const go = () => { adminCmd($('#acmd').value); $('#acmd').value = ''; }; $('#acgo').onclick = go; $('#acmd').onkeydown = e => { if (e.key === 'Enter') go(); }; }
 };
 
@@ -6007,7 +6027,7 @@ function movePlayer(dt, bounds, groundAt){
   if (mv && !(p.moon > 0)){ const want = Math.atan2(IN.x, IN.z); p.face = lerpAng(p.face, want, Math.min(1, dt*14)); }
   if (p.moon > 0){ p.moon -= dt; if (mv){ const want = Math.atan2(IN.x, IN.z) + Math.PI; p.face = lerpAng(p.face, want, Math.min(1, dt*14)); } }
   if (p.jet && IN.fly && p.fuel > 0){ p.vy = Math.min(p.vy + 60*dt, 7); p.fuel -= dt; W.jetOn = 1; } else W.jetOn = 0;
-  p.vy -= 30*dt; p.y += p.vy*dt;
+  p.vy -= 30*dt*partyGrav(); p.y += p.vy*dt;
   bounds(p.pos, p);
   p.ground = groundAt ? groundAt(p.pos, p) : 0;
   if (p.y < p.ground){ if (p.vy < -6){ W.player.userData.squash = .25; } if (p.moonAir > .12){ p.moon = 5; p.face = p.jumpFace; sfx('spring', .4, .7); S.stats.moon = 1; } p.moonAir = 0; p.jumpFace = undefined; p.y = p.ground; p.vy = 0; }
@@ -6342,7 +6362,7 @@ function doRebirth(){
 let T = 0, lastT = performance.now(), fpsT = 0, fpsN = 0, hudT = 0, saveT = 0, lowFps = 0;
 function frame(now){
   const dt = Math.min(.05, (now - lastT)/1000); lastT = now; T += dt;
-  readInput();
+  readInput(); partyTick(dt);
   if (W.mode === 'home'){ movePlayer(dt, homeBounds, homeGround); const b = W.bases[0];
     const onZ = Math.hypot(W.pl.pos.x - (b.x - 3.4), W.pl.pos.z - (b.z + 7.4)) < 1.4, onO = Math.hypot(W.pl.pos.x - (b.x + 3.4), W.pl.pos.z - (b.z + 7.4)) < 1.4;
     if (onZ || onO){ if (!W.onPortal){ W.onPortal = 1; if (onZ && tutAllow('portal')) openPanel('map'); if (onO && tutAllow('online')) openPanel('servers'); } } else W.onPortal = 0;
@@ -6798,7 +6818,7 @@ function startScreen(){
 }
 let gameStarted = false;
 function enterGame(){ if (gameStarted) return; gameStarted = true; buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone');
-  if (acctOn()) acctCheck();
+  if (acctOn()){ acctCheck(); NET.noRetry = false; if (NET.connectHub) NET.connectHub(); }
   setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); }
 // still signed in? (token can be gone if the account got deleted, or banned)
 function acctCheck(){ NET.api('/api/whoami', {token:S.acct.token}).then(r => { if (r.ok){ if (r.display !== S.name){ S.name = r.display; save(); buildPlayer(); } S.isOwner = r.owner; return; }
@@ -6829,6 +6849,43 @@ function acctWire(){
   if ($('#sout')) $('#sout').onclick = () => { if ($('#sout').dataset.sure){ $('#sout').textContent = 'SAVING...'; signOut(); } else { $('#sout').dataset.sure = 1; $('#sout').textContent = 'TAP AGAIN TO SIGN OUT'; } };
   if ($('#smake')) $('#smake').onclick = () => { save(); S.acct = null; location.reload(); };
 }
+
+// ================= COOK BURGERS: admin abuse parties (only happen during admin abuse), say-to-everyone, bug reports =================
+const PARTIES = [
+  {id:'disco', n:'DISCO PARTY', info:'Lights flash every color, confetti everywhere'},
+  {id:'burgerrain', n:'BURGER RAIN', info:'Burgers fall from the sky. Grab them for coins'},
+  {id:'moon', n:'MOON JUMP', info:'Everyone jumps super high'},
+  {id:'giant', n:'GIANT MODE', info:'Everyone turns giant'}];
+const PARTY = {id:null, end:0, t:0, drops:[], save:null};
+function partyNow(){ if (!abuseOn()) return null; if (PARTY.id && Date.now() < PARTY.end) return PARTY.id; const a = NET.abuse; return a && a.party || null; }
+function partyStart(id, secs){ PARTY.id = id; PARTY.end = Date.now() + secs*1000; partyIntro(id); partyWas = '__new'; }
+// the drop: screen flash + big title + boom (the "party start" moment)
+function partyIntro(id){ const P = PARTIES.find(x => x.id === id); if (!P) return; const e = document.createElement('div'); e.className = 'partyin'; e.innerHTML = `<div class="o">${P.n}</div><small class="o">${esc(P.info)}</small>`; document.body.appendChild(e);
+  sfx('bell3', 1); setTimeout(() => sfx('bell2', 1, 1.5), 250); if (W.player) burst(W.player.position.clone().add(new THREE.Vector3(0, 2, 0)), 0xff6af0, 60); setTimeout(() => e.remove(), 3200); }
+let partyWas = null;
+function partyTick(dt){ const id = partyNow(); PARTY.t += dt;
+  if (id !== partyWas){ if (partyWas) partyEnd(partyWas, !!id); if (id && NET.abuse && NET.abuse.party === id && !PARTY.id) partyIntro(id); partyWas = id; }
+  if (!id || !W.player) return; const pp = W.player.position;
+  if (id === 'disco'){ if (!PARTY.save) PARTY.save = {sun:W.sun.color.getHex(), hemi:W.hemi.color.getHex()}; W.sun.color.setHSL((PARTY.t*.6)%1, .9, .6); W.hemi.color.setHSL((PARTY.t*.6 + .5)%1, .8, .6);
+    if ((PARTY.cf = (PARTY.cf || 0) - dt) <= 0){ PARTY.cf = .25; burst(pp.clone().add(new THREE.Vector3((Math.random() - .5)*8, 4 + Math.random()*2, (Math.random() - .5)*8)), new THREE.Color().setHSL(Math.random(), 1, .6).getHex(), 8); } }
+  if (id === 'burgerrain'){ if ((PARTY.rt = (PARTY.rt || 0) - dt) <= 0 && PARTY.drops.length < 14){ PARTY.rt = .45; const mb = buildBurger(B[Math.floor(Math.random()*Math.min(B.length, 12))].id, {mini:1, noExtras:1}); mb.scale.setScalar(.5); mb.position.set(pp.x + (Math.random() - .5)*14, pp.y + 12, pp.z + (Math.random() - .5)*14); W.scene.add(mb); PARTY.drops.push(mb); }
+    for (let i = PARTY.drops.length - 1; i >= 0; i--){ const d = PARTY.drops[i]; d.position.y = Math.max(pp.y + .3, d.position.y - dt*5); d.rotation.y += dt*3;
+      if (Math.hypot(d.position.x - pp.x, d.position.z - pp.z) < 1.3 && d.position.y < pp.y + 2.2){ const got = Math.max(50, ips()*8); S.coins += got; coinTick && coinTick(); sfx('coin', .7); toast('+' + fmt(got) + ' coins', '#ffe23b', 1); burst(d.position.clone(), 0xffe23b, 14); W.scene.remove(d); PARTY.drops.splice(i, 1); }
+      else if ((d.userData.life = (d.userData.life || 0) + dt) > 12){ W.scene.remove(d); PARTY.drops.splice(i, 1); } } }
+  if (id === 'giant') W.player.scale.setScalar(Math.min(2.2, W.player.scale.x + dt*2));
+}
+function partyEnd(id, quiet){ if (PARTY.id && Date.now() >= PARTY.end) PARTY.id = null; if (PARTY.save){ W.sun.color.setHex(PARTY.save.sun); W.hemi.color.setHex(PARTY.save.hemi); PARTY.save = null; } PARTY.drops.forEach(d => W.scene.remove(d)); PARTY.drops = []; if (W.player) W.player.scale.setScalar(1); if (!quiet) toast('The party is over!', '#ff6af0', 2.5); }
+function partyGrav(){ return partyNow() === 'moon' ? .3 : 1; }
+// ---- message to everyone from the owner / admins ----
+function showSay(m){ const e = document.createElement('div'); e.className = 'saypop'; e.innerHTML = `<div class="sh o">${m.by ? esc(m.by) + ' SAYS' : 'MESSAGE FROM THE GAME'}</div><div class="st">${esc(m.text)}</div>`; document.body.appendChild(e); sfx('bell3', .9); setTimeout(() => e.classList.add('out'), 7000); setTimeout(() => e.remove(), 7600); }
+// ---- bug reports (anyone) ----
+PANELS.bug = (b, t) => { t.textContent = 'REPORT A BUG';
+  b.innerHTML = `<div class="sub">Found something broken? Tell us what happened and where. No bad words.</div><textarea id="bugT" maxlength="600" rows="6" placeholder="Example: In the zones, a burger runner walked through the wall by the big tree"></textarea><div id="bugE" class="sub" style="color:#ff5a5a"></div><button class="btn o go wide" id="bugGo">SEND</button>`;
+  $('#bugGo').onclick = async () => { const tx = $('#bugT').value.trim(); if (tx.length < 5) return $('#bugE').textContent = 'Tell us a little more'; if (badWord(tx)) return $('#bugE').textContent = 'No bad words please';
+    if (!NET.base()) return $('#bugE').textContent = 'You need internet to send it';
+    $('#bugGo').textContent = 'SENDING...'; let r; try { r = await NET.api('/api/bug', {text:tx, token:S.token, v:VERSION}); } catch(e){ r = {ok:false, err:"Can't reach the server"}; }
+    if (!r.ok){ $('#bugGo').textContent = 'SEND'; return $('#bugE').textContent = r.err || 'Try again'; }
+    sfx('bell2', .7); b.innerHTML = '<div class="center"><h3 class="o" style="color:#7aff9a">THANK YOU!</h3><div class="sub">The owner reads every report.</div></div>'; }; };
 
 // ================= COOK BURGERS: screens, buttons, panels =================
 const UI = {panel:null, sel:[], sniff:0};
@@ -7090,13 +7147,13 @@ PANELS.settings = (b, t) => {
   ${acctRows()}
   <div class="srow"><b>DEV CODE</b><input id="sdev" maxlength="40" placeholder="owner only" value="${esc(S.devCode || '')}"><button class="btn o go" id="sdev2">SAVE</button></div>
   <div class="sub">Stats: ${S.dwins} duel wins, ${S.dlosses} duel losses, played ${fmtTime(S.played)}, ${S.rebirths} rebirths.</div>
-  <button class="btn o" id="help">HOW TO PLAY</button> <button class="btn o" id="rtut">REPLAY TUTORIAL</button> <button class="btn o" id="cred">CREDITS</button><br><br><button class="btn o red" id="reset">RESET SAVE</button><div class="sub">Cook Burgers v${VERSION}</div>`;
+  <button class="btn o" id="help">HOW TO PLAY</button> <button class="btn o" id="bugB">REPORT A BUG</button> <button class="btn o" id="rtut">REPLAY TUTORIAL</button> <button class="btn o" id="cred">CREDITS</button><br><br><button class="btn o red" id="reset">RESET SAVE</button><div class="sub">Cook Burgers v${VERSION}</div>`;
   $('#smus').oninput = e => { S.settings.music = +e.target.value; setVolumes(); save(); };
   $('#ssfx').oninput = e => { S.settings.sfx = +e.target.value; setVolumes(); save(); };
   b.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { S.settings.gfx = x.dataset.g; if (x.dataset.g !== 'auto') setGfx(+x.dataset.g); save(); sfx('click', .5); PANELS.settings(b, t); });
   acctWire();
   $('#sdev2').onclick = () => { S.devCode = $('#sdev').value.trim(); save(); toast('Saved. It gets checked when you go online'); };
-  $('#help').onclick = () => openPanel('help'); $('#cred').onclick = () => openPanel('credits');
+  $('#help').onclick = () => openPanel('help'); $('#bugB').onclick = () => openPanel('bug'); $('#cred').onclick = () => openPanel('credits');
   $('#rtut').onclick = () => { closePanel(); if (W.mode !== 'home'){ toast('Go home first'); return; } tutStart(); };
   $('#reset').onclick = () => { if ($('#reset').dataset.sure){ localStorage.removeItem(SAVE_KEY); try { if (window.AndroidSave) AndroidSave.set(''); } catch(e){} location.reload(); } else { $('#reset').dataset.sure = 1; $('#reset').textContent = 'TAP AGAIN TO RESET EVERYTHING'; } };
 };

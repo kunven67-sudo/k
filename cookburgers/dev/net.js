@@ -46,7 +46,9 @@ NET.onHub = m => {
     case 'warn': S.warns = m.count; save(); showWarn(m); return;
     case 'kicked': NET.noRetry = !!m.ban; kickedOut(m.why); return;
     case 'rank': NET.rank = m.rank; updateAdminBtn(); toast(m.rank ? 'You are now ' + m.rank.toUpperCase() + '!' : 'Your admin rank was removed', '#ffe23b', 3); return;
-    case 'abuse': NET.abuse = m.abuse; if (m.abuse) banner('ADMIN ABUSE in ' + Math.max(0, Math.round((m.abuse.start - Date.now())/1000)) + 's! Double money + rare weather!'); return;
+    case 'abuse': NET.abuse = m.abuse; if (m.abuse && !m.abuse.secret) banner('ADMIN ABUSE in ' + Math.max(0, Math.round((m.abuse.start - Date.now())/1000)) + 's! Double money + rare weather!'); if (m.abuse && m.abuse.secret) setTimeout(() => { if (abuseOn()) banner('SURPRISE! SECRET ADMIN ABUSE! Double money!'); }, Math.max(0, m.abuse.start - Date.now()) + 50); if (!m.abuse) toast('Admin abuse is over', '#ff6af0', 3); return;
+    case 'say': showSay(m); return;
+    case 'party': if (abuseOn()) partyStart(m.party, m.secs || 60); return;
     case 'notice': NET.notice = m.notice; if (m.notice) showBig('UPDATE COMING', m.notice.text); return;
     case 'adminRes': toast(m.msg, m.ok ? '#5aff6a' : '#ff8a8a', 3.5); if ($('#adlog')) $('#adlog').textContent = m.msg; return;
   }
@@ -191,7 +193,7 @@ function adminCmd(line){
 PANELS.admin = (b, t, tab='give') => {
   t.textContent = (NET.rank || '').toUpperCase() + ' PANEL'; UI.adTab = tab;
   const lv = {owner:3, admin:2, mod:1}[NET.rank] || 0;
-  let h = `<div class="tabs">${[['give','GIFT'],['mod','WARN / KICK'],['server','SERVER'],['cmd','COMMANDS']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-at="${k}">${n}</button>`).join('')}</div>`;
+  let h = `<div class="tabs">${[['give','GIFT'],['say','SAY'],['mod','WARN / KICK'],['server','SERVER'],['reports','REPORTS'],['cmd','COMMANDS']].map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-at="${k}">${n}</button>`).join('')}</div>`;
   h += `<div class="srow"><b>SHOW MY NAME</b><div><button class="hb ${S.settings.adminHide ? '' : 'on'}" id="ahide">${S.settings.adminHide ? 'HIDDEN' : 'SHOWN'}</button></div></div>`;
   if (tab === 'give'){ h += `<div class="sub">Gift any burger, mutation, level or coins. To one player or everyone.</div>
     <div class="srow"><b>TO</b><input id="ato" placeholder="username (or leave empty = EVERYONE)" maxlength="16"></div>
@@ -204,6 +206,10 @@ PANELS.admin = (b, t, tab='give') => {
   if (tab === 'server') h += lv >= 3 ? `<h3 class="o">ADMIN ABUSE</h3><div class="sub">Countdown, then DOUBLE MONEY + rare weather for everyone online.</div><div class="srow"><b>START IN</b><input id="aaw" type="number" value="60" style="width:80px;flex:none"> sec <b>LASTS</b><input id="aal" type="number" value="10" style="width:70px;flex:none"> min</div><div class="center"><button class="btn o go" id="aab">START ADMIN ABUSE</button> <button class="btn o red" id="aas">STOP</button></div>` : '';
   if (tab === 'server') h += `<h3 class="o">UPDATE WARNING</h3><div class="center"><button class="btn o buy" id="anot">"Servers restarting in 5 min, your stuff is saved"</button></div><h3 class="o">SHUT DOWN A BUGGED SERVER</h3><div class="srow"><b>SERVER #</b><input id="asd" type="number" value="1" style="width:80px;flex:none"><button class="btn o red" id="asdb">SHUT DOWN</button></div>` + (lv >= 3 ? `<h3 class="o">ADMINS</h3><div class="srow"><input id="arn" placeholder="username" maxlength="16"><select id="arr"><option value="admin">ADMIN</option><option value="mod">MOD</option><option value="none">REMOVE</option></select><button class="btn o go" id="arb">SET</button></div><div class="srow"><b>POWERS IN DUELS</b><div><button class="hb ${S.settings.adminDuels ? 'on' : ''}" id="aduel">${S.settings.adminDuels ? 'ON' : 'OFF'}</button></div></div>` : '') + `<button class="btn o wide" id="alist">WHO IS ONLINE</button>`;
   if (tab === 'cmd') h += `<div class="sub">Type a command and press GO. Examples:<br>/give Bob gojo rainbow 5 1<br>/coins Bob 1000000<br>/giveall santab frosted<br>/warn Bob stop spamming<br>/tempban Bob 30<br>/abuse 60 10<br>/notice 5<br>/shutdown 2<br>/role Bob mod</div><div class="srow"><input id="acmd" placeholder="/give ..." maxlength="200"><button class="btn o go" id="acgo">GO</button></div>`;
+  if (tab === 'say') h += `<div class="sub">Shows a big message on everyone's screen (every server). Hidden name = it says MESSAGE FROM THE GAME.</div><textarea id="asay" maxlength="200" rows="3" placeholder="Admin abuse in 10 minutes!"></textarea><button class="btn o go wide" id="asayb">SEND TO EVERYONE</button>`;
+  if (tab === 'server' && lv >= 3) h += `<h3 class="o">SECRET ADMIN ABUSE</h3><div class="sub">No countdown. It just starts and everyone gets surprised.</div><div class="srow"><b>LASTS</b><input id="asl" type="number" value="10" style="width:80px;flex:none"> min <b>PARTY</b><select id="asp"><option value="">none</option>${PARTIES.map(p => `<option value="${p.id}">${p.n}</option>`).join('')}</select></div><button class="btn o red wide" id="asb">START SECRET ABUSE NOW</button>
+    <h3 class="o">PARTY EVENTS</h3><div class="sub">Only work during admin abuse. ${abuseOn() ? '<b style="color:#7aff9a">Admin abuse is ON now.</b>' : '<b style="color:#ff8a8a">Admin abuse is off.</b>'}</div><div class="lgrid">${PARTIES.map(p => `<button class="lc" data-party="${p.id}"><b>${p.n}</b><small>${esc(p.info)}</small></button>`).join('')}</div>`;
+  if (tab === 'reports') h += `<div id="arep" class="sub">Loading reports...</div>`;
   h += `<div class="sub" id="adlog"></div>`;
   b.innerHTML = h; const re = () => PANELS.admin(b, t, tab);
   b.querySelectorAll('[data-at]').forEach(x => x.onclick = () => { sfx('click', .5); PANELS.admin(b, t, x.dataset.at); });
@@ -219,5 +225,12 @@ PANELS.admin = (b, t, tab='give') => {
   if ($('#arb')) $('#arb').onclick = () => A({cmd:'role', to:cleanName($('#arn').value), role:$('#arr').value});
   if ($('#aduel')) $('#aduel').onclick = () => { S.settings.adminDuels = !S.settings.adminDuels; save(); re(); };
   if ($('#alist')) $('#alist').onclick = () => A({cmd:'list'});
+  if ($('#asayb')) $('#asayb').onclick = () => { const m = $('#asay').value.trim(); if (!m) return toast('Type a message'); A({cmd:'say', msg:m}); $('#asay').value = ''; };
+  if ($('#asb')) $('#asb').onclick = () => A({cmd:'abuse', wait:0, mins:+$('#asl').value || 10, secret:1, party:$('#asp').value});
+  b.querySelectorAll('[data-party]').forEach(x => x.onclick = () => { if (!abuseOn()) return toast('Start admin abuse first', '#ff8a8a'); A({cmd:'party', party:x.dataset.party, secs:90}); });
+  if (tab === 'reports'){ const show = r => { const e = $('#arep'); if (!e) return; if (!r.ok) return e.textContent = "Can't load reports"; if (!r.bugs.length) return e.innerHTML = '<div class="empty">No bug reports. Nice!</div>';
+      e.innerHTML = r.bugs.map((x, i) => `<div class="rep"><b>${esc(x.by)}</b> <small>v${esc(x.v || '?')} ${new Date(x.at).toLocaleString()}</small><div>${esc(x.t)}</div><button class="hb" data-rd="${i}">DONE</button></div>`).join('');
+      e.querySelectorAll('[data-rd]').forEach(y => y.onclick = () => NET.api('/api/bugs', {token:S.token, clear:+y.dataset.rd}).then(show)); };
+    NET.api('/api/bugs', {token:S.token}).then(show).catch(() => show({ok:false})); }
   if ($('#acgo')){ const go = () => { adminCmd($('#acmd').value); $('#acmd').value = ''; }; $('#acgo').onclick = go; $('#acmd').onkeydown = e => { if (e.key === 'Enter') go(); }; }
 };

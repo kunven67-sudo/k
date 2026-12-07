@@ -258,13 +258,13 @@ PANELS.settings = (b, t) => {
   ${acctRows()}
   <div class="srow"><b>DEV CODE</b><input id="sdev" maxlength="40" placeholder="owner only" value="${esc(S.devCode || '')}"><button class="btn o go" id="sdev2">SAVE</button></div>
   <div class="sub">Stats: ${S.dwins} duel wins, ${S.dlosses} duel losses, played ${fmtTime(S.played)}, ${S.rebirths} rebirths.</div>
-  <button class="btn o" id="help">HOW TO PLAY</button> <button class="btn o" id="rtut">REPLAY TUTORIAL</button> <button class="btn o" id="cred">CREDITS</button><br><br><button class="btn o red" id="reset">RESET SAVE</button><div class="sub">Cook Burgers v${VERSION}</div>`;
+  <button class="btn o" id="help">HOW TO PLAY</button> <button class="btn o" id="bugB">REPORT A BUG</button> <button class="btn o" id="rtut">REPLAY TUTORIAL</button> <button class="btn o" id="cred">CREDITS</button><br><br><button class="btn o red" id="reset">RESET SAVE</button><div class="sub">Cook Burgers v${VERSION}</div>`;
   $('#smus').oninput = e => { S.settings.music = +e.target.value; setVolumes(); save(); };
   $('#ssfx').oninput = e => { S.settings.sfx = +e.target.value; setVolumes(); save(); };
   b.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { S.settings.gfx = x.dataset.g; if (x.dataset.g !== 'auto') setGfx(+x.dataset.g); save(); sfx('click', .5); PANELS.settings(b, t); });
   acctWire();
   $('#sdev2').onclick = () => { S.devCode = $('#sdev').value.trim(); save(); toast('Saved. It gets checked when you go online'); };
-  $('#help').onclick = () => openPanel('help'); $('#cred').onclick = () => openPanel('credits');
+  $('#help').onclick = () => openPanel('help'); $('#bugB').onclick = () => openPanel('bug'); $('#cred').onclick = () => openPanel('credits');
   $('#rtut').onclick = () => { closePanel(); if (W.mode !== 'home'){ toast('Go home first'); return; } tutStart(); };
   $('#reset').onclick = () => { if ($('#reset').dataset.sure){ localStorage.removeItem(SAVE_KEY); try { if (window.AndroidSave) AndroidSave.set(''); } catch(e){} location.reload(); } else { $('#reset').dataset.sure = 1; $('#reset').textContent = 'TAP AGAIN TO RESET EVERYTHING'; } };
 };

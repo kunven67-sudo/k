@@ -43,7 +43,7 @@ function startScreen(){
 }
 let gameStarted = false;
 function enterGame(){ if (gameStarted) return; gameStarted = true; buildPlayer(); audioInit(); playMusic(homeMusic()); sfx('bell2', .7); $('#start').classList.add('gone');
-  if (acctOn()) acctCheck();
+  if (acctOn()){ acctCheck(); NET.noRetry = false; if (NET.connectHub) NET.connectHub(); }
   setTimeout(() => { $('#start').remove(); if (W.awayMsg) toast(W.awayMsg, '#ffe23b', 5); rulesFirst(() => { if (S.tut === 0) tutStart(); else tutShow(); }); const ev = activeEvent(); if (ev) setTimeout(() => banner(ev.n + '!  Limited burgers, snow + presents'), 1500); }, 500); }
 // still signed in? (token can be gone if the account got deleted, or banned)
 function acctCheck(){ NET.api('/api/whoami', {token:S.acct.token}).then(r => { if (r.ok){ if (r.display !== S.name){ S.name = r.display; save(); buildPlayer(); } S.isOwner = r.owner; return; }

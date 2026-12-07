@@ -152,7 +152,7 @@ function movePlayer(dt, bounds, groundAt){
   if (mv && !(p.moon > 0)){ const want = Math.atan2(IN.x, IN.z); p.face = lerpAng(p.face, want, Math.min(1, dt*14)); }
   if (p.moon > 0){ p.moon -= dt; if (mv){ const want = Math.atan2(IN.x, IN.z) + Math.PI; p.face = lerpAng(p.face, want, Math.min(1, dt*14)); } }
   if (p.jet && IN.fly && p.fuel > 0){ p.vy = Math.min(p.vy + 60*dt, 7); p.fuel -= dt; W.jetOn = 1; } else W.jetOn = 0;
-  p.vy -= 30*dt; p.y += p.vy*dt;
+  p.vy -= 30*dt*partyGrav(); p.y += p.vy*dt;
   bounds(p.pos, p);
   p.ground = groundAt ? groundAt(p.pos, p) : 0;
   if (p.y < p.ground){ if (p.vy < -6){ W.player.userData.squash = .25; } if (p.moonAir > .12){ p.moon = 5; p.face = p.jumpFace; sfx('spring', .4, .7); S.stats.moon = 1; } p.moonAir = 0; p.jumpFace = undefined; p.y = p.ground; p.vy = 0; }
@@ -487,7 +487,7 @@ function doRebirth(){
 let T = 0, lastT = performance.now(), fpsT = 0, fpsN = 0, hudT = 0, saveT = 0, lowFps = 0;
 function frame(now){
   const dt = Math.min(.05, (now - lastT)/1000); lastT = now; T += dt;
-  readInput();
+  readInput(); partyTick(dt);
   if (W.mode === 'home'){ movePlayer(dt, homeBounds, homeGround); const b = W.bases[0];
     const onZ = Math.hypot(W.pl.pos.x - (b.x - 3.4), W.pl.pos.z - (b.z + 7.4)) < 1.4, onO = Math.hypot(W.pl.pos.x - (b.x + 3.4), W.pl.pos.z - (b.z + 7.4)) < 1.4;
     if (onZ || onO){ if (!W.onPortal){ W.onPortal = 1; if (onZ && tutAllow('portal')) openPanel('map'); if (onO && tutAllow('online')) openPanel('servers'); } } else W.onPortal = 0;
