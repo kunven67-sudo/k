@@ -23,9 +23,26 @@ export default {
     if (p === '/ws/plaza') { const id = (url.searchParams.get('room') || '1').replace(/\D/g, '').slice(0, 6) || '1'; return env.ROOM.get(env.ROOM.idFromName('plaza-' + id)).fetch(req); }
     if (p === '/ws/duel') { const id = (url.searchParams.get('id') || '').replace(/[^a-z0-9]/g, '').slice(0, 24); if (!id) return json({err: 'no id'}, 400); return env.DUEL.get(env.DUEL.idFromName('duel-' + id)).fetch(req); }
     if (p.startsWith('/api/')) return hubOf(env).fetch(req);
+    if (env.FILES) return serveFile(req, env, p);
     return env.ASSETS.fetch(req);
   },
 };
+
+// ---------------------------------------------------------------- FILES (link page, game, app) kept in Cloudflare KV storage
+const TYPES = {html: 'text/html; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', woff2: 'font/woff2', apk: 'application/vnd.android.package-archive', json: 'application/json', txt: 'text/plain; charset=utf-8'};
+async function serveFile(req, env, p) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('no', {status: 405});
+  if (p === '/play') return Response.redirect(new URL('/play/', req.url).toString(), 301);
+  let key = decodeURIComponent(p).replace(/^\/+/, '');
+  if (key === '' || key.endsWith('/')) key += 'index.html';
+  if (key.includes('..')) return new Response('Not found', {status: 404});
+  const v = await env.FILES.get(key, {type: 'stream', cacheTtl: 300});
+  if (!v) return new Response('Not found', {status: 404, headers: {'content-type': 'text/plain'}});
+  const ext = key.split('.').pop().toLowerCase();
+  const h = {'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': ext === 'html' ? 'no-cache' : 'public, max-age=3600'};
+  if (ext === 'apk') h['content-disposition'] = 'attachment; filename="cook-burgers.apk"';
+  return new Response(req.method === 'HEAD' ? null : v, {headers: h});
+}
 
 // ---------------------------------------------------------------- HUB
 export class Hub extends DurableObject {
