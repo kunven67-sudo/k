@@ -3,6 +3,7 @@
 // Room = one trading plaza server (max 10 players): positions, emotes, bases, presents
 // Duel = one private 2 player duel (+ up to 20 watchers)
 import {DurableObject} from 'cloudflare:workers';
+import {badWord} from './words.js';
 
 const MAX_ROOM = 10, MAX_WATCH = 20;
 const json = (o, s = 200) => new Response(JSON.stringify(o), {status: s, headers: {'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store'}});
@@ -33,42 +34,34 @@ export class Hub extends DurableObject {
     // phones send "ping" every 20s: answered without waking the server up (saves the free plan)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
-      this.names = (await ctx.storage.get('names')) || {};
-      this.roles = (await ctx.storage.get('roles')) || {};      // low name -> 'admin' | 'mod'
-      this.bans = (await ctx.storage.get('bans')) || {};        // token -> until (0 = forever)
+      this.roles = (await ctx.storage.get('roles')) || {};      // username -> 'admin' | 'mod'
+      this.bans = (await ctx.storage.get('bans')) || {};        // username -> until (0 = forever)
       this.state = (await ctx.storage.get('state')) || {abuse: null, notice: null};
       this.trades = (await ctx.storage.get('trades')) || {};
       this.live = (await ctx.storage.get('live')) || {};        // duelId -> {a, b, w, watch, t}
-      this.pl = null;
+      this.bugs = (await ctx.storage.get('bugs')) || [];
+      this.acc = null;
     });
   }
-  ownerName() { return clean(this.env.OWNER_NAME || ''); }
-  isOwnerName(n) { const o = this.ownerName(); return !!o && low(n) === o.toLowerCase(); }
-  async players() { if (!this.pl) { this.pl = {}; const m = await this.ctx.storage.list({prefix: 'p:'}); for (const [k, v] of m) this.pl[k.slice(2)] = v; } return this.pl; }
-  async player(tok) { const P = await this.players(); return P[tok]; }
-  savePlayer(tok, v) { this.pl[tok] = v; this.ctx.storage.put('p:' + tok, v); }
-  rank(name, owner) { return owner ? 'owner' : this.roles[low(name)] || null; }
+  ownerUser() { return low(this.env.OWNER_NAME || ''); }
+  // ---- accounts: username (never changes) + password + display name (can change). Kept under 'acct:<username>' ----
+  async accts() { if (!this.acc) { this.acc = {}; this.tok = {}; const m = await this.ctx.storage.list({prefix: 'acct:'}); for (const [k, v] of m) { this.acc[k.slice(5)] = v; this.tok[v.tok] = k.slice(5); } } return this.acc; }
+  saveAcct(u, v) { this.acc[u] = v; this.tok[v.tok] = u; this.ctx.storage.put('acct:' + u, v); }
+  async byToken(t) { await this.accts(); const u = this.tok[String(t || '')]; return u ? this.acc[u] : null; }
+  async hashPw(pw, salt) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 5000}, k, 256); return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+  rid(n = 32) { return [...crypto.getRandomValues(new Uint8Array(n/2))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+  checkDisplay(d, owner) { d = clean(d); if (d.length < 3) return 'Display name needs 3 to 16 letters'; if (badWord(d)) return 'No bad words in names (rule 3)'; if (/^\[(dev|admin|mod|owner)\]/i.test(d) && !owner) return 'Only the owner can use [DEV] or admin names (rule 2)'; return null; }
+  banLeft(u) { const b = this.bans[u]; if (b === undefined) return 0; if (b === 0) return -1; if (b > Date.now()) return b - Date.now(); delete this.bans[u]; return 0; }
+  pub(a) { const owner = a.u === this.ownerUser(); return {ok: true, token: a.tok, user: a.u, display: a.display, owner, rank: owner ? 'owner' : this.roles[a.u] || null, ownerName: this.ownerUser() && this.acc[this.ownerUser()] ? this.acc[this.ownerUser()].display : null, warns: a.warns || 0}; }
+  rank(a) { return a.u === this.ownerUser() ? 'owner' : this.roles[a.u] || null; }
   // ---- who is online ----
-  socks() { return this.ctx.getWebSockets().map(ws => ({ws, a: ws.deserializeAttachment() || {}})).filter(s => s.a.name); }
-  find(name) { const n = low(name); return this.socks().filter(s => low(s.a.name) === n); }
+  socks() { return this.ctx.getWebSockets().map(ws => ({ws, a: ws.deserializeAttachment() || {}})).filter(s => s.a.user); }
+  find(name) { const n = low(name); return this.socks().filter(s => s.a.user === n); }
   tell(s, o) { try { s.ws.send(JSON.stringify(o)); } catch (e) {} }
-  tellName(name, o) { const l = this.find(name); l.forEach(s => this.tell(s, o)); return l.length > 0; }
+  tellUser(u, o) { const l = this.find(u); l.forEach(s => this.tell(s, o)); return l.length > 0; }
   shoutAll(o) { const m = JSON.stringify(o); for (const s of this.socks()) try { s.ws.send(m); } catch (e) {} }
   setA(ws, patch) { const a = Object.assign(ws.deserializeAttachment() || {}, patch); ws.serializeAttachment(a); return a; }
-  async claim(name, tok, devCode) {
-    name = clean(name); tok = String(tok || '').slice(0, 40);
-    if (name.length < 3 || tok.length < 16) return {ok: false, err: 'Bad name'};
-    const ban = this.bans[tok]; if (ban !== undefined && (ban === 0 || ban > Date.now())) return {ok: false, err: ban === 0 ? 'You are banned from Cook Burgers.' : 'You are banned for ' + Math.ceil((ban - Date.now()) / 60000) + ' more minutes.', banned: true};
-    const owner = !!(this.isOwnerName(name) && this.env.OWNER_CODE && devCode === this.env.OWNER_CODE);
-    if (this.isOwnerName(name) && !owner) return {ok: false, err: 'That name belongs to the game owner. Pick another one!'};
-    if (/^\[(dev|admin|mod|owner)\]/i.test(name) && !owner && !this.roles[low(name)]) return {ok: false, err: 'Only the owner can use [DEV] or admin names (rule 2)'};
-    const l = low(name), has = this.names[l];
-    if (has && has !== tok) return {ok: false, err: 'That name is taken. Pick another one!'};
-    for (const k in this.names) if (this.names[k] === tok && k !== l) delete this.names[k];
-    this.names[l] = tok; this.ctx.storage.put('names', this.names);
-    const P = await this.players(); const pl = P[tok] || {n: name, time: 0, rich: 0, dw: 0, et: 0, shelf: [], warns: 0, gifts: []}; pl.n = name; pl.owner = owner; pl.seen = Date.now(); this.savePlayer(tok, pl);
-    return {ok: true, owner, rank: this.rank(name, owner), ownerName: this.ownerName() || null, warns: pl.warns || 0};
-  }
   async fetch(req) {
     const url = new URL(req.url), p = url.pathname;
     if (p === '/ws/hub') {
@@ -76,15 +69,40 @@ export class Hub extends DurableObject {
       const pair = new WebSocketPair(); this.ctx.acceptWebSocket(pair[1]); return new Response(null, {status: 101, webSocket: pair[0]});
     }
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-    if (p === '/api/hello') return json(await this.claim(body.name, body.token, body.devCode));
-    if (p === '/api/report') {
-      const tok = String(body.token || ''), pl = await this.player(tok); if (!pl) return json({ok: false});
-      pl.time = Math.max(0, +body.time || 0); pl.rich = Math.max(0, +body.rich || 0); pl.dw = Math.max(0, +body.dw || 0); pl.et = Math.max(0, +body.et || 0); pl.seen = Date.now(); pl.title = String(body.title || '').slice(0, 30);
-      if (Array.isArray(body.shelf)) pl.shelf = body.shelf.slice(0, 40).map(x => [String(x[0]).slice(0, 20), x[1] ? String(x[1]).slice(0, 12) : null]);
-      this.savePlayer(tok, pl); this.counts = null; return json({ok: true});
+    await this.accts();
+    if (p === '/api/register') {
+      const u = low(body.username), pw = String(body.password || '');
+      if (!/^[a-z0-9_]{3,16}$/.test(u)) return json({ok: false, err: 'Username: 3 to 16 letters, numbers or _'});
+      if (badWord(u)) return json({ok: false, err: 'No bad words in usernames (rule 3)'});
+      if (pw.length < 6) return json({ok: false, err: 'Password needs at least 6 letters'});
+      if (this.acc[u]) return json({ok: false, err: 'That username is taken'});
+      const owner = u === this.ownerUser();
+      if (owner && (!this.env.OWNER_CODE || body.devCode !== this.env.OWNER_CODE)) return json({ok: false, err: 'That username belongs to the game owner'});
+      if (/^(dev|admin|mod|owner)/.test(u) && !owner) return json({ok: false, err: 'Only the owner can use dev or admin names (rule 2)'});
+      const display = clean(body.display || body.username); const de = this.checkDisplay(display, owner); if (de) return json({ok: false, err: de});
+      const salt = this.rid(16), a = {u, display, salt, hash: await this.hashPw(pw, salt), tok: this.rid(40), created: Date.now(), time: 0, rich: 0, dw: 0, et: 0, shelf: [], warns: 0, gifts: []};
+      this.saveAcct(u, a); return json(this.pub(a));
     }
-    if (p === '/api/index') { if (!this.counts) { const c = {_muts: {}}; for (const v of Object.values(await this.players())) for (const [id, mut] of (v.shelf || [])) { const e = c[id] || (c[id] = {all: 0, muts: {}}); e.all++; const m = mut || '_none'; e.muts[m] = (e.muts[m] || 0) + 1; if (mut) c._muts[mut] = (c._muts[mut] || 0) + 1; } this.counts = c; } return json(this.counts); }
-    if (p === '/api/board') { const list = Object.values(await this.players()).filter(x => !x.owner); const top = k => list.filter(x => x[k] > 0).sort((a, b) => b[k] - a[k]).slice(0, 50).map(x => ({n: x.n, v: x[k], title: x.title}));
+    if (p === '/api/login') {
+      const a = this.acc[low(body.username)]; if (!a || await this.hashPw(String(body.password || ''), a.salt) !== a.hash) return json({ok: false, err: 'Wrong username or password'});
+      const bl = this.banLeft(a.u); if (bl) return json({ok: false, err: bl < 0 ? 'This account is banned.' : 'Banned for ' + Math.ceil(bl/60000) + ' more minutes.'});
+      return json(Object.assign(this.pub(a), {hasSave: !!(await this.ctx.storage.get('save:' + a.u))}));
+    }
+    if (p === '/api/whoami') { const a = await this.byToken(body.token); if (!a) return json({ok: false, err: 'Please sign in again'}); const bl = this.banLeft(a.u); if (bl) return json({ok: false, err: bl < 0 ? 'This account is banned.' : 'Banned for ' + Math.ceil(bl/60000) + ' more minutes.', banned: true}); return json(this.pub(a)); }
+    if (p === '/api/display') { const a = await this.byToken(body.token); if (!a) return json({ok: false, err: 'Please sign in again'}); const d = clean(body.display), de = this.checkDisplay(d, a.u === this.ownerUser()); if (de) return json({ok: false, err: de}); a.display = d; this.saveAcct(a.u, a); this.find(a.u).forEach(s => this.setA(s.ws, {name: d})); return json(this.pub(a)); }
+    if (p === '/api/save') { const a = await this.byToken(body.token); if (!a) return json({ok: false}); const s = String(body.save || ''); if (s.length > 400000) return json({ok: false, err: 'Save too big'}); await this.ctx.storage.put('save:' + a.u, {s, t: Date.now()}); return json({ok: true}); }
+    if (p === '/api/load') { const a = await this.byToken(body.token); if (!a) return json({ok: false}); const s = await this.ctx.storage.get('save:' + a.u); return json({ok: true, save: s ? s.s : null, t: s ? s.t : 0}); }
+    if (p === '/api/report') {
+      const a = await this.byToken(body.token); if (!a) return json({ok: false});
+      a.time = Math.max(0, +body.time || 0); a.rich = Math.max(0, +body.rich || 0); a.dw = Math.max(0, +body.dw || 0); a.et = Math.max(0, +body.et || 0); a.seen = Date.now(); a.title = String(body.title || '').slice(0, 30);
+      if (Array.isArray(body.shelf)) a.shelf = body.shelf.slice(0, 40).map(x => [String(x[0]).slice(0, 20), x[1] ? String(x[1]).slice(0, 12) : null]);
+      this.saveAcct(a.u, a); this.counts = null; return json({ok: true});
+    }
+    if (p === '/api/bug') { const t = String(body.text || '').trim().slice(0, 600); if (t.length < 5) return json({ok: false, err: 'Tell us a little more'}); if (badWord(t)) return json({ok: false, err: 'No bad words please'});
+      const a = await this.byToken(body.token); this.bugs.unshift({t, by: a ? a.display + ' (' + a.u + ')' : 'guest', v: String(body.v || '').slice(0, 12), at: Date.now()}); this.bugs.length = Math.min(this.bugs.length, 300); this.ctx.storage.put('bugs', this.bugs); return json({ok: true}); }
+    if (p === '/api/bugs') { const a = await this.byToken(body.token); if (!a || !this.rank(a)) return json({ok: false}); if (body.clear !== undefined){ this.bugs.splice(+body.clear, 1); this.ctx.storage.put('bugs', this.bugs); } return json({ok: true, bugs: this.bugs}); }
+    if (p === '/api/index') { if (!this.counts) { const c = {_muts: {}}; for (const v of Object.values(this.acc)) for (const [id, mut] of (v.shelf || [])) { const e = c[id] || (c[id] = {all: 0, muts: {}}); e.all++; const m = mut || '_none'; e.muts[m] = (e.muts[m] || 0) + 1; if (mut) c._muts[mut] = (c._muts[mut] || 0) + 1; } this.counts = c; } return json(this.counts); }
+    if (p === '/api/board') { const list = Object.values(this.acc).filter(x => x.u !== this.ownerUser()); const top = k => list.filter(x => x[k] > 0).sort((a, b) => b[k] - a[k]).slice(0, 50).map(x => ({n: x.display, v: x[k], title: x.title}));
       return json({time: top('time'), rich: top('rich'), duels: top('dw'), eternal: top('et')}); }
     if (p === '/api/roomcount') { this.rooms[body.id] = {n: body.n | 0, t: Date.now()}; return json({ok: true}); }
     if (p === '/api/servers') {
@@ -95,110 +113,105 @@ export class Hub extends DurableObject {
       if (list.every(r => r.n >= MAX_ROOM)) list.push({id: String(Math.max(...list.map(r => +r.id)) + 1), n: 0});
       return json({max: MAX_ROOM, servers: list.filter((r, i) => i < 3 || r.n > 0 || i === list.length - 1), live: this.liveList(), abuse: this.state.abuse, notice: this.state.notice});
     }
-    // a duel tells the hub it started / ended / how many watch
     if (p === '/api/duelinfo') { if (body.end) delete this.live[body.id]; else this.live[body.id] = Object.assign(this.live[body.id] || {t: Date.now()}, {a: body.a, b: body.b, w: body.w | 0, watch: !!body.watch}); this.ctx.storage.put('live', this.live); return json({ok: true}); }
-    if (p === '/api/duelresult') { const P = await this.players(); return json({ok: true}); }
-    if (p === '/api/canjoin') { const ban = this.bans[body.token]; return json({ok: !(ban !== undefined && (ban === 0 || ban > Date.now()))}); }
     return json({err: 'not found'}, 404);
   }
   liveList() { return Object.entries(this.live).filter(([, d]) => Date.now() - d.t < 3600e3).map(([id, d]) => ({id, a: d.a, b: d.b, w: d.w, watch: d.watch})); }
-  async webSocketClose(ws) { const a = ws.deserializeAttachment() || {}; this.dropTrades(a.name); }
+  async webSocketClose(ws) { const a = ws.deserializeAttachment() || {}; this.dropTrades(a.user); }
   async webSocketError(ws) { this.webSocketClose(ws); }
-  dropTrades(name) { if (!name) return; let ch = false; for (const k in this.trades) { const t = this.trades[k]; if (low(t.a) === low(name) || low(t.b) === low(name)) { this.tellName(low(t.a) === low(name) ? t.b : t.a, {t: 'tradeCancel', why: name + ' left'}); delete this.trades[k]; ch = true; } } if (ch) this.ctx.storage.put('trades', this.trades); }
+  dropTrades(u) { if (!u) return; let ch = false; for (const k in this.trades) { const t = this.trades[k]; if (t.a === u || t.b === u) { this.tellUser(t.a === u ? t.b : t.a, {t: 'tradeCancel', why: 'They left'}); delete this.trades[k]; ch = true; } } if (ch) this.ctx.storage.put('trades', this.trades); }
   async webSocketMessage(ws, raw) {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     const me = ws.deserializeAttachment() || {};
     const tell = o => { try { ws.send(JSON.stringify(o)); } catch (e) {} };
+    await this.accts();
     if (m.t === 'hello') {
-      const r = await this.claim(m.name, m.token, m.devCode);
-      if (!r.ok) { tell({t: 'nope', err: r.err, banned: r.banned}); return; }
-      const a = this.setA(ws, {token: m.token, name: clean(m.name), owner: r.owner, rank: r.rank, room: null, duel: null, reqD: m.reqD !== false, reqT: m.reqT !== false, blocked: (m.blocked || []).slice(0, 200).map(low), title: String(m.title || '').slice(0, 30), friends: (m.friends || []).slice(0, 200).map(low)});
-      const pl = await this.player(m.token), gifts = pl.gifts || []; if (gifts.length) { pl.gifts = []; this.savePlayer(m.token, pl); }
-      tell({t: 'welcome', owner: r.owner, rank: r.rank, ownerName: r.ownerName, warns: r.warns, abuse: this.state.abuse, notice: this.state.notice, gifts});
-      // tell my friends I am online
-      for (const s of this.socks()) if (s.ws !== ws && (s.a.friends || []).includes(low(a.name))) this.tell(s, {t: 'friendOn', name: a.name});
+      const a = this.acc[this.tok[String(m.token || '')]]; if (!a) { tell({t: 'nope', err: 'Please sign in again', signin: true}); return; }
+      const bl = this.banLeft(a.u); if (bl) { tell({t: 'nope', err: bl < 0 ? 'This account is banned.' : 'Banned for ' + Math.ceil(bl/60000) + ' more minutes.', banned: true}); return; }
+      this.setA(ws, {user: a.u, name: a.display, owner: a.u === this.ownerUser(), rank: this.rank(a), room: null, duel: null, reqD: m.reqD !== false, reqT: m.reqT !== false, blocked: (m.blocked || []).slice(0, 200).map(low), title: String(m.title || '').slice(0, 30), friends: (m.friends || []).slice(0, 200).map(low)});
+      const gifts = a.gifts || []; if (gifts.length) { a.gifts = []; this.saveAcct(a.u, a); }
+      tell(Object.assign(this.pub(a), {t: 'welcome', abuse: this.state.abuse, notice: this.state.notice, gifts}));
+      for (const s of this.socks()) if (s.ws !== ws && (s.a.friends || []).includes(a.u)) this.tell(s, {t: 'friendOn', name: a.display, user: a.u});
       return;
     }
-    if (!me.name) return;
-    const blocked = (target, from) => (target.blocked || []).includes(low(from));
+    if (!me.user) return;
+    const blocked = (target, from) => (target.blocked || []).includes(from);
     switch (m.t) {
       case 'where': this.setA(ws, {room: m.room || null, duel: m.duel || null}); return;
       case 'set': this.setA(ws, {reqD: m.reqD !== false, reqT: m.reqT !== false, blocked: (m.blocked || []).slice(0, 200).map(low), title: String(m.title || '').slice(0, 30), friends: (m.friends || []).slice(0, 200).map(low)}); return;
-      case 'status': { const out = {}; for (const n of (m.names || []).slice(0, 200)) { const s = this.find(n)[0]; out[low(n)] = s ? {on: true, name: s.a.name, room: s.a.room, duel: s.a.duel} : {on: false}; } tell({t: 'status', map: out}); return; }
+      case 'status': { const out = {}; for (const n of (m.names || []).slice(0, 200)) { const s = this.find(n)[0], a = this.acc[low(n)]; out[low(n)] = s ? {on: true, name: s.a.name, room: s.a.room, duel: s.a.duel} : {on: false, name: a ? a.display : n}; } tell({t: 'status', map: out}); return; }
       case 'live': tell({t: 'live', duels: this.liveList()}); return;
       // ---------- requests by username (works from any server) ----------
       case 'req': {
-        const k = m.k, list = this.find(m.to); if (!['duel', 'trade', 'friend'].includes(k)) return;
-        if (low(m.to) === low(me.name)) { tell({t: 'reqFail', err: "That's you!"}); return; }
-        if (!list.length) { tell({t: 'reqFail', err: clean(m.to) + ' is not online'}); return; }
-        const s = list[0];
-        if (blocked(s.a, me.name)) { tell({t: 'reqFail', err: s.a.name + ' is not taking requests'}); return; }
+        const k = m.k; if (!['duel', 'trade', 'friend'].includes(k)) return; const to = low(m.to);
+        if (to === me.user) { tell({t: 'reqFail', err: "That's you!"}); return; }
+        if (!this.acc[to]) { tell({t: 'reqFail', err: 'No player with the username ' + clean(m.to)}); return; }
+        const s = this.find(to)[0]; if (!s) { tell({t: 'reqFail', err: this.acc[to].display + ' is not online'}); return; }
+        if (blocked(s.a, me.user)) { tell({t: 'reqFail', err: s.a.name + ' is not taking requests'}); return; }
         if ((k === 'duel' && !s.a.reqD) || (k === 'trade' && !s.a.reqT)) { tell({t: 'reqFail', err: s.a.name + ' turned ' + k + ' requests OFF'}); return; }
         if (k === 'duel' && s.a.duel) { tell({t: 'reqFail', err: s.a.name + ' is in a duel right now'}); return; }
-        const pl = await this.player(me.token);
-        this.tell(s, {t: 'req', k, from: me.name, dw: pl ? pl.dw | 0 : 0, title: me.title, rank: me.rank}); tell({t: 'reqSent', k, to: s.a.name}); return;
+        const a = this.acc[me.user];
+        this.tell(s, {t: 'req', k, from: me.name, user: me.user, dw: a ? a.dw | 0 : 0, title: me.title, rank: me.rank}); tell({t: 'reqSent', k, to: s.a.name}); return;
       }
       case 'ans': {
-        const s = this.find(m.to)[0]; if (!s) { tell({t: 'reqFail', err: clean(m.to) + ' left'}); return; }
+        const s = this.find(m.to)[0]; if (!s) { tell({t: 'reqFail', err: 'They left'}); return; }
         if (!m.ok) { this.tell(s, {t: 'reqNo', k: m.k, from: me.name}); return; }
-        if (m.k === 'friend') { this.tell(s, {t: 'friendYes', name: me.name}); tell({t: 'friendYes', name: s.a.name}); return; }
+        if (m.k === 'friend') { this.tell(s, {t: 'friendYes', name: me.name, user: me.user}); tell({t: 'friendYes', name: s.a.name, user: s.a.user}); return; }
         if (m.k === 'duel') { const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20); this.tell(s, {t: 'duelGo', id, opp: me.name}); tell({t: 'duelGo', id, opp: s.a.name}); return; }
-        if (m.k === 'trade') { for (const k in this.trades) { const t = this.trades[k]; if ([t.a, t.b].some(x => [low(me.name), low(s.a.name)].includes(low(x)))) delete this.trades[k]; }
-          const key = s.a.name + '>' + me.name; this.trades[key] = {a: s.a.name, b: me.name, offer: {[low(s.a.name)]: [], [low(me.name)]: []}, acc: {}, lock: {}}; this.ctx.storage.put('trades', this.trades); this.tradeState(this.trades[key]); return; }
+        if (m.k === 'trade') { for (const k in this.trades) { const t = this.trades[k]; if ([t.a, t.b].some(x => x === me.user || x === s.a.user)) delete this.trades[k]; }
+          const key = s.a.user + '>' + me.user; this.trades[key] = {a: s.a.user, b: me.user, names: {[s.a.user]: s.a.name, [me.user]: me.name}, offer: {[s.a.user]: [], [me.user]: []}, acc: {}, lock: {}, coins: {}}; this.ctx.storage.put('trades', this.trades); this.tradeState(this.trades[key]); return; }
         return;
       }
       // ---------- trades ----------
       case 'trade': {
-        const key = Object.keys(this.trades).find(k => { const t = this.trades[k]; return low(t.a) === low(me.name) || low(t.b) === low(me.name); }); if (!key) return;
-        const t = this.trades[key], mine = low(me.name), oth = low(t.a) === mine ? t.b : t.a, ol = low(oth), now = Date.now();
-        if (m.k === 'cancel') { delete this.trades[key]; this.tellName(oth, {t: 'tradeCancel', why: me.name + ' cancelled'}); tell({t: 'tradeCancel', why: 'Cancelled'}); }
-        else if (m.k === 'offer') { t.offer[mine] = (m.items || []).slice(0, 4).map(item).filter(x => x && x.id !== OWNER_BURGER); t.coins = t.coins || {}; t.coins[mine] = Math.max(0, Math.floor(+m.coins || 0));
+        const key = Object.keys(this.trades).find(k => { const t = this.trades[k]; return t.a === me.user || t.b === me.user; }); if (!key) return;
+        const t = this.trades[key], mine = me.user, ol = t.a === mine ? t.b : t.a, now = Date.now();
+        if (m.k === 'cancel') { delete this.trades[key]; this.tellUser(ol, {t: 'tradeCancel', why: me.name + ' cancelled'}); tell({t: 'tradeCancel', why: 'Cancelled'}); }
+        else if (m.k === 'offer') { t.offer[mine] = (m.items || []).slice(0, 4).map(item).filter(x => x && x.id !== OWNER_BURGER); t.coins[mine] = Math.max(0, Math.floor(+m.coins || 0));
           t.acc = {}; t.lock[mine] = t.lock[ol] = now + 2000; this.tradeState(t); }
         else if (m.k === 'accept') { if (now < (t.lock[mine] || 0)) return; t.acc[mine] = true; t.lock[ol] = Math.max(t.lock[ol] || 0, now + 2000); // the other one waits 2 seconds
-          const c = t.coins || {};
+          const c = t.coins;
           if (t.acc[ol] && (t.offer[mine].length || t.offer[ol].length || c[mine] || c[ol])) { delete this.trades[key];
-            tell({t: 'tradeDone', give: t.offer[mine], get: t.offer[ol], giveCoins: c[mine] || 0, getCoins: c[ol] || 0, with: oth});
-            this.tellName(oth, {t: 'tradeDone', give: t.offer[ol], get: t.offer[mine], giveCoins: c[ol] || 0, getCoins: c[mine] || 0, with: me.name}); }
+            tell({t: 'tradeDone', give: t.offer[mine], get: t.offer[ol], giveCoins: c[mine] || 0, getCoins: c[ol] || 0, with: t.names[ol]});
+            this.tellUser(ol, {t: 'tradeDone', give: t.offer[ol], get: t.offer[mine], giveCoins: c[ol] || 0, getCoins: c[mine] || 0, with: me.name}); }
           else this.tradeState(t); }
         this.ctx.storage.put('trades', this.trades); return;
       }
-      // ---------- server shout (something crazy happened) ----------
-      case 'shout': { const now = Date.now(); if (now - (me.lastShout || 0) < 8000) return; this.setA(ws, {lastShout: now}); this.shoutAll({t: 'shout', text: String(m.text || '').slice(0, 120), from: me.name}); return; }
-      // ---------- admin powers ----------
+      case 'shout': { const now = Date.now(); if (now - (me.lastShout || 0) < 8000) return; const text = String(m.text || '').slice(0, 120); if (badWord(text)) return; this.setA(ws, {lastShout: now}); this.shoutAll({t: 'shout', text, from: me.name}); return; }
       case 'admin': await this.admin(ws, me, m); return;
     }
   }
-  tradeState(t) { const now = Date.now(), c = t.coins || {}; for (const [a, b] of [[t.a, t.b], [t.b, t.a]]) this.tellName(a, {t: 'tradeState', with: b, mine: t.offer[low(a)], theirs: t.offer[low(b)], myCoins: c[low(a)] || 0, theirCoins: c[low(b)] || 0, acc: {me: !!t.acc[low(a)], them: !!t.acc[low(b)]}, wait: Math.max(0, (t.lock[low(a)] || 0) - now)}); }
+  tradeState(t) { const now = Date.now(), c = t.coins || {}; for (const [a, b] of [[t.a, t.b], [t.b, t.a]]) this.tellUser(a, {t: 'tradeState', with: t.names[b], mine: t.offer[a], theirs: t.offer[b], myCoins: c[a] || 0, theirCoins: c[b] || 0, acc: {me: !!t.acc[a], them: !!t.acc[b]}, wait: Math.max(0, (t.lock[a] || 0) - now)}); }
   async admin(ws, me, m) {
     const tell = o => { try { ws.send(JSON.stringify(o)); } catch (e) {} };
     const rank = me.rank; if (!rank) { tell({t: 'adminRes', ok: false, msg: 'You are not an admin'}); return; }
-    const lvl = {owner: 3, admin: 2, mod: 1}[rank], need = {give: 2, giveall: 3, coins: 2, warn: 1, kick: 1, ban: 2, tempban: 1, unban: 2, abuse: 3, notice: 2, shutdown: 2, role: 3, list: 1}[m.cmd] || 9;
+    const lvl = {owner: 3, admin: 2, mod: 1}[rank], need = {give: 2, giveall: 3, coins: 2, warn: 1, kick: 1, ban: 2, tempban: 1, unban: 2, abuse: 3, notice: 2, say: 2, party: 3, shutdown: 2, role: 3, list: 1}[m.cmd] || 9;
     if (lvl < need) { tell({t: 'adminRes', ok: false, msg: 'Your rank can\'t do /' + m.cmd}); return; }
-    const by = m.hidden ? null : me.name, P = await this.players();
-    const tokOf = n => this.names[low(n)];
-    const giveTo = async (name, g) => { const s = this.find(name); if (s.length) s.forEach(x => this.tell(x, Object.assign({t: 'gift', by}, g))); else { const tok = tokOf(name); if (!tok || !P[tok]) return false; const pl = P[tok]; (pl.gifts = pl.gifts || []).push(Object.assign({by}, g)); this.savePlayer(tok, pl); } return true; };
+    const by = m.hidden ? null : me.name, to = low(m.to), A = this.acc[to];
+    const giveTo = (u, g) => { const s = this.find(u); if (s.length) s.forEach(x => this.tell(x, Object.assign({t: 'gift', by}, g))); else { const a = this.acc[u]; if (!a) return false; (a.gifts = a.gifts || []).push(Object.assign({by}, g)); this.saveAcct(u, a); } return true; };
     const gift = {items: (m.items || []).slice(0, 50).map(item).filter(x => x && x.id !== OWNER_BURGER), coins: Math.max(0, +m.coins || 0)};
+    const nobody = () => tell({t: 'adminRes', ok: false, msg: 'No player with the username ' + m.to});
     switch (m.cmd) {
-      case 'give': case 'coins': { const ok = await giveTo(m.to, gift); tell({t: 'adminRes', ok, msg: ok ? 'Gift sent to ' + m.to : 'No player called ' + m.to}); return; }
-      case 'giveall': { const done = new Set(); for (const s of this.socks()) if (!done.has(low(s.a.name))) { done.add(low(s.a.name)); this.tell(s, Object.assign({t: 'gift', by, all: true}, gift)); } tell({t: 'adminRes', ok: true, msg: 'Gift sent to everyone online (' + done.size + ')'}); return; }
-      case 'warn': { const tok = tokOf(m.to), pl = tok && P[tok]; if (!pl) { tell({t: 'adminRes', ok: false, msg: 'No player called ' + m.to}); return; }
-        if (pl.owner) { tell({t: 'adminRes', ok: false, msg: 'Can\'t warn the owner'}); return; }
-        pl.warns = (pl.warns || 0) + 1; this.savePlayer(tok, pl); const msg = String(m.msg || 'Follow the rules!').slice(0, 140);
-        this.tellName(m.to, {t: 'warn', count: pl.warns, msg, by});
-        if (pl.warns >= 3) { this.tellName(m.to, {t: 'kicked', why: '3 warnings. You got kicked (rule: warned 3 times = kicked)'}); pl.warns = 0; this.savePlayer(tok, pl); }
-        tell({t: 'adminRes', ok: true, msg: m.to + ' warned (' + (pl.warns || 3) + '/3)'}); return; }
-      case 'kick': { const ok = this.tellName(m.to, {t: 'kicked', why: String(m.msg || 'You got kicked').slice(0, 140), by}); tell({t: 'adminRes', ok, msg: ok ? m.to + ' kicked' : m.to + ' is not online'}); return; }
-      case 'ban': case 'tempban': { const tok = tokOf(m.to); if (!tok) { tell({t: 'adminRes', ok: false, msg: 'No player called ' + m.to}); return; } if (P[tok] && P[tok].owner) { tell({t: 'adminRes', ok: false, msg: 'Can\'t ban the owner'}); return; }
-        const mins = Math.max(1, +m.mins || 60); this.bans[tok] = m.cmd === 'ban' ? 0 : Date.now() + mins * 60000; this.ctx.storage.put('bans', this.bans);
-        this.tellName(m.to, {t: 'kicked', why: m.cmd === 'ban' ? 'You are banned' : 'You are banned for ' + mins + ' minutes', ban: true});
-        tell({t: 'adminRes', ok: true, msg: m.to + (m.cmd === 'ban' ? ' banned' : ' banned for ' + mins + ' min')}); return; }
-      case 'unban': { const tok = tokOf(m.to); if (tok) delete this.bans[tok]; this.ctx.storage.put('bans', this.bans); tell({t: 'adminRes', ok: !!tok, msg: tok ? m.to + ' unbanned' : 'No player called ' + m.to}); return; }
+      case 'give': case 'coins': { if (!A) return nobody(); giveTo(to, gift); tell({t: 'adminRes', ok: true, msg: 'Gift sent to ' + A.display}); return; }
+      case 'giveall': { const done = new Set(); for (const s of this.socks()) if (!done.has(s.a.user)) { done.add(s.a.user); this.tell(s, Object.assign({t: 'gift', by, all: true}, gift)); } tell({t: 'adminRes', ok: true, msg: 'Gift sent to everyone online (' + done.size + ')'}); return; }
+      case 'warn': { if (!A) return nobody(); if (to === this.ownerUser()) { tell({t: 'adminRes', ok: false, msg: 'Can\'t warn the owner'}); return; }
+        A.warns = (A.warns || 0) + 1; const msg = String(m.msg || 'Follow the rules!').slice(0, 140); this.tellUser(to, {t: 'warn', count: A.warns, msg, by});
+        if (A.warns >= 3) { this.tellUser(to, {t: 'kicked', why: '3 warnings = kicked (rules)'}); A.warns = 0; }
+        this.saveAcct(to, A); tell({t: 'adminRes', ok: true, msg: A.display + ' warned'}); return; }
+      case 'kick': { const ok = this.tellUser(to, {t: 'kicked', why: String(m.msg || 'You got kicked').slice(0, 140), by}); tell({t: 'adminRes', ok, msg: ok ? (A ? A.display : to) + ' kicked' : m.to + ' is not online'}); return; }
+      case 'ban': case 'tempban': { if (!A) return nobody(); if (to === this.ownerUser()) { tell({t: 'adminRes', ok: false, msg: 'Can\'t ban the owner'}); return; }
+        const mins = Math.max(1, +m.mins || 60); this.bans[to] = m.cmd === 'ban' ? 0 : Date.now() + mins * 60000; this.ctx.storage.put('bans', this.bans);
+        this.tellUser(to, {t: 'kicked', why: m.cmd === 'ban' ? 'You are banned' : 'You are banned for ' + mins + ' minutes', ban: true});
+        tell({t: 'adminRes', ok: true, msg: A.display + (m.cmd === 'ban' ? ' banned' : ' banned for ' + mins + ' min')}); return; }
+      case 'unban': { delete this.bans[to]; this.ctx.storage.put('bans', this.bans); tell({t: 'adminRes', ok: !!A, msg: A ? A.display + ' unbanned' : 'No player with the username ' + m.to}); return; }
       case 'abuse': { const wait = Math.max(0, Math.min(3600, +m.wait || 60)), len = Math.max(1, Math.min(120, +m.mins || 10)), start = Date.now() + wait * 1000;
-        this.state.abuse = m.stop ? null : {start, end: start + len * 60000, by}; this.ctx.storage.put('state', this.state); this.shoutAll({t: 'abuse', abuse: this.state.abuse}); tell({t: 'adminRes', ok: true, msg: m.stop ? 'Admin abuse stopped' : 'ADMIN ABUSE in ' + wait + 's for ' + len + ' min'}); return; }
+        this.state.abuse = m.stop ? null : {start, end: start + len * 60000, by, secret: !!m.secret, party: String(m.party || '').slice(0, 20) || null}; this.ctx.storage.put('state', this.state); this.shoutAll({t: 'abuse', abuse: this.state.abuse}); tell({t: 'adminRes', ok: true, msg: m.stop ? 'Admin abuse stopped' : (m.secret ? 'SECRET ' : '') + 'ADMIN ABUSE in ' + wait + 's for ' + len + ' min'}); return; }
+      case 'party': { const ev = String(m.party || '').slice(0, 20); this.shoutAll({t: 'party', party: ev, by, secs: Math.max(10, Math.min(600, +m.secs || 60))}); tell({t: 'adminRes', ok: true, msg: 'Party started: ' + ev}); return; }
+      case 'say': { const text = String(m.msg || '').slice(0, 200); if (!text) return; this.shoutAll({t: 'say', text, by: m.hidden ? null : me.name}); tell({t: 'adminRes', ok: true, msg: 'Sent to everyone'}); return; }
       case 'notice': { const mins = Math.max(1, Math.min(60, +m.mins || 5)); this.state.notice = m.stop ? null : {text: String(m.msg || ('Servers restarting in ' + mins + ' min. Your stuff is saved!')).slice(0, 160), until: Date.now() + mins * 60000}; this.ctx.storage.put('state', this.state); this.shoutAll({t: 'notice', notice: this.state.notice}); tell({t: 'adminRes', ok: true, msg: 'Update warning sent'}); return; }
       case 'shutdown': { const id = String(m.room || '').replace(/\D/g, ''); if (!id) return; await this.env.ROOM.get(this.env.ROOM.idFromName('plaza-' + id)).fetch('https://room/shutdown', {method: 'POST'}).catch(() => {}); this.rooms[id] = {n: 0, t: Date.now()}; tell({t: 'adminRes', ok: true, msg: 'Server ' + id + ' shut down'}); return; }
-      case 'role': { const n = low(m.to); if (!m.role || m.role === 'none') delete this.roles[n]; else if (['admin', 'mod'].includes(m.role)) this.roles[n] = m.role; this.ctx.storage.put('roles', this.roles); this.find(m.to).forEach(s => { this.setA(s.ws, {rank: this.roles[n] || null}); this.tell(s, {t: 'rank', rank: this.roles[n] || null}); }); tell({t: 'adminRes', ok: true, msg: m.to + ' is now ' + (this.roles[n] || 'a normal player')}); return; }
-      case 'list': tell({t: 'adminRes', ok: true, msg: 'Online: ' + [...new Set(this.socks().map(s => s.a.name + (s.a.room ? '@' + s.a.room : s.a.duel ? '@duel' : '')))].join(', ') + ' | Admins: ' + Object.entries(this.roles).map(([k, v]) => k + ' ' + v).join(', ')}); return;
+      case 'role': { if (!A) return nobody(); if (!m.role || m.role === 'none') delete this.roles[to]; else if (['admin', 'mod'].includes(m.role)) this.roles[to] = m.role; this.ctx.storage.put('roles', this.roles); this.find(to).forEach(s => { this.setA(s.ws, {rank: this.roles[to] || null}); this.tell(s, {t: 'rank', rank: this.roles[to] || null}); }); tell({t: 'adminRes', ok: true, msg: A.display + ' is now ' + (this.roles[to] || 'a normal player')}); return; }
+      case 'list': tell({t: 'adminRes', ok: true, msg: 'Online: ' + [...new Set(this.socks().map(s => s.a.name + ' (' + s.a.user + ')' + (s.a.room ? ' @server ' + s.a.room : s.a.duel ? ' @duel' : '')))].join(', ') + ' | Admins: ' + (Object.entries(this.roles).map(([k, v]) => k + ' ' + v).join(', ') || 'none')}); return;
     }
     tell({t: 'adminRes', ok: false, msg: 'Unknown command /' + m.cmd});
   }
@@ -227,24 +240,26 @@ export class Room extends DurableObject {
   report() { toHub(this.env, '/api/roomcount', {id: this.roomId, n: [...this.ps.values()].filter(p => p.joined).length}); }
   leave(p) { if (!this.ps.has(p.id)) return; this.ps.delete(p.id); if (p.joined) { this.all({t: 'del', id: p.id}); this.report(); } if (!this.ps.size && this.tick) { clearInterval(this.tick); this.tick = null; } }
   onTick() {
+    // AFK: 20 minutes without moving = kicked (warning 1 minute before) so nobody holds a spot
+    const now = Date.now(); for (const p of this.ps.values()) { if (!p.joined) continue; const idle = now - (p.active || now); if (idle > 20*60000) { this.send(p, {t: 'afkKick'}); try { p.ws.close(4004, 'afk'); } catch (e) {} } else if (idle > 19*60000 && !p.afkWarned) { p.afkWarned = 1; this.send(p, {t: 'afkWarn'}); } }
     const d = new Date(), xmas = d.getMonth() === 11 && d.getDate() <= 26; // Christmas presents (Dec 1 - Dec 26)
     if (xmas && this.presents.length < 3 && Math.random() < .25) { const a = Math.random() * 6.28, r = 4 + Math.random() * 9, g = {id: ++this.pid, x: Math.cos(a) * r, z: Math.sin(a) * r}; this.presents.push(g); this.all({t: 'present', g}); }
   }
   async onMsg(p, m) {
     if (m.t === 'join') {
       if (p.joined) return;
-      const r = await toHub(this.env, '/api/hello', {name: m.name, token: m.token, devCode: m.devCode});
+      const r = await toHub(this.env, '/api/whoami', {token: m.token});
       if (!r.ok) { this.send(p, {t: 'err', err: r.err}); try { p.ws.close(4002, 'name'); } catch (e) {} return; }
       const used = new Set([...this.ps.values()].map(q => q.slot)); let slot = 0; while (used.has(slot)) slot++;
-      Object.assign(p, {joined: true, name: clean(m.name), look: m.look || {}, base: m.base || {}, shelf: (m.shelf || []).slice(0, 6).map(item), dw: m.dw | 0, owner: r.owner, rank: r.rank, title: String(m.title || '').slice(0, 30), slot});
+      Object.assign(p, {joined: true, active: Date.now(), name: r.display, user: r.user, look: m.look || {}, base: m.base || {}, shelf: (m.shelf || []).slice(0, 6).map(item), dw: m.dw | 0, owner: r.owner, rank: r.rank, title: String(m.title || '').slice(0, 30), slot});
       this.send(p, {t: 'welcome', you: p.id, slot, players: [...this.ps.values()].filter(q => q.joined && q !== p).map(q => this.pub(q)), presents: this.presents, max: MAX_ROOM, room: this.roomId});
       this.all({t: 'add', p: this.pub(p)}, p); this.report(); return;
     }
     if (!p.joined) return;
     switch (m.t) {
-      case 'p': { const now = Date.now(); if (now - p.lastP < 90) return; p.lastP = now; p.x = +m.x || 0; p.z = +m.z || 0; p.f = +m.f || 0; p.a = m.a | 0;
+      case 'p': { const now = Date.now(); if (now - p.lastP < 90) return; p.lastP = now; if (Math.abs((+m.x || 0) - p.x) + Math.abs((+m.z || 0) - p.z) > .05){ p.active = now; p.afkWarned = 0; } p.x = +m.x || 0; p.z = +m.z || 0; p.f = +m.f || 0; p.a = m.a | 0;
         const s = JSON.stringify({t: 'p', id: p.id, x: p.x, z: p.z, y: +m.y || 0, f: p.f, a: p.a}); for (const q of this.ps.values()) if (q !== p && q.joined) try { q.ws.send(s); } catch (e) {} return; }
-      case 'act': if (['emote', 'emoji', 'jump', 'snow'].includes(m.k)) this.all({t: 'act', id: p.id, k: m.k, v: String(m.v || '').slice(0, 40)}, p); return;
+      case 'act': p.active = Date.now(); p.afkWarned = 0; if (['emote', 'emoji', 'jump', 'snow'].includes(m.k)) this.all({t: 'act', id: p.id, k: m.k, v: String(m.v || '').slice(0, 40)}, p); return;
       case 'look': Object.assign(p, {look: m.look || p.look, base: m.base || p.base, shelf: (m.shelf || p.shelf).slice(0, 6).map(item), title: String(m.title || p.title || '').slice(0, 30), dw: m.dw | 0 || p.dw, name: p.name}); this.all({t: 'look', p: this.pub(p)}, p); return;
       case 'gift': { const i = this.presents.findIndex(g => g.id === m.id); if (i < 0) return; const g = this.presents[i]; if (Math.hypot(p.x - g.x, p.z - g.z) > 4) return; this.presents.splice(i, 1);
         const r = Math.random(), reward = r < .05 ? {k: 'burger'} : r < .4 ? {k: 'ing', n: 2} : {k: 'coins', mins: 3 + Math.floor(Math.random() * 6)};
