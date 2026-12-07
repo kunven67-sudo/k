@@ -50,6 +50,32 @@ button:disabled{filter:grayscale(.9) brightness(.7)}
 #bPunch{right:0;bottom:6px;width:118px;height:118px;background:radial-gradient(circle at 40% 30%,#ff8a6b,#e0263f 70%);font-size:20px!important}
 #bJump{right:132px;bottom:0;width:78px;height:78px;background:radial-gradient(circle at 40% 30%,#8ad8ff,#2a7fe0 70%)}
 #bDash{right:110px;bottom:100px;width:70px;height:70px;background:radial-gradient(circle at 40% 30%,#c8ff8a,#3ab52a 70%)}
+#bGrab{right:4px;bottom:134px;width:66px;height:66px;background:radial-gradient(circle at 40% 30%,#fff3a0,#e8b020 70%);display:none!important}
+#bGrab.show{display:flex!important}
+#bSwap{right:196px;bottom:92px;width:54px;height:54px;background:radial-gradient(circle at 40% 30%,#f4f6fa,#8a96aa 70%);font-size:12px!important;display:none!important}
+#bSwap.show{display:flex!important}
+#bPunch.sword{background:radial-gradient(circle at 40% 30%,#e8f0ff,#6a86c8 70%)}
+#bPunch.fin{background:radial-gradient(circle at 40% 30%,#fff7b0,#ffb800 70%);animation:pulse .5s ease-in-out infinite}
+#gymTabs{display:flex;gap:6px;margin:6px 0 2px}
+#gymTabs button{font-size:14px;padding:5px 10px;background:linear-gradient(#8a6a7c,#5a3a4c);color:#fff;position:relative}
+#gymTabs button.on{background:linear-gradient(#ffd96b,#ff9a2a);color:#22101a}
+#spDot:not(:empty){position:absolute;right:-8px;top:-8px;background:#ff3b3b;color:#fff;border:2px solid #22101a;border-radius:10px;font-size:12px;padding:0 5px;font-style:normal}
+#gym.wide{width:min(72vw,660px)}
+#tree{display:flex;gap:10px;align-items:flex-start;margin-top:6px}
+#wheel{width:min(64vh,340px);height:min(64vh,340px);flex:none}
+#wheel .wl{font-size:9px;text-anchor:middle;dominant-baseline:middle;stroke:#22101a;stroke-width:2.5px;paint-order:stroke;font-family:Toon,sans-serif}
+#wheel .nl{font-size:10px;text-anchor:middle;fill:#22101a;font-family:Toon,sans-serif;pointer-events:none}
+#wheel .node{cursor:pointer}
+#wheel .node.can circle{animation:nd 1s ease-in-out infinite}
+#wheel .node.sel circle{stroke:#fff;stroke-width:3.5}
+@keyframes nd{50%{fill:#ffe680}}
+#wheel .sp{font-size:15px;text-anchor:middle;fill:#ffd23b;font-family:Toon,sans-serif}
+#wheel .sp2{font-size:5px;text-anchor:middle;fill:#fff;font-family:Toon,sans-serif}
+#treeInfo{flex:1;min-width:0}
+#treeInfo .nm{font-size:20px}#treeInfo .ds{font-size:13px;font-family:Arial,sans-serif;line-height:1.3}
+.orb{position:absolute;inset:8px;border-radius:50%;border:2px solid #22101a}
+button.use.on{background:linear-gradient(#7dff7a,#21b33a)}
+.up button+button{min-width:56px}
 #joy{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.13);border:3px solid rgba(255,255,255,.35);z-index:4;pointer-events:none;opacity:0;transition:opacity .15s}
 #joy.on{opacity:1}
 #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.75);border:3px solid #22101a;transform:translate(-50%,-50%)}
@@ -60,6 +86,9 @@ button:disabled{filter:grayscale(.9) brightness(.7)}
 .num.dmg{color:#ff5a5a}
 .num.food{font-size:18px;color:#ff9fd0}
 .num.lock{font-size:15px;color:#ffd56b}
+.num.fire{color:#ff8a2a;font-size:18px}
+.num.pois{color:#8aff5a;font-size:18px}
+.num.zap{color:#fff27a;font-size:18px}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;font-size:54px;z-index:8;pointer-events:none;opacity:0}
 #banner.show{animation:ban 2.2s ease-out forwards}
 @keyframes ban{0%{opacity:0;transform:scale(.3) rotate(-6deg)}12%{opacity:1;transform:scale(1.15) rotate(2deg)}22%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
@@ -132,7 +161,7 @@ input[type=range]{flex:1.4;accent-color:#ff8a2a;height:28px}
   <div id="topR"><div id="prot"><span class="pi"></span><span id="protN" class="o">0</span></div><button id="gymBtn" class="o">GYM</button><button id="pauseBtn">II</button></div>
   <div id="hint" class="o"></div>
 </div>
-<div id="btns"><div id="bDash" class="o sm">DASH</div><div id="bJump" class="o sm">JUMP</div><div id="bPunch" class="o">PUNCH</div></div>
+<div id="btns"><div id="bDash" class="o sm">DASH</div><div id="bJump" class="o sm">JUMP</div><div id="bGrab" class="o sm">GRAB</div><div id="bSwap" class="o sm">SWAP</div><div id="bPunch" class="o">PUNCH</div></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="joyHint" class="o"></div>
 <div id="nums"></div>
@@ -150,11 +179,12 @@ input[type=range]{flex:1.4;accent-color:#ff8a2a;height:28px}
     <button id="credBtn">CREDITS</button>
     <div id="tsave" class="o"></div>
   </div>
-  <div id="ver" class="o">Piece 1: The House</div>
+  <div id="ver" class="o">Piece 1: The House  |  0.2.0</div>
 </div>
 
 <div class="panel" id="gym">
   <div id="gymHead"><h2 class="o">THE GYM</h2><div id="prot2" style="display:flex;align-items:center;gap:6px;font-size:20px"><span class="pi"></span><span id="protN2" class="o">0</span></div><button id="gymClose">DONE</button></div>
+  <div id="gymTabs"><button data-tab="muscles" class="on">MUSCLES</button><button data-tab="skills">SKILLS<i id="spDot"></i></button><button data-tab="gear">GEAR</button><button data-tab="magic">MAGIC</button></div>
   <div id="ups"></div>
 </div>
 <div class="panel center" id="pause"><h2 class="o">PAUSED</h2>
@@ -163,11 +193,12 @@ input[type=range]{flex:1.4;accent-color:#ff8a2a;height:28px}
   <div class="row"><label>Music</label><input type="range" id="sMus" min="0" max="1" step="0.05"></div>
   <div class="row"><label>Sounds</label><input type="range" id="sSfx" min="0" max="1" step="0.05"></div>
   <div class="row"><label>Vibration</label><div class="seg"><button id="vOn">ON</button> <button id="vOff">OFF</button></div></div>
+  <div class="row"><label>Gore</label><div class="seg"><button data-g="real">REALISTIC</button> <button data-g="cartoon">CARTOON</button></div></div>
   <div class="row"><label>Graphics</label><div class="seg"><button data-q="auto">AUTO</button> <button data-q="low">FAST</button> <button data-q="high">PRETTY</button></div></div>
   <div style="text-align:right"><button id="setClose">DONE</button></div></div>
 <div class="panel center" id="credits"><h2 class="o">CREDITS</h2>
-  <p>Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0: "Monkeys Spinning Monkeys", "Scheming Weasel (faster)", "Sneaky Snitch", "Investigations", "Fluffing a Duck", "In the Hall of the Mountain King".</p>
-  <p>Sound effects: "100 CC0 SFX" and "80 CC0 creature SFX" by rubberduck, "Meow" and "Victory fanfare" (CC0), "Hits and punches" by Independent.nu (CC0), all from OpenGameArt.org.</p>
+  <p>Music by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0: "Monkeys Spinning Monkeys", "Scheming Weasel (faster)", "Sneaky Snitch", "Investigations", "Fluffing a Duck", "In the Hall of the Mountain King", "Run Amok", "Hidden Agenda", "Cut and Run".</p>
+  <p>Sound effects: "100 CC0 SFX" and "80 CC0 creature SFX" by rubberduck, "Meow" and "Victory fanfare" (CC0), "Hits and punches" and "8 wet squish, slurp impacts" by Independent.nu (CC0), "80 CC0 RPG SFX" by rubberduck, "RPG Sound Pack" and "Freeze Spell" by artisticdude, "Insect Sounds" by fvcalderan, "Electricity Game Sound Pack" by faxcorp, "Ice spells" by bart, "Fly Swatter Squish sound" by qubodup (all CC0), all from OpenGameArt.org.</p>
   <p>3D models and textures: Poly Haven (CC0): wooden table, painted chair, painted cabinet, sofa, croissant, apple, lemon, kiwi, burger buns, carrot cake, floor and wall textures.</p>
   <p>Font: Lilita One (SIL Open Font License).</p>
   <div style="text-align:right"><button id="credClose">DONE</button></div></div>

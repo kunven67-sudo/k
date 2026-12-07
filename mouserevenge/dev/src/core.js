@@ -175,8 +175,9 @@ export const Snd = {
   },
   setMus(v) { this.musVol = v; if (this.music) this.music.volume = v; },
   // wing buzz for flying bugs (a real buzz is just a fast saw wave through a filter, wobbling)
-  buzz(vol, hz) {
-    if (!this.ctx) return;
+  buzz(vol = 0, hz = 160) {
+    if (!this.ctx || !isFinite(vol) || !isFinite(hz)) return;
+    if (vol <= 0 && (!this.bz || this.bz.v < 0.002)) { if (this.bz && this.bz.v) { this.bz.v = 0; this.bz.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); } return; }
     if (!this.bz) {
       const c = this.ctx, o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
       o.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 18; f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.value = 900;
@@ -185,7 +186,7 @@ export const Snd = {
       this.bz = { o, o2, g, f, v: 0 };
     }
     const t = this.ctx.currentTime, b = this.bz;
-    b.v += (vol - b.v) * 0.15;
+    b.v += (vol - b.v) * 0.15; b.hz = hz;
     b.g.gain.setTargetAtTime(b.v * 0.22, t, 0.05); b.o.frequency.setTargetAtTime(hz, t, 0.08); b.o2.frequency.setTargetAtTime(hz * 1.01, t, 0.08); b.f.frequency.setTargetAtTime(hz * 4, t, 0.1);
   },
   pauseAll() { this.paused = true; if (this.music) this.music.pause(); if (this.ctx) this.ctx.suspend(); },

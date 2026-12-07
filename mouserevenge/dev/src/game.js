@@ -370,7 +370,7 @@ function makeQueen() {
 }
 function startBoss() {
   Q.on = true; Q.hp = Q.max; Q.st = 'intro'; Q.t = 0; Q.n = 0;
-  $('boss').style.display = 'block'; Snd.playMusic('m_boss');
+  $('boss').style.display = 'block'; $('bossName').textContent = 'SPIDER QUEEN'; Snd.playMusic('m_boss'); musicNow = 'm_boss';
   cineStart(2.6, () => { Q.st = 'idle'; Q.t = 0; });
   banner('SPIDER QUEEN', 'Ruler of the bathroom'); Snd.play('qhiss', 1, 0.8); Snd.play('roar', 1, 0.6);
 }
@@ -449,14 +449,17 @@ function updQueen(dt) {
   }
   const stunned = Q.st === 'jump' && Q.landed;
   Q.b.root.position.set(Q.pos.x, Q.y, Q.pos.z); Q.b.root.rotation.y = Q.face;
-  Q.b.update(dt, { t: T, move, atk: atkPose, ko: Q.ko, hurt: Q.hurt, warn });
-  if (stunned && Math.random() < dt * 8) burst(V(Q.pos.x, 7, Q.pos.z), 0xffe23b, 1, 3, 0.25, 0.6, 0.5, 0.2);
+  const rear = Q.st === 'stab' && Q.t < 0.75 ? Math.min(1, Q.t / 0.4) : 0, crouch = Q.st === 'jump' && Q.t < 0.3 ? Q.t / 0.3 : 0;
+  Q.b.update(dt, { t: T, move, atk: atkPose, ko: Q.ko, hurt: Q.hurt, warn, rear, crouch, dazed: stunned });
+  if (stunned) { if (!Q.stars) { Q.stars = makeStars(); Q.stars.scale.setScalar(4); scene.add(Q.stars); } Q.stars.visible = true; Q.stars.position.set(Q.pos.x, 6.5, Q.pos.z); Q.stars.spin(T); }
+  else if (Q.stars) Q.stars.visible = false;
 }
 function queenDown() {
   Q.ko = true; Q.koT = 0; Q.on = false; D().queen = true; Q.st = 'ko'; Q.y = 0; Q.ring.visible = false; Q.mark.visible = false;
   for (const e of [...EN]) if (e.kind === 'baby') { e.ko = true; e.koT = 15; }
   $('boss').style.display = 'none';
-  banner('QUEEN DOWN!', 'Eat her!'); Snd.play('fanfare', 0.8, 1, 0); Snd.playMusic('m_explore2');
+  banner('QUEEN DOWN!', 'Eat her!'); Snd.play('fanfare', 0.8, 1, 0); musicNow = '';
+  if (!D().scars.includes('queen')) { D().scars.push('queen'); refreshLook(); setTimeout(() => toast('She clawed your face. That scar looks <b>sick</b>.', 2.6), 2600); }
   spawnFood('cake', 90, -50, false);
   toast('A carrot cake! Eat everything until SIZE 4!', 3);
   setStep(8);
@@ -471,7 +474,7 @@ function finTarget() {
 function tryPunch() {
   if (P.ko || P.flexT != null || P.act) return;
   if (P.held) { throwHeld(); return; }
-  const f = finTarget(); if (f && !P.punch && !P.slash && P.onGround) { startFinisher(f); return; }
+  const f = finTarget(); if (f && P.onGround && P.spinT <= 0 && P.rollT <= 0) { P.punch = P.slash = null; P.queued = false; startFinisher(f); return; }
   if (!P.onGround && has('pound') && !P.pound && P.y > 0.35 * P.sz) { startPound(); return; }
   if ((P.rollT > 0 || P.rollEnd < 0.15) && has('spin') && P.spinT <= 0) { startSpin(); return; }
   if (P.rollT > 0 || P.spinT > 0) return;
@@ -758,6 +761,191 @@ function updThrown(e, dt) {
   }
 }
 
+// ---------------------------------------------------------------- WASP NEST (mini-boss under the kitchen table)
+const NEST = { pos: V(-2, 0, 8), hp: 1800, max: 1800, awake: false, dead: false, hurt: 0, spawnT: 0, guard: false, y0: 2, r: 1.1, n: null, fall: null, warnT: 0, kids: 0 };
+function makeNestObj() {
+  const n = makeNest(); NEST.n = n;
+  const top = W.tableTop || 9, sy = Math.max(1.2, (top - 2.0) / 1.65), sx = Math.min(2.6, sy * 0.85);
+  n.root.scale.set(sx, sy, sx); NEST.y0 = top - 1.65 * sy; NEST.r = 0.5 * sx + 0.3; NEST.sy = sy;
+  n.root.position.set(NEST.pos.x, NEST.y0, NEST.pos.z); scene.add(n.root);
+  NEST.dead = !!D().nest; n.root.visible = !NEST.dead;
+}
+function sleepNest() {
+  NEST.awake = false; $('boss').style.display = 'none'; NEST.guard = false;
+  for (const e of [...EN]) if (e.nestKid) removeEnemy(e);
+  lastZone = '';
+}
+function wakeNest() {
+  NEST.awake = true; NEST.spawnT = 1.2; Snd.playMusic('m_nest'); musicNow = 'm_nest';
+  $('boss').style.display = 'block'; $('bossName').textContent = 'WASP NEST';
+  banner('WASP NEST', 'The wasps want the honey back'); Snd.play('ins3', 1, 0.6); shake = 0.8;
+}
+function updNest(dt) {
+  if (!NEST.n) return;
+  NEST.hurt = Math.max(0, NEST.hurt - dt * 4);
+  const dist = Math.hypot(P.pos.x - NEST.pos.x, P.pos.z - NEST.pos.z), inK = zoneAt(P.pos.x, P.pos.z).id === 'kitchen';
+  if (NEST.fall) { // falling down after it is destroyed
+    const F = NEST.fall; F.t += dt; F.vy -= 30 * dt; F.y = Math.max(0, F.y + F.vy * dt);
+    NEST.n.root.position.y = F.y; NEST.n.root.rotation.z = Math.min(1.3, F.t * 2.2);
+    if (F.y <= 0 && !F.landed) { F.landed = true; shake = 1.4; buzz(100); Snd.play('boom', 1, 0.8); Snd.play('crack', 1, 0.6); Snd.play('paper2', 1, 0.8);
+      burst(V(NEST.pos.x, 0.5, NEST.pos.z), 0xc8b898, 26, 8, 0.22, 1.1, 1.2, 1, 2); burst(V(NEST.pos.x, 0.5, NEST.pos.z), 0xffc21a, 14, 6, 0.14, 0.9, 1, 1, 1); ring(NEST.pos, 7, 0xffe7a0, 0.6);
+      for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.4; spawnFood('honey', NEST.pos.x + Math.sin(a) * 2.6, NEST.pos.z + Math.cos(a) * 2.6, false); }
+      if (!D().gear.own.includes('thimble')) addPickup('thimble', NEST.pos.x + 3.5, NEST.pos.z);
+    }
+    if (F.landed && F.t > 2.4) { NEST.n.root.scale.multiplyScalar(Math.exp(-3 * dt)); if (F.t > 4) { NEST.n.root.visible = false; NEST.fall = null; } }
+    return;
+  }
+  if (NEST.dead) return;
+  NEST.n.update(dt, { t: T, hurt: NEST.hurt, warn: NEST.awake ? 0.15 + Math.sin(T * 6) * 0.1 : 0 });
+  NEST.warnT -= dt;
+  if (!NEST.awake) {
+    if (state === 'play' && inK && dist < 9 + P.sz * 1.5 && !P.ko) {
+      if (P.sz < 2.2) { if (NEST.warnT <= 0) { NEST.warnT = 9; toast('A WASP NEST under the table... too scary for now. Get to <b>SIZE 2.2</b>!', 2.6); Snd.play('ins3', 0.6, 0.8); } }
+      else wakeNest();
+    }
+    return;
+  }
+  if (!inK || dist > 46 || P.ko) { if (!P.ko && !inK) { sleepNest(); NEST.hp = Math.min(NEST.max, NEST.hp + NEST.max * 0.25); } return; }
+  // spawn wasps out of the hole at the bottom
+  NEST.kids = EN.filter(e => e.nestKid && !e.ko).length;
+  const half = NEST.hp < NEST.max * 0.5;
+  NEST.spawnT -= dt;
+  if (NEST.spawnT <= 0 && NEST.kids < (half ? 5 : 4)) {
+    NEST.spawnT = half ? 2.6 : 3.6;
+    const a = rand(0, 6.28), e = spawnEnemy('wasp', NEST.pos.x + Math.sin(a) * 1.5, NEST.pos.z + Math.cos(a) * 1.5, 'kitchen');
+    e.nestKid = true; e.y = NEST.y0; e.cd = 1.2; Snd.play('ins' + (Math.random() * 6 | 0), 0.7, 1.3); burst(V(NEST.pos.x, NEST.y0, NEST.pos.z), 0xc8b898, 5, 2, 0.08, 0.5, -0.4);
+  }
+  if (half && !NEST.guard) {
+    NEST.guard = true; const e = spawnEnemy('wguard', NEST.pos.x + 3, NEST.pos.z, 'kitchen'); e.nestKid = true; e.y = NEST.y0;
+    banner('GUARD WASP!', 'The big one came out'); Snd.play('roar', 0.7, 1.6); Snd.play('ins3', 1, 0.5); shake = 0.6;
+  }
+  $('boss').querySelector('i').style.width = (NEST.hp / NEST.max * 100) + '%';
+}
+function hitNest(dmg, s) {
+  s = s || stats(); if (NEST.dead) return;
+  const crit = Math.random() < s.crit; if (crit) dmg *= 2;
+  dmg += bossEnch(dmg);
+  NEST.hp -= dmg; NEST.hurt = 1;
+  floatText(Math.round(dmg) + (crit ? '!' : ''), V(NEST.pos.x, NEST.y0 + 0.8 * NEST.sy, NEST.pos.z), crit ? 'pow' : '', 0.7);
+  burst(V(NEST.pos.x, NEST.y0 + 0.5 * NEST.sy, NEST.pos.z), 0xc8b898, 6, 4, 0.1, 0.6, 0.4, 1, 2); Snd.play('paper', 0.8, rand(0.8, 1.1));
+  if (Math.random() < 0.35) burst(V(NEST.pos.x, NEST.y0 + 0.3 * NEST.sy, NEST.pos.z), 0xffc21a, 3, 3, 0.08, 0.6, 0.2, 1, 1);
+  if (NEST.hp <= 0) nestDown();
+}
+function nestDown() {
+  NEST.dead = true; NEST.awake = false; D().nest = true; $('boss').style.display = 'none';
+  NEST.fall = { t: 0, y: NEST.y0, vy: 2 };
+  for (const e of [...EN]) if (e.nestKid && !e.ko) { e.hp = 0; koEnemy(e, {}); }
+  if (!D().scars.includes('nest')) { D().scars.push('nest'); refreshLook(); }
+  banner('NEST DOWN!', 'Honey everywhere'); Snd.play('fanfare', 0.9, 1, 0); Snd.play('ooh', 0.8, 1.2);
+  toast('You got a battle scar on your arm. Grab the <b>THIMBLE GLOVES</b>!', 3);
+  musicNow = ''; Save.save();
+}
+
+// ---------------------------------------------------------------- the NEEDLE SWORD stuck in the queen's web
+const SWW = { mesh: null, silk: null, pos: V(71.4, 0, -50), warnT: 0 };
+function makeSwordWeb() {
+  const m = itemMesh('needle'); SWW.mesh = m; m.scale.setScalar(4.6);
+  m.position.set(SWW.pos.x - 0.4, 2.9, SWW.pos.z); m.rotation.set(0.38, 0, -0.1); scene.add(m);
+  SWW.glow = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 32), new THREE.MeshBasicMaterial({ color: 0xdfe8ff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+  SWW.glow.rotation.x = -Math.PI / 2; SWW.glow.position.set(SWW.pos.x + 0.6, 0.08, SWW.pos.z); scene.add(SWW.glow); SWW.glow.visible = !D().sword;
+  // web silk wrapped around the blade
+  const silk = new THREE.Group(), sm = new THREE.MeshToonMaterial({ color: 0xf4f4ff, transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 6; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 6, 14), sm); t.position.set(0, 0.35 + i * 0.17, 0); t.rotation.set(Math.PI / 2 + rand(-0.4, 0.4), rand(-0.4, 0.4), 0); silk.add(t); }
+  const blob = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), sm); blob.position.y = 1.2; blob.scale.set(1, 2.2, 1); silk.add(blob);
+  m.add(silk); SWW.silk = silk;
+  m.visible = !D().sword;
+}
+function updSwordWeb(dt) {
+  if (!SWW.mesh || D().sword || P.act || state !== 'play' || P.ko) return;
+  SWW.warnT -= dt; SWW.glow.material.opacity = 0.3 + Math.sin(T * 3) * 0.2;
+  if (Math.random() < dt * 3) burst(SWW.mesh.localToWorld(V(0.05, rand(0.2, 1.6), 0.05)), 0xffffff, 1, 0.5, 0.12, 0.5, 0.2, 0);
+  if (Math.random() < dt * 2) burst(V(SWW.mesh.position.x + 0.2, rand(3, 7), SWW.pos.z + rand(-0.3, 0.3)), 0xffffff, 1, 0.6, 0.06, 0.8, 0.3, 0.05);
+  const d = Math.hypot(P.pos.x - SWW.pos.x, P.pos.z - SWW.pos.z);
+  if (d > 2.4 + P.sz * 0.6) return;
+  if (!D().queen) return;
+  if (D().up.arms < 4) { if (SWW.warnT <= 0) { SWW.warnT = 6; toast('A NEEDLE stuck in the web! Too tight to rip out... get <b>ARMS LV 4</b> in the GYM', 3); Snd.play('grunt2', 0.6, 1.2); } return; }
+  if (P.held) dropHeld();
+  P.act = { kind: 'sword', t: 0, dur: 3.6, from: P.pos.clone(), side: 1 };
+  P.punch = P.slash = null; body.classList.add('cine'); Input.reset();
+}
+function updSwordPull(A, k, st, dt) {
+  const at = V(SWW.pos.x + 0.6 + P.sz * 0.25, 0, SWW.pos.z);
+  if (k < 0.08) { P.pos.lerpVectors(A.from, at, ease(k / 0.08)); st.move = 1; }
+  P.face = -Math.PI / 2;
+  if (k >= 0.08 && k < 0.42) { // grab + strain
+    st.hold = true; const j = (k - 0.08) / 0.34;
+    P.model.root.position.x += Math.sin(T * 50) * 0.03 * P.sz * j;
+    SWW.mesh.rotation.z = -0.1 + Math.sin(T * 40) * 0.04 * j; SWW.mesh.position.x = SWW.pos.x - 0.4 + j * 0.25;
+    if (Math.random() < dt * 9) burst(V(P.pos.x, P.sz * 1.3, P.pos.z), 0xbfe8ff, 1, 1.8, 0.05 * P.sz, 0.5, 1, 1, 1);
+    if (!A.g1 && j > 0.05) { A.g1 = 1; Snd.play('grunt1', 1, 0.9); }
+    if (!A.g2 && j > 0.55) { A.g2 = 1; Snd.play('grunt2', 1, 0.85); Snd.play('paper', 0.7, 0.6); }
+    shake = 0.25 * j;
+  }
+  if (k >= 0.42 && !A.rip) { // RIP
+    A.rip = 1; SWW.silk.visible = false; SWW.mesh.visible = false; SWW.glow.visible = false; shake = 1.5; buzz(90); hitStop = 0.1;
+    Snd.play('rip', 1, 0.8); Snd.play('paper2', 1, 0.9); Snd.play('unsheathe', 1, 0.9);
+    burst(V(SWW.pos.x, 4, SWW.pos.z), 0xffffff, 30, 7, 0.12, 1.2, 0.8, 0.3); burst(V(SWW.pos.x, 2.5, SWW.pos.z), 0xffffff, 14, 5, 0.18, 1, 0.5, 0.6, 2);
+    D().sword = 1; D().wep = 'sword'; refreshLook();
+  }
+  if (k >= 0.42 && k < 0.62) { st.sword = true; st.slash = { t: (k - 0.42) / 0.2 * 0.5, dur: 0.5, kind: 'spin' }; if (!A.sp) { A.sp = 1; Snd.play('sw2', 1, 0.7); slashArc(P.pos, P.face, 2.2 * P.sz, 0xdfe8ff, 0, Math.PI * 2, P.sz * 0.9, 0.35); } }
+  if (k >= 0.62) { // raise it up
+    st.sword = true; st.hold = false; P.flexT = (k - 0.62) * A.dur; st.flex = P.flexT;
+    if (!A.ff) { A.ff = 1; Snd.play('fanfare', 1, 1, 0); Snd.play('magic', 0.9, 1.2); banner('NEEDLE SWORD!', 'Tap SWAP to switch sword / fists'); burst(V(P.pos.x, P.sz * 2, P.pos.z), 0xfff4a0, 24, 6, 0.08 * P.sz, 1.1, 1, 0.3); }
+    if (Math.random() < dt * 12) burst(V(P.pos.x + rand(-0.5, 0.5) * P.sz, P.sz * rand(1.2, 2.4), P.pos.z + rand(-0.5, 0.5) * P.sz), 0xffffff, 1, 1, 0.06 * P.sz, 0.5, 0.3, 0.1);
+  }
+  // camera: from the side so you see him rip it out
+  const d = 3 + 2.6 * P.sz, want = V(P.pos.x + d * 0.85, 1.1 * P.sz + 1.2, P.pos.z - d * 0.55);
+  camClip(V(P.pos.x, P.sz, P.pos.z), want, 0.6);
+  camera.position.lerp(want, 1 - Math.exp(-5 * dt)); Cam.look.lerp(V(P.pos.x - 0.4 * P.sz, 1.0 * P.sz, P.pos.z), 1 - Math.exp(-7 * dt)); camera.lookAt(Cam.look);
+  if (A.t >= A.dur) { endAct(); toast('SWORD: SLASH, SLASH, SPIN, STAB. Sharpen it in the GYM > GEAR', 3.2); Save.save(); }
+}
+
+// ---------------------------------------------------------------- junk gear lying around the house
+const PICK = [];
+function addPickup(kind, x, z) {
+  const m = itemMesh(kind); const sc = kind === 'sock' ? 3 : 3.4; m.scale.setScalar(sc);
+  const p = V(x, 0, z); collide(p, 1); m.position.set(p.x, 1, p.z); scene.add(m);
+  const glow = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.1, 32), new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+  glow.rotation.x = -Math.PI / 2; glow.position.set(p.x, 0.08, p.z); scene.add(glow);
+  PICK.push({ kind, m, glow, pos: p, sc, taken: false });
+}
+function placePickups() {
+  const own = D().gear.own;
+  if (!own.includes('cap')) addPickup('cap', -32, 32);
+  if (!own.includes('sock')) addPickup('sock', 121, 29);
+  if (D().nest && !own.includes('thimble')) addPickup('thimble', NEST.pos.x + 3.5, NEST.pos.z);
+}
+function updPickups(dt) {
+  for (const I of PICK) {
+    if (I.taken) continue;
+    I.m.rotation.y += dt * 1.6; I.m.position.y = 0.9 + Math.sin(T * 2.4) * 0.25;
+    I.glow.material.opacity = 0.35 + Math.sin(T * 4) * 0.2; I.glow.scale.setScalar(1 + Math.sin(T * 3) * 0.1);
+    if (Math.random() < dt * 3) burst(V(I.pos.x + rand(-0.6, 0.6), 1 + rand(0, 1), I.pos.z + rand(-0.6, 0.6)), 0xfff4a0, 1, 1, 0.07, 0.6, 0.5, 0.1);
+    if (state === 'play' && !P.act && !P.ko && Math.hypot(P.pos.x - I.pos.x, P.pos.z - I.pos.z) < 1.2 + P.sz * 0.4) {
+      if (P.held) dropHeld();
+      P.act = { kind: 'pickup', t: 0, dur: 2.1, I, from: P.pos.clone() }; P.punch = P.slash = null; body.classList.add('cine'); Input.reset();
+      P.face = Math.atan2(I.pos.x - P.pos.x, I.pos.z - P.pos.z); Snd.play('gem', 0.8, 1.2);
+    }
+  }
+}
+function updPickup(A, k, st, dt) {
+  const I = A.I;
+  if (k < 0.3) { st.pick = Math.sin(k / 0.3 * Math.PI * 0.5); I.m.position.lerp(V(P.pos.x + Math.sin(P.face) * 0.5 * P.sz, 0.3 * P.sz, P.pos.z + Math.cos(P.face) * 0.5 * P.sz), 1 - Math.exp(-10 * dt)); }
+  else if (!A.got) {
+    A.got = 1; I.taken = true; scene.remove(I.m); scene.remove(I.glow);
+    const G_ = GEAR[I.kind]; if (!D().gear.own.includes(I.kind)) D().gear.own.push(I.kind); D().gear.on[G_.slot] = I.kind; refreshLook();
+    Snd.play('equip', 1, 1); Snd.play(I.kind === 'thimble' ? 'clang' : 'paper', 0.8, 1); P.flexT = 0;
+    banner(G_.name.toUpperCase() + '!', G_.ds); burst(V(P.pos.x, P.sz, P.pos.z), 0xfff4a0, 18, 5, 0.07 * P.sz, 0.9, 1, 0.3);
+    if (!D().seenGear) { D().seenGear = true; toast('Swap your gear in the <b>GYM &gt; GEAR</b>', 2.6); }
+    Save.save();
+  }
+  if (A.got) { P.flexT = (k - 0.3) * A.dur; st.flex = P.flexT; }
+  const d = 2.4 + 2.4 * P.sz, want = V(P.pos.x + Math.sin(P.face) * d, 0.9 * P.sz + 0.6, P.pos.z + Math.cos(P.face) * d);
+  camClip(V(P.pos.x, P.sz, P.pos.z), want, 0.6); fadeBlockers(dt, V(P.pos.x, 0.6 * P.sz, P.pos.z));
+  camera.position.lerp(want, 1 - Math.exp(-5 * dt)); Cam.look.lerp(V(P.pos.x, 0.8 * P.sz, P.pos.z), 1 - Math.exp(-7 * dt)); camera.lookAt(Cam.look);
+  if (A.t >= A.dur) endAct();
+}
+
 // ---------------------------------------------------------------- ACTS: finishers, ripping out the sword, picking up gear
 const FIN_DUR = { stomp: 1.15, wings: 1.25, knot: 1.4, spin: 1.3, crack: 1.25, tail: 1.35 };
 const FIN_NAME = { stomp: 'STOMPED!', wings: 'WINGS RIPPED!', knot: 'TIED IN A KNOT!', spin: 'SPIDER SPIN!', crack: 'SHELL CRACKED!', tail: 'OWN STINGER!' };
@@ -792,10 +980,10 @@ function updAct(dt) {
     } else if (T_ === 'wings') {
       if (k < 0.2) { P.pos.lerpVectors(A.from, V(A.ep.x - fx * 0.7 * P.sz, 0, A.ep.z - fz * 0.7 * P.sz), ease(k / 0.2)); }
       st.hold = k < 0.72;
-      if (k > 0.15 && k < 0.72) { e.pos.set(P.pos.x + fx * 0.3 * P.sz, 0, P.pos.z + fz * 0.3 * P.sz); e.y = P.sz * 1.3; e.face = P.face + Math.sin(T * 30) * 0.2; }
+      if (k > 0.15 && k < 0.72) { e.pos.set(P.pos.x + fx * 0.35 * P.sz, 0, P.pos.z + fz * 0.35 * P.sz); e.y = P.sz * 1.55; e.face = P.face + Math.sin(T * 30) * 0.2; }
       if (k > 0.35 && !A.w1) { A.w1 = 1; e.b.wings.filter(w => w.s > 0).forEach(w => w.p.visible = false); Snd.play('rip', 1, 1.1); burst(V(e.pos.x, e.y + 0.3, e.pos.z), 0xd8f0ff, 8, 4, 0.08 * e.size, 0.9, 1.4, 0.3); }
       if (k > 0.55 && !A.w2) { A.w2 = 1; e.b.wings.forEach(w => w.p.visible = false); Snd.play('rip', 1, 0.95); burst(V(e.pos.x, e.y + 0.3, e.pos.z), 0xd8f0ff, 8, 4, 0.08 * e.size, 0.9, 1.4, 0.3); Snd.play('ins4', 0.8, 1.5); }
-      if (k >= 0.72) { st.throwT = Math.max(0.01, 0.3 - (k - 0.72) * A.dur); const j = clamp((k - 0.72) / 0.12, 0, 1); e.pos.set(P.pos.x + fx * (0.3 + j * 0.9) * P.sz, 0, P.pos.z + fz * (0.3 + j * 0.9) * P.sz); e.y = lerp(P.sz * 1.3, 0, j); if (j >= 1 && !A.hit) { A.hit = true; finImpact(e); } }
+      if (k >= 0.72) { st.throwT = Math.max(0.01, 0.3 - (k - 0.72) * A.dur); const j = clamp((k - 0.72) / 0.12, 0, 1); e.pos.set(P.pos.x + fx * (0.3 + j * 0.9) * P.sz, 0, P.pos.z + fz * (0.3 + j * 0.9) * P.sz); e.y = lerp(P.sz * 1.55, 0, j); if (j >= 1 && !A.hit) { A.hit = true; finImpact(e); } }
     } else if (T_ === 'knot') {
       if (k < 0.2) P.pos.lerpVectors(A.from, V(A.ep.x - fx * 0.8 * P.sz, 0, A.ep.z - fz * 0.8 * P.sz), ease(k / 0.2));
       st.hold = k > 0.15 && k < 0.3;
@@ -815,9 +1003,13 @@ function updAct(dt) {
       if (k > 0.75 && !A.hit) { A.hit = true; Snd.play('blade2', 1, 0.7); finImpact(e); }
     }
     // camera: side shot, a bit low
-    const mx = (P.pos.x + e.pos.x) / 2, mz = (P.pos.z + e.pos.z) / 2, sx = Math.cos(P.face) * A.side, sz = -Math.sin(P.face) * A.side;
+    const mx = (P.pos.x + e.pos.x) / 2, mz = (P.pos.z + e.pos.z) / 2;
     const d = 2.4 + 2.2 * Math.max(P.sz, e.size * 0.8);
-    const want = V(mx + sx * d, 0.7 * P.sz + 0.8 + P.y * 0.5, mz + sz * d);
+    if (!A.camPicked) { // film from whichever side has more room (no walls in the way)
+      A.camPicked = true; let best = -1; const c0 = V(mx, P.sz, mz);
+      for (const sd of [A.side, -A.side]) { const w = camClip(c0, V(mx + Math.cos(P.face) * sd * d, 0.7 * P.sz + 0.8, mz - Math.sin(P.face) * sd * d), 0.6); const L = w.distanceTo(c0); if (L > best + 0.5) { best = L; A.side = sd; } }
+    }
+    const want = V(mx + Math.cos(P.face) * A.side * d, 0.7 * P.sz + 0.8 + P.y * 0.5, mz - Math.sin(P.face) * A.side * d);
     camClip(V(mx, P.sz, mz), want, 0.6);
     camera.position.lerp(want, 1 - Math.exp(-7 * dt)); Cam.look.lerp(V(mx, 0.6 * P.sz + P.y * 0.6, mz), 1 - Math.exp(-9 * dt)); camera.lookAt(Cam.look);
     e.b.root.position.set(e.pos.x, e.y, e.pos.z); e.b.root.rotation.y = e.face;
@@ -930,7 +1122,17 @@ const STEPS = [
   'Eat everything until you hit <b>SIZE 4</b>',
   'House cleared! Keep growing and get swole',
 ];
-function setStep(n) { if (D().step >= n) return; D().step = n; $('obj').innerHTML = STEPS[n]; Snd.play('bell', 0.4, 1.2); Save.save(); }
+function stepText() {
+  const d = D(), n = Math.min(d.step, STEPS.length - 1);
+  if (n >= 8) {
+    if (!d.sword) return d.up.arms >= 4 ? 'Rip the <b>NEEDLE SWORD</b> out of the web in the bathroom' : 'A needle is stuck in the bathroom web. Get <b>ARMS LV 4</b> to rip it out';
+    if (!d.nest) return 'Destroy the <b>WASP NEST</b> under the kitchen table';
+    if (n === 8) return STEPS[8];
+  }
+  return STEPS[n];
+}
+let objTxt = '';
+function setStep(n) { if (D().step >= n) return; D().step = n; Snd.play('bell', 0.4, 1.2); Save.save(); }
 function checkSteps() {
   const d = D();
   if (d.step === 3 && d.firstGym) setStep(4);
@@ -940,7 +1142,8 @@ function checkSteps() {
   if (d.step === 7 && d.queen) setStep(8);
   if (d.step >= 8 && d.queen && P.sz >= TIER_GOAL && !d.tierDone && state === 'play') tierUp();
   if (d.step < 3 && d.protein >= 12 && !d.firstGym && d.step >= 2) setStep(3);
-  $('gymBtn').classList.toggle('pulse', !d.firstGym && d.protein >= 12);
+  $('gymBtn').classList.toggle('pulse', (!d.firstGym && d.protein >= 12) || spFree() > 0);
+  const t = stepText(); if (t !== objTxt) { if (objTxt) Snd.play('bell', 0.4, 1.2); objTxt = t; $('obj').innerHTML = t; }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -961,8 +1164,28 @@ function updHUD() {
     if (lastZone) banner(z.name);
     lastZone = z.id;
     if (z.id === 'bath' && !D().queen && !Q.on) startBoss();
-    else if (!Q.on) Snd.playMusic(z.id === 'kitchen' ? 'm_explore' : 'm_explore2');
   }
+  updMusic(z.id);
+}
+// music: boss > nest > swarm (3+ bugs on you) > the room's own song
+let musicNow = '', swarmT = 0;
+function updMusic(zone) {
+  if (Q.on) return;
+  let want;
+  const chasing = EN.filter(e => e.st === 'chase' && !e.ko && !e.E.passive && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 22).length;
+  if (chasing >= 3) swarmT = 4; else swarmT -= 1 / 60;
+  if (NEST.awake && !NEST.dead) want = 'm_nest';
+  else if (swarmT > 0) want = 'm_swarm';
+  else want = zone === 'kitchen' ? 'm_explore' : zone === 'bath' ? 'm_bath' : 'm_explore2';
+  if (want !== musicNow) { musicNow = want; Snd.playMusic(want); }
+}
+
+// wing buzz: the closest flying bug buzzes louder as it gets near
+function updWings() {
+  let best = 99;
+  for (const e of EN) if (e.E.fly && !e.ko && e.alive) { const d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) / Math.max(1, e.size); if (d < best) best = d; }
+  const v = best < 14 ? (1 - best / 14) * 0.35 : 0;
+  Snd.buzz(state === 'play' ? v : 0, best < 5 ? 190 : 150);
 }
 
 // ---------------------------------------------------------------- the gym
@@ -1047,7 +1270,7 @@ function updPlayer(dt) {
     if (!P.stars) { P.stars = makeStars(); P.stars.position.set(0, 0.5, 0); P.stars.scale.setScalar(1.4); P.model.head.add(P.stars); }
     P.stars.spin(T);
     if (P.koT > 2.4) {
-      P.ko = false; P.pos.copy(W.hole); P.pos.x += 4; P.vel.set(0, 0, 0); P.hp = s.maxhp; P.face = Math.PI / 2; Cam.yaw = -Math.PI / 2; camFollow(0, true); P.pois = 0;
+      P.ko = false; P.pos.copy(W.hole); P.pos.x += 4 + P.sz * 2; P.vel.set(0, 0, 0); P.hp = s.maxhp; P.face = Math.PI / 2; Cam.yaw = -Math.PI / 2; camFollow(0, true); P.pois = 0;
       P.model.head.remove(P.stars); P.stars = null;
       if (Q.on) { Q.on = false; $('boss').style.display = 'none'; Q.pos.copy(W.queenHome); Q.st = 'idle'; Q.hp = Q.max; lastZone = ''; for (const e of [...EN]) if (e.kind === 'baby') removeEnemy(e); }
       if (NEST.awake) { NEST.hp = NEST.max; sleepNest(); }
@@ -1082,20 +1305,22 @@ function updPlayer(dt) {
     }
     if (Input.punch) tryPunch();
     if (Input.grab) tryGrab();
-    if (Input.swap && D().sword && !P.punch && !P.slash && !P.held && P.spinT <= 0) {
+    if (Input.swap && D().sword) P.swapQ = true;
+    if (P.swapQ && !P.punch && !P.slash && !P.held && P.spinT <= 0 && !P.pound) {
+      P.swapQ = false;
       D().wep = D().wep === 'sword' ? 'fist' : 'sword'; refreshLook(); P.combo = 0;
       Snd.play(D().wep === 'sword' ? 'unsheathe' : 'equip', 0.7, 1.2); hint(D().wep === 'sword' ? 'SWORD OUT' : 'FISTS UP', 0.7);
     }
     if (P.punch) {
       P.punch.t += dt;
       if (!P.punch.hit && P.punch.t >= P.punch.hitAt) { P.punch.hit = true; fistHit(P.punch.kind); }
-      if (P.punch.t >= P.punch.dur) { P.punch = null; if (P.queued) { P.queued = false; swordOn() ? startSlash() : startPunch(); } }
+      if (P.punch.t >= P.punch.dur) { P.punch = null; if (P.queued) { P.queued = false; tryPunch(); } }
     }
     if (P.slash) {
       const S = P.slash; S.t += dt; const f = S.t / S.dur;
       while (S.hi < S.hits.length && f >= S.hits[S.hi]) { swordHit(S.kind, S.hi); S.hi++; }
       if (S.kind === 'stab' && f > 0.4 && f < 0.6) { P.pos.x += Math.sin(P.face) * 10 * Math.sqrt(P.sz) * dt; P.pos.z += Math.cos(P.face) * 10 * Math.sqrt(P.sz) * dt; }
-      if (S.t >= S.dur) { P.slash = null; if (P.queued) { P.queued = false; swordOn() ? startSlash() : startPunch(); } }
+      if (S.t >= S.dur) { P.slash = null; if (P.queued) { P.queued = false; tryPunch(); } }
     }
     if (P.spinT > 0) updSpin(dt);
     P.comboT -= dt; if (P.comboT <= 0 && !P.punch && !P.slash) P.combo = 0;
@@ -1114,7 +1339,7 @@ function updPlayer(dt) {
   const lbl = P.finE ? 'FINISH' : P.held ? 'THROW' : swordOn() ? 'SLASH' : 'PUNCH';
   if (lbl !== finLbl) { finLbl = lbl; $('bPunch').textContent = lbl; $('bPunch').classList.toggle('fin', lbl === 'FINISH'); }
   // held bug sits on top of the mouse's fists
-  if (P.held) { const e = P.held; e.pos.set(P.pos.x, 0, P.pos.z); e.y = P.y + 1.25 * P.sz; e.face = P.face + Math.PI / 2 + Math.sin(T * 20) * (e.ko ? 0 : 0.3); }
+  if (P.held) { const e = P.held; e.pos.set(P.pos.x, 0, P.pos.z); e.y = P.y + 1.55 * P.sz; e.face = P.face + Math.PI / 2 + Math.sin(T * 20) * (e.ko ? 0 : 0.3); }
   // physics
   P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt; P.vel.multiplyScalar(Math.exp(-7 * dt));
   if (!P.onGround) {
@@ -1292,12 +1517,12 @@ function titleSlam(done) {
 function beginPlay() {
   state = 'play'; body.classList.remove('title', 'cine', 'chase'); body.classList.add('play');
   setNight(false);
-  P.pos.copy(W.hole); P.pos.x += 4; P.face = Math.PI / 2; P.y = 0; P.vel.set(0, 0, 0); P.ko = false; P.punch = null; P.flexT = null;
-  P.sz = P.szShow = size(); P.hp = stats().maxhp; P.model.setUpgrades(D().up); P.model.band.visible = (D().up.arms + D().up.chest + D().up.legs + D().up.jaws) > 0;
-  P.model.root.visible = true;
+  P.pos.copy(W.hole); P.pos.x += 4 + size() * 2; P.face = Math.PI / 2; P.y = 0; P.vel.set(0, 0, 0); P.ko = false; P.punch = null; P.flexT = null;
+  P.sz = P.szShow = size(); P.hp = stats().maxhp; refreshLook(); P.act = null; P.held = null; P.slash = null; P.spinT = 0; P.pois = 0;
+  P.model.root.visible = true; musicNow = '';
   for (const e of EN) e.b.root.visible = true;
   Cam.yaw = -Math.PI / 2; Cam.pitch = 0.36; camFollow(0, true);
-  $('obj').innerHTML = STEPS[Math.min(D().step, STEPS.length - 1)];
+  objTxt = stepText(); $('obj').innerHTML = objTxt;
   lastZone = ''; Input.reset();
   $('fade').style.transition = 'opacity .6s'; $('fade').style.opacity = 0;
   $('joyHint').textContent = D().eaten < 3 ? 'Drag here to move. Swipe right side to look.' : '';
@@ -1307,7 +1532,7 @@ function goTitle() {
   state = 'title'; body.className = 'title'; Snd.playMusic('m_menu');
   setNight(true);
   P.pos.set(-35.2, 0, 0.3); P.face = Math.PI / 2 + 0.25; P.y = 0; P.sz = P.szShow = size(); P.ko = false; P.punch = null; P.flexT = null; P.model.root.visible = true;
-  P.model.setUpgrades(D().up); P.model.band.visible = (D().up.arms + D().up.chest + D().up.legs + D().up.jaws) > 0;
+  refreshLook(); musicNow = '';
   const has = D().opening;
   $('playBtn').textContent = has ? 'CONTINUE' : 'PLAY';
   $('newBtn').style.display = has ? '' : 'none';
@@ -1378,19 +1603,22 @@ function wireUI() {
   $('gymClose').onclick = () => { click(); closeGym(); };
   $('pauseBtn').onclick = () => { click(); if (state !== 'play') return; state = 'pause'; $('pause').classList.add('open'); Snd.music && Snd.music.pause(); };
   $('resBtn').onclick = () => { click(); $('pause').classList.remove('open'); state = 'play'; Snd.music && Snd.music.play().catch(() => {}); Input.reset(); };
-  $('quitBtn').onclick = () => { click(); $('pause').classList.remove('open'); Save.save(); Q.on = false; $('boss').style.display = 'none'; goTitle(); };
+  $('quitBtn').onclick = () => { click(); $('pause').classList.remove('open'); Save.save(); Q.on = false; if (NEST.awake) sleepNest(); if (P.act) endAct(); $('boss').style.display = 'none'; goTitle(); };
   $('skip').onclick = () => { click(); if (state === 'opening') endOpening(); };
-  $('tierOk').onclick = () => { click(); $('tier').classList.remove('open'); body.classList.remove('cine'); state = 'play'; camFollow(0, true); $('obj').innerHTML = STEPS[9]; lastZone = ''; };
+  $('tierOk').onclick = () => { click(); $('tier').classList.remove('open'); body.classList.remove('cine'); state = 'play'; camFollow(0, true); objTxt = ''; lastZone = ''; };
   $('sMus').oninput = e => { D().mus = +e.target.value; Snd.setMus(D().mus); };
   $('sSfx').oninput = e => { D().sfx = +e.target.value; Snd.setSfx(D().sfx); };
   $('vOn').onclick = () => { D().vib = true; syncSet(); buzz(30); }; $('vOff').onclick = () => { D().vib = false; syncSet(); };
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { D().q = b.dataset.q; applyQuality(); syncSet(); });
+  document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { click(); D().gore = b.dataset.g; syncSet(); });
+  $('bSwap').addEventListener('pointerdown', e => e.stopPropagation());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { Save.save(); if (state === 'play') { state = 'pause'; $('pause').classList.add('open'); } } });
 }
 function syncSet() {
   $('sMus').value = D().mus; $('sSfx').value = D().sfx;
   $('vOn').classList.toggle('on', D().vib); $('vOff').classList.toggle('on', !D().vib);
   document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === D().q));
+  document.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === D().gore));
 }
 function applyQuality() {
   const q = D().q, dpr = window.devicePixelRatio || 1;
@@ -1428,11 +1656,18 @@ function frame(now) {
   if (state === 'title') updTitle(dt);
   else if (state === 'opening') { if (!OP.ending) updOpening(dt); }
   else if (state === 'play') {
-    if (!cineUpd(dt)) {
+    if (P.act) {
+      const A = P.act;
+      updAct(dt);
+      for (let i = EN.length - 1; i >= 0; i--) if (EN[i] && EN[i] !== A.e) updEnemy(EN[i], dt);
+      updQueen(0); updNest(dt); updFoods(dt); updPickups(dt); updHUD();
+      sunFollow(P.pos.x, P.pos.z, P.szShow);
+    } else if (!cineUpd(dt)) {
       D().playTime += dt;
+      FX.grav = Math.max(0.6, P.szShow * 0.5);
       updPlayer(dt);
       for (let i = EN.length - 1; i >= 0; i--) if (EN[i]) updEnemy(EN[i], dt);
-      sepEnemies(); updQueen(dt); updShots(dt); updFoods(dt); fillSpawns(dt);
+      sepEnemies(); updQueen(dt); updNest(dt); updSwordWeb(dt); updPickups(dt); updShots(dt); updFoods(dt); fillSpawns(dt); updWings();
       camFollow(dt); camShake(); fadeBlockers(dt, V(P.pos.x, P.y + 0.6 * P.szShow, P.pos.z)); updHUD(); checkSteps(); autoQuality(dt);
       sunFollow(P.pos.x, P.pos.z, P.szShow);
       if ($('joyHint').textContent && (Input.joyId !== null || D().eaten > 2)) $('joyHint').textContent = '';
@@ -1457,7 +1692,8 @@ function frame(now) {
   } else if (state === 'zoom') updZoom(dt);
   else if (state === 'pause') { /* frozen */ }
   if (state === 'zoom' && shake > 0) { camera.position.x += rand(-1, 1) * shake; camera.position.y += rand(-1, 1) * shake; }
-  updParts(dt); updFloat(dt);
+  updFX(dt); updFloat(dt);
+  if (state !== 'play' && state !== 'gym') Snd.buzz(0);
   if (catEyes && state !== 'title') catEyes.visible = false;
   Input.clear();
   renderer.render(scene, camera);
@@ -1472,7 +1708,8 @@ async function boot() {
   if (D().door) { W.door.open = true; W.door.box.off = true; W.door.mesh.rotation.y = -1.6; W.camBoxes.forEach(b => { if (b.x0 === 82 && b.x1 === 98) b.off = true; }); }
   placeFoods();
   P.model = new MouseModel({ up: D().up }); scene.add(P.model.root);
-  makeQueen(); makeCatEyes();
+  makeQueen(); makeCatEyes(); makeNestObj(); makeSwordWeb(); placePickups();
+  initGym(gymApi);
   fillSpawns(0); state = 'title';
   for (const e of EN) e.b.root.visible = false;
   Input.init(); wireUI(); syncSet();
@@ -1481,7 +1718,7 @@ async function boot() {
   // first frames compile shaders; hide that behind the fade
   renderer.compile(scene, camera);
   requestAnimationFrame(frame);
-  window.__cam = camera; window.__rinfo = renderer.info; window.__MR = { OP, P, EN, Q, W, D, stats, setState: s => state = s, get state() { return state; }, Cam, Input, Snd };
+  window.__cam = camera; window.__rinfo = renderer.info; window.__MR = { OP, P, EN, Q, W, D, hurtPlayer, NEST, SWW, PICK, spawnEnemy, refreshLook, startFinisher, has, stats, setState: s => state = s, get state() { return state; }, Cam, Input, Snd };
 }
 // the door swings open once busted
 setInterval(() => { if (W.door && W.door.open && W.door.mesh.rotation.y > -1.6) W.door.mesh.rotation.y = Math.max(-1.6, W.door.mesh.rotation.y - 0.12); }, 16);

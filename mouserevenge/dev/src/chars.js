@@ -177,7 +177,7 @@ export class MouseModel {
     this.sword.parent && this.sword.parent.remove(this.sword);
     this.sword.visible = !!where;
     if (where === 'hand') { this.arms[1].fo.add(this.sword); this.sword.position.set(0, -0.27, 0.03); this.sword.rotation.set(0.5, 0, 0.6); this.sword.scale.setScalar(1.1); }
-    else if (where === 'back') { this.torso.add(this.sword); this.sword.position.set(0.12, 0.5, -0.36); this.sword.rotation.set(0.2, 0, 2.6); this.sword.scale.setScalar(1.0); }
+    else if (where === 'back') { this.torso.add(this.sword); this.sword.position.set(0.12, 0.52, -0.36); this.sword.rotation.set(0.25, 0, 2.3); this.sword.scale.setScalar(0.85); }
   }
   applyScales(pulse) {
     const a = this.k.arms * (1 + pulse * 0.18), c = this.k.chest;

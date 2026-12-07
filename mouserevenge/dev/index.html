@@ -62,7 +62,7 @@ button:disabled{filter:grayscale(.9) brightness(.7)}
 #spDot:not(:empty){position:absolute;right:-8px;top:-8px;background:#ff3b3b;color:#fff;border:2px solid #22101a;border-radius:10px;font-size:12px;padding:0 5px;font-style:normal}
 #gym.wide{width:min(72vw,660px)}
 #tree{display:flex;gap:10px;align-items:flex-start;margin-top:6px}
-#wheel{width:min(46vh,300px);height:min(46vh,300px);flex:none}
+#wheel{width:min(64vh,340px);height:min(64vh,340px);flex:none}
 #wheel .wl{font-size:9px;text-anchor:middle;dominant-baseline:middle;stroke:#22101a;stroke-width:2.5px;paint-order:stroke;font-family:Toon,sans-serif}
 #wheel .nl{font-size:10px;text-anchor:middle;fill:#22101a;font-family:Toon,sans-serif;pointer-events:none}
 #wheel .node{cursor:pointer}
@@ -86,6 +86,9 @@ button.use.on{background:linear-gradient(#7dff7a,#21b33a)}
 .num.dmg{color:#ff5a5a}
 .num.food{font-size:18px;color:#ff9fd0}
 .num.lock{font-size:15px;color:#ffd56b}
+.num.fire{color:#ff8a2a;font-size:18px}
+.num.pois{color:#8aff5a;font-size:18px}
+.num.zap{color:#fff27a;font-size:18px}
 #banner{position:fixed;left:0;right:0;top:30%;text-align:center;font-size:54px;z-index:8;pointer-events:none;opacity:0}
 #banner.show{animation:ban 2.2s ease-out forwards}
 @keyframes ban{0%{opacity:0;transform:scale(.3) rotate(-6deg)}12%{opacity:1;transform:scale(1.15) rotate(2deg)}22%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
