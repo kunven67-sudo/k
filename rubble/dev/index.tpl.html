@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>RUBBLE</title>
+<style>
+@font-face{font-family:Stencil;src:url(/*FONT1*/) format('woff2')}
+@font-face{font-family:Cond;src:url(/*FONT2*/) format('woff2');font-weight:600}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#eee;font-family:Cond,Arial Narrow,sans-serif;font-weight:600}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hide{display:none!important}
+/* ---------- in-game HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud *{pointer-events:auto}
+.btn{background:rgba(18,18,16,.78);border:1px solid rgba(255,255,255,.14);color:#e8e4d8;border-radius:7px;font-family:Cond;font-weight:600;letter-spacing:.5px;cursor:pointer}
+.btn.on{background:#f2b705;color:#111;border-color:#f2b705}
+#menuBtn{position:absolute;left:calc(8px + env(safe-area-inset-left));top:8px;width:44px;height:40px;font-size:22px;line-height:36px;text-align:center}
+#topRight{position:absolute;right:calc(8px + env(safe-area-inset-right));top:8px;display:flex;gap:6px}
+#topRight .btn{height:40px;min-width:46px;padding:0 9px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:4px}
+#topRight .btn svg{width:18px;height:18px}
+#quick{position:absolute;left:50%;top:8px;transform:translateX(-50%);display:flex;gap:6px}
+#quick .q{width:46px;height:40px;border-radius:7px;background:rgba(18,18,16,.7);border:1px solid rgba(242,183,5,.45);display:flex;align-items:center;justify-content:center}
+#quick .q canvas{width:34px;height:30px}
+#hint{position:absolute;left:50%;top:56px;transform:translateX(-50%);font-size:14px;color:#ddd;text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none!important;opacity:.9}
+#detonate{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:110px;width:96px;height:62px;border-radius:12px;background:#c1121f;border:3px solid #ff5b5b;color:#fff;font-family:Stencil;font-size:18px;box-shadow:0 4px 14px rgba(0,0,0,.6)}
+#dock{position:absolute;left:0;right:0;bottom:0;padding:0 calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));background:linear-gradient(transparent,rgba(0,0,0,.55) 30%)}
+#tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-top:6px}
+#tabs::-webkit-scrollbar,#items::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;height:25px;padding:0 10px;font-size:13px;border-radius:6px 6px 0 0;background:rgba(30,30,26,.85);color:#bbb;border:1px solid rgba(255,255,255,.1);border-bottom:none;font-family:Cond;font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+.tab.on{background:#f2b705;color:#111}
+#items{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:rgba(22,22,19,.88);border-top:3px solid #f2b705;padding:4px;border-radius:0 6px 6px 6px}
+.it{flex:0 0 auto;width:62px;height:60px;border-radius:7px;background:linear-gradient(#34332e,#24231f);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px;font-size:10.5px;color:#ddd;position:relative;font-family:Cond;font-weight:600;letter-spacing:.3px}
+.it canvas{position:absolute;left:7px;top:2px;width:48px;height:37px}
+.it.on{border:2px solid #f2b705;background:linear-gradient(#4a4535,#2e2b22)}
+.it span{position:relative;text-align:center;line-height:1.05}
+/* ---------- title / menus ---------- */
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#title{flex-direction:column;background:radial-gradient(ellipse at 50% 120%,rgba(0,0,0,0),rgba(0,0,0,.55))}
+.tape{position:absolute;left:-5%;right:-5%;height:34px;background:repeating-linear-gradient(-45deg,#f2b705 0 26px,#111 26px 52px);box-shadow:0 3px 10px rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font-family:Stencil;color:#111;font-size:16px;letter-spacing:6px}
+.tape span{background:#f2b705;padding:2px 14px}
+#logo{font-family:Stencil;font-size:min(19vw,140px);line-height:.9;color:#e9e4d6;letter-spacing:4px;text-shadow:0 0 0 #000,4px 4px 0 #6b5a1a,8px 8px 18px rgba(0,0,0,.8);position:relative}
+#logo .crack{position:absolute;inset:0;pointer-events:none}
+#tagline{font-family:Cond;font-size:15px;letter-spacing:5px;color:#f2b705;margin-top:2px;text-transform:uppercase}
+.menuCol{display:flex;flex-direction:column;gap:9px;margin-top:22px;align-items:center}
+.big{width:240px;height:50px;font-family:Stencil;font-size:22px;letter-spacing:3px;border-radius:4px;background:#f2b705;color:#111;border:none;box-shadow:0 5px 0 #8f6c03,0 8px 18px rgba(0,0,0,.6);cursor:pointer}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 #8f6c03}
+.big.dark{background:#2b2a25;color:#e9e4d6;box-shadow:0 5px 0 #111,0 8px 18px rgba(0,0,0,.6)}
+.panel{background:rgba(20,20,17,.95);border:2px solid #f2b705;border-radius:6px;padding:18px 22px;min-width:330px;max-width:92vw;max-height:88vh;overflow-y:auto;box-shadow:0 10px 40px rgba(0,0,0,.8)}
+.panel h2{font-family:Stencil;font-weight:400;font-size:26px;letter-spacing:3px;color:#f2b705;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:9px 0;font-size:16px}
+.row input[type=range]{width:160px;accent-color:#f2b705}
+.seg{display:flex;gap:4px}
+.seg .btn{padding:6px 10px;font-size:14px}
+.maps{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.map{width:150px;border-radius:6px;border:2px solid #444;background:#1c1b18;padding:6px;cursor:pointer;text-align:center;font-size:15px}
+.map canvas{width:136px;height:70px;border-radius:3px;display:block;margin-bottom:5px}
+.map.on{border-color:#f2b705}
+#loading{background:#0b0b0a;flex-direction:column;gap:14px;font-family:Stencil;font-size:20px;letter-spacing:4px;color:#f2b705}
+#loadbar{width:220px;height:8px;background:#222;border-radius:4px;overflow:hidden}
+#loadbar div{height:100%;width:0;background:#f2b705}
+#dock.mini #items{display:none}
+.tab.hideBtn{margin-left:auto;background:rgba(30,30,26,.85);color:#f2b705}
+@media (max-height:520px){#logo{font-size:min(15vw,96px)}.menuCol{flex-direction:row;margin-top:14px}.big{width:170px;height:46px;font-size:19px}.tape{height:26px;font-size:13px}#tagline{font-size:13px}}
+#fps{position:fixed;left:60px;top:12px;font-size:12px;color:#8f8;pointer-events:none;text-shadow:0 1px 2px #000}
+</style>
+</head><body>
+<canvas id="cv"></canvas>
+<div id="hud" class="hide">
+  <button id="menuBtn" class="btn">&#9776;</button>
+  <div id="quick"></div>
+  <div id="topRight"></div>
+  <div id="hint"></div>
+  <button id="detonate" class="hide">DETONATE</button>
+  <div id="dock"><div id="tabs"></div><div id="items"></div></div>
+</div>
+<div id="fps" class="hide"></div>
+<div id="title" class="screen hide">
+  <div class="tape" style="top:7%;transform:rotate(-3deg)"><span>DEMOLITION ZONE</span></div>
+  <div id="logo">RUBBLE<canvas class="crack" id="logoCrack"></canvas></div>
+  <div id="tagline">blow it up. all of it.</div>
+  <div class="menuCol">
+    <button class="big" id="playBtn">PLAY</button>
+    <button class="big dark" id="mapBtn">MAP</button>
+    <button class="big dark" id="setBtn">SETTINGS</button>
+  </div>
+  <div class="tape" style="bottom:6%;transform:rotate(2deg)"><span>KEEP OUT</span></div>
+</div>
+<div id="mapScreen" class="screen hide"><div class="panel"><h2>PICK A MAP</h2><div class="maps" id="maps"></div><div class="menuCol"><button class="big" id="mapPlay">PLAY</button><button class="big dark" id="mapBack">BACK</button></div></div></div>
+<div id="settings" class="screen hide"><div class="panel"><h2>SETTINGS</h2><div id="setRows"></div><div class="menuCol"><button class="big dark" id="setBack">BACK</button></div></div></div>
+<div id="pause" class="screen hide"><div class="panel"><h2>PAUSED</h2><div class="menuCol" style="margin-top:4px">
+  <button class="big" id="resumeBtn">RESUME</button><button class="big dark" id="resetBtn">RESET MAP</button>
+  <button class="big dark" id="clearBtn">CLEAR EVERYTHING</button><button class="big dark" id="pSetBtn">SETTINGS</button><button class="big dark" id="quitBtn">MAIN MENU</button></div></div></div>
+<div id="loading" class="screen"><div>RUBBLE</div><div id="loadbar"><div></div></div></div>
+<!--PLANCK-->
+<!--ASSETS-->
+<!--GAME-->
+</body></html>
