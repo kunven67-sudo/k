@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0">
+<script type="importmap">{"imports":{"three":"/dev/node_modules/three/build/three.module.js","three/addons/":"/dev/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'; import * as SU from 'three/addons/utils/SkeletonUtils.js';
+import {bakeClips} from '/dev/src/anim.js';
+const q=new URLSearchParams(location.search); const model=q.get('m')||'paul'; const list=q.get('c').split(','); const view=q.get('v')||'side';
+const data=await (await fetch('/dev/assets/anims.json')).json();
+const g=await new GLTFLoader().loadAsync('/dev/assets/people/'+model+'.glb');
+const W=260*list.length,H=420; const r=new THREE.WebGLRenderer({antialias:true}); r.setSize(W,H); document.body.appendChild(r.domElement); r.outputColorSpace=THREE.SRGBColorSpace;
+const s=new THREE.Scene(); s.background=new THREE.Color(0x9aa4ad); s.add(new THREE.HemisphereLight(0xffffff,0x554433,2)); const d=new THREE.DirectionalLight(0xffffff,2); d.position.set(2,4,3); s.add(d);
+const grid=new THREE.GridHelper(40,40); s.add(grid);
+const b=new THREE.Box3().setFromObject(g.scene); const k=1.8/b.getSize(new THREE.Vector3()).y;
+const a=W/H; const cam=new THREE.OrthographicCamera(-a*1.25,a*1.25,1.25*1.1,-1.25*0.9,0.1,100);
+if(view==='side'){cam.position.set(30,1,0.0);cam.lookAt(0,1,0);} else {cam.position.set(0,1,30);cam.lookAt(0,1,0);}
+list.forEach((cl,i)=>{ const [name,tf]=cl.split('@'); const o=SU.clone(g.scene); o.scale.setScalar(k); const sp=2.5*a/list.length; const off=(i-(list.length-1)/2)*sp;
+  if(view==='side') o.position.z=-off; else o.position.x=off; o.position.y=-b.min.y*k; s.add(o);
+  const clips=bakeClips(data,o,[name]); const m=new THREE.AnimationMixer(o); const ac=m.clipAction(clips[name]); ac.play(); m.setTime(clips[name].duration*(+tf||0.5)); });
+r.render(s,cam); window.done=1;
+</script></body></html>
