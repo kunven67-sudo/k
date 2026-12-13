@@ -1404,6 +1404,7 @@
       ctx.save();
       if (ic.alpha != null) ctx.globalAlpha *= ic.alpha;
       ctx.translate(x + 75, cy);
+      if (ic.angle) ctx.rotate(ic.angle * Math.PI / 180);       // (a song can swing the icons: VS Blue Matt's icon bop)
       ctx.scale(ic.flip ? -s : s, s);
       ctx.imageSmoothingEnabled = !ic.pixel;
       ctx.drawImage(ic.img, frame * fw, 0, fw, fh, -fw / 2, -fh / 2, fw, fh);

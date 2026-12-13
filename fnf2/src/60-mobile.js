@@ -142,8 +142,8 @@ G.phoneUpdate = {
   BASE: 'https://github.com/kunven67-sudo/fnf2-private/raw/main/',
   ZIPS: { 'fnf2-phone-update.zip': ['mobile', 'videosongs', 'jordus'], 'fnf2-phone-impostor.zip': ['impostor', 'impostor-w1'],
     'fnf2-phone-impostor-w2.zip': ['impostor-w2'], 'fnf2-phone-impostor-w3.zip': ['impostor-w3'], 'fnf2-phone-aura.zip': ['aura', 'gfmix'],
-    'fnf2-phone-tankvoice.zip': ['tankvoice', 'tankvoice-imp'], 'fnf2-phone-tankvoice2.zip': ['tankvoice-mods'], 'fnf2-phone-ownweeks.zip': ['ownweeks'] },
-  NEED: { mobile: 3, videosongs: 3, jordus: 6, impostor: 2, 'impostor-w1': 3, 'impostor-w2': 2, 'impostor-w3': 1, aura: 1, gfmix: 1, tankvoice: 2, 'tankvoice-imp': 2, 'tankvoice-mods': 2, ownweeks: 1 },   // (tankvoice v2 = his own chart's long notes)   // (pack -> the version the code needs: mobile v3 = + the BABY / INSANE / GOD labels, v2 = + the PRO MODE menu
+    'fnf2-phone-tankvoice.zip': ['tankvoice', 'tankvoice-imp'], 'fnf2-phone-tankvoice2.zip': ['tankvoice-mods'], 'fnf2-phone-ownweeks.zip': ['ownweeks'], 'fnf2-phone-bluematt.zip': ['bluematt'] },
+  NEED: { mobile: 3, videosongs: 3, jordus: 6, impostor: 2, 'impostor-w1': 3, 'impostor-w2': 2, 'impostor-w3': 1, aura: 1, gfmix: 1, tankvoice: 2, 'tankvoice-imp': 2, 'tankvoice-mods': 2, ownweeks: 1, bluematt: 1 },   // (tankvoice v2 = his own chart's long notes)   // (pack -> the version the code needs: mobile v3 = + the BABY / INSANE / GOD labels, v2 = + the PRO MODE menu
             // word, videosongs v2 = Into Our Lives remade (real-time video, talk on the sides), v3 = + the song video's opening shot, jordus v2 = her own player, v3 = her own animations, v5 = the shocked LOSS results, v6 = fix pass 3: her idle the same size as her moves + legs, stage lines off both girls)
   saved: {},            // (packs picked just now: the zips on GitHub always hold the newest ones)
   old(id) { return !this.saved[id] && (!G.Packs.has(id) || (G.Packs.all[id].v || 1) < this.NEED[id]); },
@@ -154,7 +154,7 @@ G.phoneUpdate = {
     const zips = this.zips();
     const d = this.box = document.createElement('div');
     d.style.cssText = 'position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.88);border:.5vmin solid #fff;border-radius:2vmin;padding:2.5vmin 4vmin;color:#fff;font:bold 4vmin VCR,monospace;text-align:center;max-width:92vw';
-    const msg = document.createElement('div'); msg.textContent = note || 'PHONE UPDATE: HOLLOWPOINT + MELLO weeks + CUSTOMIZE';
+    const msg = document.createElement('div'); msg.textContent = note || 'PHONE UPDATE: VS BLUE MATT + RED MATT weeks';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:3vmin;justify-content:center;margin-top:2vmin;flex-wrap:wrap';
     const btn = (txt, bg, tag) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = 'padding:2vmin 4vmin;border-radius:1.5vmin;color:#000;text-decoration:none;cursor:pointer;background:' + bg; return e; };
     const gets = zips.map((z, i) => {

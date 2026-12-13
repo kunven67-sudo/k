@@ -38,6 +38,7 @@ G.deathWho = function (c) {
     [/^garcello/, 'GARCELLO'], [/^tabi/, 'TABI'], [/tricky/i, 'TRICKY'], [/^sky/, 'SKY'], [/^wrath/, 'WRATH'],
     [/^nightly-opp/, 'THE CAP GIRL'], [/^nightly/, 'JORDUS'], [/^kip/, 'ZOMBIE + ROBOT'],
     [/^dad$/, 'DADDY DEAREST'], [/^(gf|geef)/, 'GIRLFRIEND'], [/^darnell/, 'DARNELL'], [/^tankman/, 'TANKMAN'],
+    [/^bm-(red)?mattduo$|^bm-redmattduo$/, 'RED + BLUE MATT'], [/^bm-redmatt/, 'RED MATT'], [/^bm-godmatt/, 'GOD MATT'], [/^bm-(angry)?matt/, 'BLUE MATT'],
     [/^nene/, 'NENE'], [/^pico/, 'PICO'], [/^bf/, 'BOYFRIEND'],
   ];
   for (const [re, name] of R) if (re.test(id)) return name;
