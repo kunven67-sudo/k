@@ -48,7 +48,7 @@ G.TouchButton = class {
 G.mobileUI = {
   // the screens that get the back button, and where it sits (V-Slice: most menus W-230, H-200; freeplay +
   // character select slide it in from the right edge at 30% opacity)
-  SCREENS: { mainMenu: { rest: 1 }, storyMenu: { y: -170, rest: 0.7 }, freeplay: { slide: true, rest: 0.3, instant: true }, charSelect: { slide: true, rest: 0.3, instant: true }, options: { rest: 1 }, credits: { rest: 0.7 } },
+  SCREENS: { mainMenu: { rest: 1 }, storyMenu: { y: -170, rest: 0.7 }, freeplay: { slide: true, rest: 0.3, instant: true }, charSelect: { slide: true, rest: 0.3, instant: true }, options: { rest: 1 }, credits: { rest: 0.7 }, customize: { rest: 0.8 } },
   btn: null, forScreen: null,
   on() { return !!G.touchMode && !!G.screen && !(G.trans && G.trans.active); },
   ensure() {

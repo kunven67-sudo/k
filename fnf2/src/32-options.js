@@ -209,7 +209,7 @@
           else { this.wait = { slot: this.slot || 0 }; G.input.blockKeys = true; }
         }
       } else if (this.page === 'offsets') {
-        if (a === 'ui_left' || a === 'ui_right') { S().offset = G.clamp((S().offset || 0) + (a === 'ui_left' ? -1 : 1) * (G.input.isDown('shift') ? 10 : 1), -500, 500); save(); G.sfx('scroll', { vol: 0.4 }); }
+        if (a === 'ui_left' || a === 'ui_right') { G.setOffset((S().offset || 0) + (a === 'ui_left' ? -1 : 1) * (G.input.isDown('shift') ? 10 : 1)); G.sfx('scroll', { vol: 0.4 }); }
         else if (a === 'accept' && !this.cal) this.startCal();
         else if (a === 'back' && this.cal) { this.cal = null; G.audio.music.stop(0.2); setTimeout(() => G.menuMusic && G.menuMusic.start(0.5), 250); }
       }
@@ -255,17 +255,21 @@
     // ---------- offset calibration: tap along to a metronome, average the error
     startCal() { this.cal = { taps: [], start: performance.now() + 1000, bpm: 100 }; G.audio.music.stop(0.1); },
     calTap() {
+      // (measured from when each click really came out of the speakers: the frame it was sent on + the speaker
+      // delay. It used to use the planned beat time and no speaker delay, which the song timing already takes off,
+      // so the tap test counted the delay twice and set the offset too late: notes couldn't be hit on PC)
       const c = this.cal; const now = performance.now(), per = 60000 / c.bpm;
-      const rel = (now - c.start) % per; const err = rel > per / 2 ? rel - per : rel;
+      if (c.lastAt == null) return;
+      let err = now - c.lastAt; if (err > per / 2) err -= per;
       c.taps.push(err); if (c.taps.length > 16) c.taps.shift();
       const avg = c.taps.reduce((a, b) => a + b, 0) / c.taps.length;
       c.avg = Math.round(avg);
-      if (c.taps.length >= 8) { S().offset = c.avg; save(); }
+      if (c.taps.length >= 8) G.setOffset(c.avg);
     },
     updateCal() {
       const c = this.cal, per = 60000 / c.bpm, now = performance.now();
       const beat = Math.floor((now - c.start) / per);
-      if (beat >= 0 && beat !== c.lastBeat) { c.lastBeat = beat; G.sfx('preload/sounds/scrollMenu.ogg', { vol: beat % 4 === 0 ? 1 : 0.6 }); c.flash = 1; }
+      if (beat >= 0 && beat !== c.lastBeat) { c.lastBeat = beat; c.lastAt = now + (G.audio.latency ? G.audio.latency() : 0); G.sfx('preload/sounds/scrollMenu.ogg', { vol: beat % 4 === 0 ? 1 : 0.6 }); c.flash = 1; }
       c.flash = Math.max(0, (c.flash || 0) - 0.08);
     },
     // ---------- drawing

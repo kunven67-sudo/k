@@ -226,6 +226,7 @@ G.screens.mainMenu = {
   sel: 0,
   enter() {
     G.menuMusic.start(0);
+    if (G._offFixMsg) { G._offFixMsg = false; G.toast('PC timing fixed: offset back to 0 + Auto Offset off (Options)', '#9CFFB0'); }
     this.cam = new G.FCam(1); this.cam.followRate = 0.06;
     // (a picked player gets the menu in their colour: FNF's desaturated menu picture, tinted)
     const mc = G.menuColor ? G.menuColor(G.settings.player) : null;

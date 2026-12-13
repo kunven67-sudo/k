@@ -105,6 +105,8 @@ G.DEFAULT_SETTINGS = {
   //  Phone controls, App mode and the Pro Mode ones kept going back to their defaults)
   videoSongs: 'video', touchScheme: 'arrows', appMode: false, proKeys: 'four', proHits: 'sick',
   autoOffset: true,     // the game learns your timing (phones play the sound later than they say: hits on the beat came out BAD / SHIT)
+  offsetBase: null,     // the offset YOU set (Options / pause / tap test): Auto Offset may only move it a little from here
+  offFix1: false,       // the PC offset fix ran once (see below G.phone)
 };
 G.settings = (function () {
   const saved = G.store.get('fnf2.settings', {}) || {};
@@ -166,6 +168,17 @@ G.diffIndex = id => Math.max(0, G.DIFFS.findIndex(d => d.id === id));
 // like SwiftShader / Microsoft Basic Render means hardware acceleration is off and everything lags)
 // a phone or tablet (touch screen, mobile browser): smaller pictures, phone controls
 G.phone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.userAgentData && navigator.userAgentData.mobile) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// PC OFFSET FIX (once): on PC the offset kept moving by itself (Auto Offset chasing Windows' jumpy speaker delay,
+// and the tap test counted the speaker delay twice). Keyboards need no learning: on PC Auto Offset starts OFF and the
+// broken offset goes back to 0. Phones keep theirs.
+if (!G.settings.offFix1) {
+  G.settings.offFix1 = true;
+  if (!G.phone) { if (G.settings.offset) G._offFixMsg = true; G.settings.offset = 0; G.settings.offsetBase = 0; G.settings.autoOffset = false; }
+  G.saveSettings();
+}
+if (G.settings.offsetBase == null) G.settings.offsetBase = G.settings.offset || 0;
+// set the offset by hand (it becomes the new home Auto Offset stays near)
+G.setOffset = function (v, lo, hi) { G.settings.offset = G.settings.offsetBase = G.clamp(Math.round(v), lo == null ? -500 : lo, hi == null ? 500 : hi); G.saveSettings(); };
 G.isTouchDevice = G.phone || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
 G.gpu = (function () {
   try {

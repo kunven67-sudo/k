@@ -21,7 +21,20 @@ G.audio = (function () {
   };
   A.applyVolumes();
   A.unlock = function () { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
-  A.latency = () => ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
+  // how late the speakers play what the game sends them (ms). Windows (Edge/Chrome) keeps changing the number it
+  // reports while a song plays (tiny jumps, sometimes 0 for a moment), and reading it live every frame made the
+  // timing on PC move around by itself. Now it is held still: it only takes a new value when the new one stays
+  // for 3 seconds (headphones plugged in / out), and a song keeps the value it started with (A.song.lat).
+  const rawLat = () => G.clamp(((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000, 0, 300);
+  let lat = null, latNew = null, latNewAt = 0;
+  A.latency = function () {
+    const r = rawLat(), now = performance.now();
+    if (lat == null) { lat = r; return lat; }
+    if (Math.abs(r - lat) < 8) { latNew = null; return lat; }
+    if (latNew == null || Math.abs(r - latNew) >= 8) { latNew = r; latNewAt = now; }
+    else if (now - latNewAt > 3000) { lat = latNew; latNew = null; }
+    return lat;
+  };
 
   // ---- every sound goes through its own little volume knob, so a cutscene can be FROZEN (phone pause button:
   // its music, voices + sounds stop where they are and carry on from there on Resume)
@@ -126,7 +139,7 @@ G.audio = (function () {
           const g = ctx.createGain(); src.connect(g); g.connect(bus.music);
           const t = ctx.currentTime, off = o.offset || 0;
           if (o.fadeIn) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(M.vol, t + o.fadeIn); } else g.gain.value = M.vol;
-          src.start(t, 0); M.src = src; M.gain = g; M.start = t - off; M.dur = off + buf.duration;
+          src.start(t, 0); M.src = src; M.gain = g; M.start = t - off; M.lat = A.latency(); M.dur = off + buf.duration;
           M.loopA = off; M.loopB = off + buf.duration;
           return;
         }
@@ -140,7 +153,7 @@ G.audio = (function () {
         const end = o.end && o.end > off + 1 ? Math.min(o.end, buf.duration) : 0;
         if (M.loop && !o.randomStart && (off || end)) { src.loopStart = off; src.loopEnd = end || buf.duration; }
         if (o.onEnd) src.onended = () => { if (M.src === src) { M.src = null; M.id = null; o.onEnd(); } };
-        src.start(t, off); M.src = src; M.gain = g; M.start = t - off; M.dur = buf.duration;
+        src.start(t, off); M.src = src; M.gain = g; M.start = t - off; M.lat = A.latency(); M.dur = buf.duration;
         M.loopA = M.loop && !o.randomStart ? off : 0; M.loopB = M.loop ? (end || buf.duration) : buf.duration;
       });
     },
@@ -158,7 +171,7 @@ G.audio = (function () {
     setRate(r, fade) { if (!M.src) return; const p = M.src.playbackRate, t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(r, t + (fade || 0.01)); },
     duration() { return M.dur || 0; },
     time() {
-      if (!M.src) return 0; let t = (ctx.currentTime - M.start) * 1000 - A.latency(); if (t < 0) return 0;
+      if (!M.src) return 0; let t = (ctx.currentTime - M.start) * 1000 - (M.lat != null ? M.lat : A.latency()); if (t < 0) return 0;
       if (M.loop && M.dur) { const a = (M.loopA || 0) * 1000, b = (M.loopB || M.dur) * 1000; if (t >= b) t = a + (t - b) % (b - a); }
       return t;
     },  // never wrap the first few ms of latency to the end of the loop
@@ -180,6 +193,7 @@ G.audio = (function () {
         const now = ctx.currentTime;
         // t0 = audio-clock time of song position 0
         this.t0 = now - posMs / 1000 / this.rate;
+        this.lat = A.latency();                                                  // held for the whole song (see A.latency)
         for (const tr of tracks) {
           const g = ctx.createGain(); g.gain.value = tr.vol; g.connect(tr.bus);
           if (tr.who === 'inst') g.connect(A.analyser);
@@ -195,7 +209,7 @@ G.audio = (function () {
       // on the normal clock: notes scroll smoothly instead of stuttering
       time() {
         if (this.paused) return this.pos;
-        const raw = (ctx.currentTime - this.t0) * 1000 * this.rate - A.latency(), now = performance.now();
+        const raw = (ctx.currentTime - this.t0) * 1000 * this.rate - this.lat, now = performance.now();
         if (raw !== this._raw) { this._raw = raw; this._rawAt = now; }
         let t = this._raw + (now - this._rawAt) * this.rate;
         if (t > raw + 40) t = raw + 40;                                          // never far ahead of the music
@@ -204,7 +218,7 @@ G.audio = (function () {
         if (t >= this.length && !this.ended) this.ended = true;
         return t;
       },
-      pause() { if (this.paused) return; this.pos = this.time() + A.latency(); this._stopNodes(); this.paused = true; },
+      pause() { if (this.paused) return; this.pos = this.time() + this.lat; this._stopNodes(); this.paused = true; },
       resume() { if (!this.paused) return; this._play(this.pos); },
       seek(ms) { if (this.paused) this.pos = ms; else this._play(ms); },
       stop() { this._stopNodes(); this.paused = true; },

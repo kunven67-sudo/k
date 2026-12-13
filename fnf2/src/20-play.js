@@ -760,19 +760,23 @@
       if (n.len > 0) this.startCover(n);
       if (G.settings.hitsound > 0) G.sfx('preload/sounds/scrollMenu.ogg', { vol: G.settings.hitsound * 0.7 });
     },
-    // AUTO OFFSET (Options, on by default): every 12 hits, if the middle one of them was more than 15 ms late (or
-    // early), the offset moves most of the way there, so what you hear on time counts as on time. Phones play the
-    // sound later than they report (+ Bluetooth): perfect hits came out BAD / SHIT. Saved right away.
+    // AUTO OFFSET (Options; on by default on phones, off on PC): every 16 hits, if the middle one of them was more
+    // than 20 ms late (or early), the offset moves half way there (20 ms at most a time), so what you hear on time
+    // counts as on time. It never goes more than 120 ms away from the offset YOU set (it used to wander off on PC
+    // until no note could be hit). Phones play the sound later than they report (+ Bluetooth). Saved right away.
     learnTiming(diffMs) {
       if (G.settings.autoOffset === false || this.botplay || this.pro || Math.abs(diffMs) > 150) return;
       const E = this._timing = this._timing || [];
       E.push(diffMs);
-      if (E.length < 12) return;
-      const m = E.slice().sort((a, b) => a - b)[6]; E.length = 0;
-      if (Math.abs(m) < 15) return;
-      G.settings.offset = G.clamp(Math.round((G.settings.offset || 0) + m * 0.75), -400, 400);
+      if (E.length < 16) return;
+      const sorted = E.slice().sort((a, b) => a - b), m = sorted[8]; E.length = 0;
+      if (Math.abs(m) < 20 || sorted[12] - sorted[4] > 90) return;            // spread too wide = just messy hits, learn nothing
+      const base = G.settings.offsetBase || 0, step = G.clamp(m * 0.5, -20, 20);
+      const nv = G.clamp(Math.round((G.settings.offset || 0) + step), base - 120, base + 120);
+      if (nv === G.settings.offset) return;
+      G.settings.offset = nv;
       this._offsetMoved = true; G.saveSettings();
-      if (!this._offsetToast) { this._offsetToast = true; G.toast('Timing: your hits were ' + Math.abs(Math.round(m)) + ' ms ' + (m > 0 ? 'late' : 'early') + ' - fixed by itself', '#9CFFB0'); }
+      if (!this._offsetToast) { this._offsetToast = true; G.toast('Timing: your hits were ' + Math.abs(Math.round(m)) + ' ms ' + (m > 0 ? 'late' : 'early') + ' - offset now ' + nv + ' ms', '#9CFFB0'); }
     },
     // you hit a note you shouldn't have (GLARE's eye notes): health + combo gone, the song decides the rest
     hitTrap(n) {
@@ -1033,12 +1037,12 @@
         if (pm.offFast) G.settings.offset = (G.settings.offset || 0) + (up ? 1 : -1) * dt * 30;
         else if (pm.offHold > 0.5) { pm.offFast = true; pm.offHold = 0; }
         G.settings.offset = G.clamp(G.settings.offset || 0, -1500, 1500);
-      } else { if (pm.offFast || pm.offHold) G.saveSettings(); pm.offHold = 0; pm.offFast = false; }
+      } else { if (pm.offFast || pm.offHold) G.setOffset(G.settings.offset || 0, -1500, 1500); pm.offHold = 0; pm.offFast = false; }
     },
     pauseAction(a, repeat) {
       const pm = this.pauseMenu;
       if ((a === 'ui_up' || a === 'ui_down') && G.input.isDown('shift')) {
-        if (!repeat) { G.settings.offset = G.clamp(Math.round(G.settings.offset || 0) + (a === 'ui_up' ? 1 : -1), -1500, 1500); G.saveSettings(); }
+        if (!repeat) G.setOffset((G.settings.offset || 0) + (a === 'ui_up' ? 1 : -1), -1500, 1500);
         return true;
       }
       if (a === 'ui_up' || a === 'ui_down') { pm.sel = (pm.sel + (a === 'ui_up' ? -1 : 1) + pm.items.length) % pm.items.length; G.sfx('scroll', { vol: 0.4 }); this.layoutPause(); return true; }   // (keys still wrap round)
