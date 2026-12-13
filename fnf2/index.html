@@ -139,6 +139,8 @@ G.DEFAULT_SETTINGS = {
   //  Phone controls, App mode and the Pro Mode ones kept going back to their defaults)
   videoSongs: 'video', touchScheme: 'arrows', appMode: false, proKeys: 'four', proHits: 'sick',
   autoOffset: true,     // the game learns your timing (phones play the sound later than they say: hits on the beat came out BAD / SHIT)
+  offsetBase: null,     // the offset YOU set (Options / pause / tap test): Auto Offset may only move it a little from here
+  offFix1: false,       // the PC offset fix ran once (see below G.phone)
 };
 G.settings = (function () {
   const saved = G.store.get('fnf2.settings', {}) || {};
@@ -200,6 +202,17 @@ G.diffIndex = id => Math.max(0, G.DIFFS.findIndex(d => d.id === id));
 // like SwiftShader / Microsoft Basic Render means hardware acceleration is off and everything lags)
 // a phone or tablet (touch screen, mobile browser): smaller pictures, phone controls
 G.phone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.userAgentData && navigator.userAgentData.mobile) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// PC OFFSET FIX (once): on PC the offset kept moving by itself (Auto Offset chasing Windows' jumpy speaker delay,
+// and the tap test counted the speaker delay twice). Keyboards need no learning: on PC Auto Offset starts OFF and the
+// broken offset goes back to 0. Phones keep theirs.
+if (!G.settings.offFix1) {
+  G.settings.offFix1 = true;
+  if (!G.phone) { if (G.settings.offset) G._offFixMsg = true; G.settings.offset = 0; G.settings.offsetBase = 0; G.settings.autoOffset = false; }
+  G.saveSettings();
+}
+if (G.settings.offsetBase == null) G.settings.offsetBase = G.settings.offset || 0;
+// set the offset by hand (it becomes the new home Auto Offset stays near)
+G.setOffset = function (v, lo, hi) { G.settings.offset = G.settings.offsetBase = G.clamp(Math.round(v), lo == null ? -500 : lo, hi == null ? 500 : hi); G.saveSettings(); };
 G.isTouchDevice = G.phone || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
 G.gpu = (function () {
   try {
@@ -2223,7 +2236,20 @@ G.audio = (function () {
   };
   A.applyVolumes();
   A.unlock = function () { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
-  A.latency = () => ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
+  // how late the speakers play what the game sends them (ms). Windows (Edge/Chrome) keeps changing the number it
+  // reports while a song plays (tiny jumps, sometimes 0 for a moment), and reading it live every frame made the
+  // timing on PC move around by itself. Now it is held still: it only takes a new value when the new one stays
+  // for 3 seconds (headphones plugged in / out), and a song keeps the value it started with (A.song.lat).
+  const rawLat = () => G.clamp(((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000, 0, 300);
+  let lat = null, latNew = null, latNewAt = 0;
+  A.latency = function () {
+    const r = rawLat(), now = performance.now();
+    if (lat == null) { lat = r; return lat; }
+    if (Math.abs(r - lat) < 8) { latNew = null; return lat; }
+    if (latNew == null || Math.abs(r - latNew) >= 8) { latNew = r; latNewAt = now; }
+    else if (now - latNewAt > 3000) { lat = latNew; latNew = null; }
+    return lat;
+  };
 
   // ---- every sound goes through its own little volume knob, so a cutscene can be FROZEN (phone pause button:
   // its music, voices + sounds stop where they are and carry on from there on Resume)
@@ -2328,7 +2354,7 @@ G.audio = (function () {
           const g = ctx.createGain(); src.connect(g); g.connect(bus.music);
           const t = ctx.currentTime, off = o.offset || 0;
           if (o.fadeIn) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(M.vol, t + o.fadeIn); } else g.gain.value = M.vol;
-          src.start(t, 0); M.src = src; M.gain = g; M.start = t - off; M.dur = off + buf.duration;
+          src.start(t, 0); M.src = src; M.gain = g; M.start = t - off; M.lat = A.latency(); M.dur = off + buf.duration;
           M.loopA = off; M.loopB = off + buf.duration;
           return;
         }
@@ -2342,7 +2368,7 @@ G.audio = (function () {
         const end = o.end && o.end > off + 1 ? Math.min(o.end, buf.duration) : 0;
         if (M.loop && !o.randomStart && (off || end)) { src.loopStart = off; src.loopEnd = end || buf.duration; }
         if (o.onEnd) src.onended = () => { if (M.src === src) { M.src = null; M.id = null; o.onEnd(); } };
-        src.start(t, off); M.src = src; M.gain = g; M.start = t - off; M.dur = buf.duration;
+        src.start(t, off); M.src = src; M.gain = g; M.start = t - off; M.lat = A.latency(); M.dur = buf.duration;
         M.loopA = M.loop && !o.randomStart ? off : 0; M.loopB = M.loop ? (end || buf.duration) : buf.duration;
       });
     },
@@ -2360,7 +2386,7 @@ G.audio = (function () {
     setRate(r, fade) { if (!M.src) return; const p = M.src.playbackRate, t = ctx.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(r, t + (fade || 0.01)); },
     duration() { return M.dur || 0; },
     time() {
-      if (!M.src) return 0; let t = (ctx.currentTime - M.start) * 1000 - A.latency(); if (t < 0) return 0;
+      if (!M.src) return 0; let t = (ctx.currentTime - M.start) * 1000 - (M.lat != null ? M.lat : A.latency()); if (t < 0) return 0;
       if (M.loop && M.dur) { const a = (M.loopA || 0) * 1000, b = (M.loopB || M.dur) * 1000; if (t >= b) t = a + (t - b) % (b - a); }
       return t;
     },  // never wrap the first few ms of latency to the end of the loop
@@ -2382,6 +2408,7 @@ G.audio = (function () {
         const now = ctx.currentTime;
         // t0 = audio-clock time of song position 0
         this.t0 = now - posMs / 1000 / this.rate;
+        this.lat = A.latency();                                                  // held for the whole song (see A.latency)
         for (const tr of tracks) {
           const g = ctx.createGain(); g.gain.value = tr.vol; g.connect(tr.bus);
           if (tr.who === 'inst') g.connect(A.analyser);
@@ -2397,7 +2424,7 @@ G.audio = (function () {
       // on the normal clock: notes scroll smoothly instead of stuttering
       time() {
         if (this.paused) return this.pos;
-        const raw = (ctx.currentTime - this.t0) * 1000 * this.rate - A.latency(), now = performance.now();
+        const raw = (ctx.currentTime - this.t0) * 1000 * this.rate - this.lat, now = performance.now();
         if (raw !== this._raw) { this._raw = raw; this._rawAt = now; }
         let t = this._raw + (now - this._rawAt) * this.rate;
         if (t > raw + 40) t = raw + 40;                                          // never far ahead of the music
@@ -2406,7 +2433,7 @@ G.audio = (function () {
         if (t >= this.length && !this.ended) this.ended = true;
         return t;
       },
-      pause() { if (this.paused) return; this.pos = this.time() + A.latency(); this._stopNodes(); this.paused = true; },
+      pause() { if (this.paused) return; this.pos = this.time() + this.lat; this._stopNodes(); this.paused = true; },
       resume() { if (!this.paused) return; this._play(this.pos); },
       seek(ms) { if (this.paused) this.pos = ms; else this._play(ms); },
       stop() { this._stopNodes(); this.paused = true; },
@@ -2853,6 +2880,7 @@ G.deathWho = function (c) {
     [/^garcello/, 'GARCELLO'], [/^tabi/, 'TABI'], [/tricky/i, 'TRICKY'], [/^sky/, 'SKY'], [/^wrath/, 'WRATH'],
     [/^nightly-opp/, 'THE CAP GIRL'], [/^nightly/, 'JORDUS'], [/^kip/, 'ZOMBIE + ROBOT'],
     [/^dad$/, 'DADDY DEAREST'], [/^(gf|geef)/, 'GIRLFRIEND'], [/^darnell/, 'DARNELL'], [/^tankman/, 'TANKMAN'],
+    [/^bm-(red)?mattduo$|^bm-redmattduo$/, 'RED + BLUE MATT'], [/^bm-redmatt/, 'RED MATT'], [/^bm-godmatt/, 'GOD MATT'], [/^bm-(angry)?matt/, 'BLUE MATT'],
     [/^nene/, 'NENE'], [/^pico/, 'PICO'], [/^bf/, 'BOYFRIEND'],
   ];
   for (const [re, name] of R) if (re.test(id)) return name;
@@ -4318,19 +4346,23 @@ G.SongConductor = class {
       if (n.len > 0) this.startCover(n);
       if (G.settings.hitsound > 0) G.sfx('preload/sounds/scrollMenu.ogg', { vol: G.settings.hitsound * 0.7 });
     },
-    // AUTO OFFSET (Options, on by default): every 12 hits, if the middle one of them was more than 15 ms late (or
-    // early), the offset moves most of the way there, so what you hear on time counts as on time. Phones play the
-    // sound later than they report (+ Bluetooth): perfect hits came out BAD / SHIT. Saved right away.
+    // AUTO OFFSET (Options; on by default on phones, off on PC): every 16 hits, if the middle one of them was more
+    // than 20 ms late (or early), the offset moves half way there (20 ms at most a time), so what you hear on time
+    // counts as on time. It never goes more than 120 ms away from the offset YOU set (it used to wander off on PC
+    // until no note could be hit). Phones play the sound later than they report (+ Bluetooth). Saved right away.
     learnTiming(diffMs) {
       if (G.settings.autoOffset === false || this.botplay || this.pro || Math.abs(diffMs) > 150) return;
       const E = this._timing = this._timing || [];
       E.push(diffMs);
-      if (E.length < 12) return;
-      const m = E.slice().sort((a, b) => a - b)[6]; E.length = 0;
-      if (Math.abs(m) < 15) return;
-      G.settings.offset = G.clamp(Math.round((G.settings.offset || 0) + m * 0.75), -400, 400);
+      if (E.length < 16) return;
+      const sorted = E.slice().sort((a, b) => a - b), m = sorted[8]; E.length = 0;
+      if (Math.abs(m) < 20 || sorted[12] - sorted[4] > 90) return;            // spread too wide = just messy hits, learn nothing
+      const base = G.settings.offsetBase || 0, step = G.clamp(m * 0.5, -20, 20);
+      const nv = G.clamp(Math.round((G.settings.offset || 0) + step), base - 120, base + 120);
+      if (nv === G.settings.offset) return;
+      G.settings.offset = nv;
       this._offsetMoved = true; G.saveSettings();
-      if (!this._offsetToast) { this._offsetToast = true; G.toast('Timing: your hits were ' + Math.abs(Math.round(m)) + ' ms ' + (m > 0 ? 'late' : 'early') + ' - fixed by itself', '#9CFFB0'); }
+      if (!this._offsetToast) { this._offsetToast = true; G.toast('Timing: your hits were ' + Math.abs(Math.round(m)) + ' ms ' + (m > 0 ? 'late' : 'early') + ' - offset now ' + nv + ' ms', '#9CFFB0'); }
     },
     // you hit a note you shouldn't have (GLARE's eye notes): health + combo gone, the song decides the rest
     hitTrap(n) {
@@ -4591,12 +4623,12 @@ G.SongConductor = class {
         if (pm.offFast) G.settings.offset = (G.settings.offset || 0) + (up ? 1 : -1) * dt * 30;
         else if (pm.offHold > 0.5) { pm.offFast = true; pm.offHold = 0; }
         G.settings.offset = G.clamp(G.settings.offset || 0, -1500, 1500);
-      } else { if (pm.offFast || pm.offHold) G.saveSettings(); pm.offHold = 0; pm.offFast = false; }
+      } else { if (pm.offFast || pm.offHold) G.setOffset(G.settings.offset || 0, -1500, 1500); pm.offHold = 0; pm.offFast = false; }
     },
     pauseAction(a, repeat) {
       const pm = this.pauseMenu;
       if ((a === 'ui_up' || a === 'ui_down') && G.input.isDown('shift')) {
-        if (!repeat) { G.settings.offset = G.clamp(Math.round(G.settings.offset || 0) + (a === 'ui_up' ? 1 : -1), -1500, 1500); G.saveSettings(); }
+        if (!repeat) G.setOffset((G.settings.offset || 0) + (a === 'ui_up' ? 1 : -1), -1500, 1500);
         return true;
       }
       if (a === 'ui_up' || a === 'ui_down') { pm.sel = (pm.sel + (a === 'ui_up' ? -1 : 1) + pm.items.length) % pm.items.length; G.sfx('scroll', { vol: 0.4 }); this.layoutPause(); return true; }   // (keys still wrap round)
@@ -4958,6 +4990,7 @@ G.SongConductor = class {
       ctx.save();
       if (ic.alpha != null) ctx.globalAlpha *= ic.alpha;
       ctx.translate(x + 75, cy);
+      if (ic.angle) ctx.rotate(ic.angle * Math.PI / 180);       // (a song can swing the icons: VS Blue Matt's icon bop)
       ctx.scale(ic.flip ? -s : s, s);
       ctx.imageSmoothingEnabled = !ic.pixel;
       ctx.drawImage(ic.img, frame * fw, 0, fw, fh, -fw / 2, -fh / 2, fw, fh);
@@ -5629,7 +5662,7 @@ G.SongConductor = class {
           else { this.wait = { slot: this.slot || 0 }; G.input.blockKeys = true; }
         }
       } else if (this.page === 'offsets') {
-        if (a === 'ui_left' || a === 'ui_right') { S().offset = G.clamp((S().offset || 0) + (a === 'ui_left' ? -1 : 1) * (G.input.isDown('shift') ? 10 : 1), -500, 500); save(); G.sfx('scroll', { vol: 0.4 }); }
+        if (a === 'ui_left' || a === 'ui_right') { G.setOffset((S().offset || 0) + (a === 'ui_left' ? -1 : 1) * (G.input.isDown('shift') ? 10 : 1)); G.sfx('scroll', { vol: 0.4 }); }
         else if (a === 'accept' && !this.cal) this.startCal();
         else if (a === 'back' && this.cal) { this.cal = null; G.audio.music.stop(0.2); setTimeout(() => G.menuMusic && G.menuMusic.start(0.5), 250); }
       }
@@ -5675,17 +5708,21 @@ G.SongConductor = class {
     // ---------- offset calibration: tap along to a metronome, average the error
     startCal() { this.cal = { taps: [], start: performance.now() + 1000, bpm: 100 }; G.audio.music.stop(0.1); },
     calTap() {
+      // (measured from when each click really came out of the speakers: the frame it was sent on + the speaker
+      // delay. It used to use the planned beat time and no speaker delay, which the song timing already takes off,
+      // so the tap test counted the delay twice and set the offset too late: notes couldn't be hit on PC)
       const c = this.cal; const now = performance.now(), per = 60000 / c.bpm;
-      const rel = (now - c.start) % per; const err = rel > per / 2 ? rel - per : rel;
+      if (c.lastAt == null) return;
+      let err = now - c.lastAt; if (err > per / 2) err -= per;
       c.taps.push(err); if (c.taps.length > 16) c.taps.shift();
       const avg = c.taps.reduce((a, b) => a + b, 0) / c.taps.length;
       c.avg = Math.round(avg);
-      if (c.taps.length >= 8) { S().offset = c.avg; save(); }
+      if (c.taps.length >= 8) G.setOffset(c.avg);
     },
     updateCal() {
       const c = this.cal, per = 60000 / c.bpm, now = performance.now();
       const beat = Math.floor((now - c.start) / per);
-      if (beat >= 0 && beat !== c.lastBeat) { c.lastBeat = beat; G.sfx('preload/sounds/scrollMenu.ogg', { vol: beat % 4 === 0 ? 1 : 0.6 }); c.flash = 1; }
+      if (beat >= 0 && beat !== c.lastBeat) { c.lastBeat = beat; c.lastAt = now + (G.audio.latency ? G.audio.latency() : 0); G.sfx('preload/sounds/scrollMenu.ogg', { vol: beat % 4 === 0 ? 1 : 0.6 }); c.flash = 1; }
       c.flash = Math.max(0, (c.flash || 0) - 0.08);
     },
     // ---------- drawing
@@ -12832,6 +12869,7 @@ G.screens.mainMenu = {
   sel: 0,
   enter() {
     G.menuMusic.start(0);
+    if (G._offFixMsg) { G._offFixMsg = false; G.toast('PC timing fixed: offset back to 0 + Auto Offset off (Options)', '#9CFFB0'); }
     this.cam = new G.FCam(1); this.cam.followRate = 0.06;
     // (a picked player gets the menu in their colour: FNF's desaturated menu picture, tinted)
     const mc = G.menuColor ? G.menuColor(G.settings.player) : null;
@@ -13258,10 +13296,17 @@ G.screens.storyMenu = {
   const HITS = { off: null, 'key click': 'shared/sounds/stickersounds/keys/keyClick1.ogg', 'hi-hat': 'preload/sounds/CS_hihat.ogg', tick: 'preload/sounds/scrollMenu.ogg', 'text click': 'shared/sounds/clickText.ogg', pop: 'preload/sounds/fav.ogg', select: 'preload/sounds/CS_select.ogg' };
   const BASE_HUE = [322, 180, 117, 358];
   const LANE = ['LEFT', 'DOWN', 'UP', 'RIGHT'];
+  // (fills in what's missing IN PLACE: it used to build a new copy on every call, so the menu rows changed an old copy
+  // the game had already thrown away: the menu showed your change, the songs + test area never got it, PC + phone)
   const C = () => {
-    const s = G.settings; s.custom = Object.assign({}, DEF, s.custom || {});
-    s.custom.words = Object.assign({}, DEF.words, s.custom.words || {}); if (!Array.isArray(s.custom.hues)) s.custom.hues = DEF.hues.slice();
-    return s.custom;
+    const s = G.settings;
+    if (!s.custom || typeof s.custom !== 'object') s.custom = JSON.parse(JSON.stringify(DEF));
+    const c = s.custom;
+    for (const k in DEF) if (c[k] === undefined) c[k] = JSON.parse(JSON.stringify(DEF[k]));
+    if (!c.words || typeof c.words !== 'object') c.words = Object.assign({}, DEF.words);
+    for (const r in DEF.words) if (typeof c.words[r] !== 'string' || !c.words[r]) c.words[r] = DEF.words[r];
+    if (!Array.isArray(c.hues) || c.hues.length !== 4) c.hues = DEF.hues.slice();
+    return c;
   };
   const isDefault = () => { const c = C(); return c.mode === 'pictures' && c.size === 1 && c.pop === 'normal'; };
   const hueOf = hex => { const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
@@ -13390,12 +13435,13 @@ G.screens.storyMenu = {
   // ---------------------------------------------------------------- the screen
   const pick = (list, v, d) => list[(list.indexOf(v) + d + list.length) % list.length];
   function rows(S) {
-    const c = C(), R = [];
+    const R = [];
+    const c = new Proxy({}, { get: (t, k) => C()[k], set: (t, k, v) => { C()[k] = v; return true; } });   // (always the live settings)
     const head = t => R.push({ head: t });
     head('RATING WORDS');
     R.push({ name: 'Show', val: () => c.mode === 'pictures' ? "FNF's pictures" : 'Your words', ch: d => { c.mode = c.mode === 'pictures' ? 'words' : 'pictures'; } });
     R.push({ name: 'Word set', val: () => (Object.keys(SETS).find(k => ['sick', 'good', 'bad', 'shit'].every(r => SETS[k][r] === c.words[r])) || 'Your own'), ch: d => { const ks = Object.keys(SETS); const cur = ks.find(k => ['sick', 'good', 'bad', 'shit'].every(r => SETS[k][r] === c.words[r])); c.words = Object.assign({}, SETS[pick(ks, cur || ks[0], cur ? d : 0)]); c.mode = 'words'; } });
-    for (const r of ['sick', 'good', 'bad', 'shit']) R.push({ name: r.toUpperCase() + ' says', val: () => c.words[r], type: () => { const t = window.prompt('What should ' + r.toUpperCase() + ' say?', c.words[r]); if (t != null && t.trim()) { c.words[r] = t.trim().slice(0, 24); c.mode = 'words'; } } });
+    for (const r of ['sick', 'good', 'bad', 'shit']) R.push({ name: r.toUpperCase() + ' says', val: () => c.words[r], type: () => { G.askText('What should ' + r.toUpperCase() + ' say?', c.words[r], 24, t => { if (t != null && t.trim()) { c.words[r] = t.trim(); c.mode = 'words'; G.saveSettings(); } }); } });
     head('RATING LOOK');
     R.push({ name: 'Letters', val: () => ({ fnf: 'FNF menu letters', vcr: 'VCR', body: 'Round' })[c.font], ch: d => { c.font = pick(['fnf', 'vcr', 'body'], c.font, d); } });
     R.push({ name: 'Color', val: () => c.color === 'rating' ? 'Each rating its own' : c.color, swatch: () => c.color === 'rating' ? null : c.color, ch: d => { c.color = pick(COLORS, c.color, d); } });
@@ -13418,15 +13464,49 @@ G.screens.storyMenu = {
     return R;
   }
 
+  // ASK FOR TEXT: a box in the game with the phone's own keyboard (window.prompt is blocked in phone app mode / full
+  // screen and froze the menu there). cb(text) on OK / Enter, cb(null) on Cancel / Esc.
+  G.askText = function (title, value, max, cb) {
+    if (G._askEl) G._askEl.remove();
+    const wrap = G._askEl = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#1b1230;border:3px solid #ffd21a;border-radius:12px;padding:18px;width:min(80vw,560px);display:flex;flex-direction:column;gap:12px;font:22px VCR,monospace;color:#fff';
+    const t = document.createElement('div'); t.textContent = title;
+    const el = document.createElement('input');
+    el.type = 'text'; el.value = value || ''; el.maxLength = max || 24; el.autocomplete = 'off'; el.spellcheck = false; el.enterKeyHint = 'done';
+    el.style.cssText = 'font:28px VCR,monospace;color:#fff;background:#000;border:2px solid #fff;border-radius:6px;padding:8px 10px;outline:none';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:12px;justify-content:flex-end';
+    const btn = (label, bg) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'font:24px VCR,monospace;padding:10px 22px;border-radius:8px;border:2px solid #fff;color:#fff;background:' + bg; return b; };
+    const no = btn('CANCEL', '#333'), ok = btn('OK', '#2a7a2a');
+    let done = false;
+    const close = v => { if (done) return; done = true; wrap.remove(); if (G._askEl === wrap) G._askEl = null; try { cb(v); } catch (e) { G.reportError(e, 'askText'); } };
+    ok.onclick = () => close(el.value); no.onclick = () => close(null);
+    wrap.addEventListener('pointerdown', e => { if (e.target === wrap) close(null); });
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); close(el.value); } else if (e.key === 'Escape') { e.preventDefault(); close(null); } });
+    row.append(no, ok); box.append(t, el, row); wrap.append(box); document.body.appendChild(wrap);
+    setTimeout(() => { el.focus(); el.select(); }, 30);
+  };
+
   G.screens.customize = {
+    // sizes: on a touch screen the rows are taller + the letters bigger (they were too small to read or hit with a
+    // finger), and the list scrolls with a swipe
+    big() { return !!(G.touchMode || G.isTouchDevice); },
+    RH() { return this.big() ? 58 : 40; },
+    FS() { return this.big() ? 30 : 22; },
+    PW() { return this.big() ? Math.max(760, Math.min(900, G.W - 700)) : 760; },
+    TOP: 110,
+    X0() { let x = this.PW() + 40; if (this.big()) x = Math.max(this.PW() + 10, Math.min(x, G.W - 240 - 450)); return x; },   // (clear of the phone back button)
+    maxScroll() { return Math.max(0, this.TOP + this.rows.length * this.RH() - (G.H - 44)); },
     enter() {
       this.bg = new G.Sprite(0, 0).loadImage('preload/images/menuDesat.png'); this.bg.tint = 'mul:#6b4fa0';
       this.bg.setGraphicSize(Math.floor(G.W * 1.1)); this.bg.updateHitbox(); this.bg.screenCenter();
-      this.skins = skinList(); this.rows = rows(this); this.sel = 1; this.scroll = 0; this.t = 0;
+      C();
+      this.skins = skinList(); this.rows = rows(this); this.sel = 1; this.scroll = 0; this.t = 0; this.follow = true; this.drag = null;
       this.notes = []; this.nextT = 0.6; this.pops = []; this.spl = []; this.flash = [0, 0, 0, 0]; this.pressed = [0, 0, 0, 0]; this.combo = 0;
       this.testNS = null;
     },
-    leave() { G.saveSettings(); },
+    leave() { if (G._askEl) { G._askEl.remove(); G._askEl = null; } G.saveSettings(); },
     ns() {
       if (this.testNS && this.testNS.k === C().skin) return this.testNS.N;
       const id = G.Custom.skin('funkin') || 'funkin';
@@ -13442,26 +13522,47 @@ G.screens.storyMenu = {
       };
       this.testNS = { k: C().skin, N }; return N;
     },
-    move(d) { do { this.sel = (this.sel + d + this.rows.length) % this.rows.length; } while (this.rows[this.sel].head); G.sfx('scroll', { vol: 0.4 }); },
-    change(d) { const r = this.rows[this.sel]; if (r.ch) { r.ch(d); G.sfx('scroll', { vol: 0.5 }); } else if (r.type && d === 0) { r.type(); G.sfx('confirm', { vol: 0.5 }); } },
+    move(d) { do { this.sel = (this.sel + d + this.rows.length) % this.rows.length; } while (this.rows[this.sel].head); this.follow = true; G.sfx('scroll', { vol: 0.4 }); },
+    change(d) { const r = this.rows[this.sel]; if (r.ch) { r.ch(d); G.saveSettings(); G.sfx('scroll', { vol: 0.5 }); } else if (r.type && d === 0) { r.type(); G.saveSettings(); G.sfx('confirm', { vol: 0.5 }); } },
+    use() { const r = this.rows[this.sel]; if (r.type) { r.type(); G.saveSettings(); G.sfx('confirm', { vol: 0.5 }); } else this.change(1); },
+    back() { G.sfx('cancel', { vol: 0.7 }); G.saveSettings(); G.setScreen('mainMenu', {}); },
     onAction(a, down, repeat) {
+      if (G._askEl) return true;
       const m = /^note(\d)$/.exec(a);
       if (m) { if (down && !repeat) this.hit(+m[1]); return true; }
       if (!down) return;
       if (a === 'ui_up') this.move(-1); else if (a === 'ui_down') this.move(1);
       else if (a === 'ui_left') this.change(-1); else if (a === 'ui_right') this.change(1);
-      else if (a === 'accept' && !repeat) { const r = this.rows[this.sel]; if (r.type) { r.type(); G.sfx('confirm', { vol: 0.5 }); } else this.change(1); }
-      else if (a === 'back' && !repeat) { G.sfx('cancel', { vol: 0.7 }); G.saveSettings(); G.setScreen('mainMenu', {}); }
+      else if (a === 'accept' && !repeat) this.use();
+      else if (a === 'back' && !repeat) this.back();
       return true;
     },
-    onWheel(d) { this.move(d); },
-    onPointer(type, x, y) {
-      if (type !== 'down') return;
-      if (x > 760) { const l = Math.max(0, Math.min(3, Math.floor((x - 800) / 112))); this.hit(l); return; }
-      if (y < 70 && x < 160) { G.saveSettings(); G.setScreen('mainMenu', {}); return; }
-      const i = Math.floor((y - 110 + this.scroll) / 40); if (i < 0 || i >= this.rows.length || this.rows[i].head) return;
-      if (i !== this.sel) { this.sel = i; G.sfx('scroll', { vol: 0.4 }); return; }
-      const r = this.rows[i]; if (r.type && !r.ch) { r.type(); G.sfx('confirm', { vol: 0.5 }); } else if (r.ch) this.change(x < 380 ? -1 : 1); else if (r.type) r.type();
+    mobileBack() { this.back(); },
+    onWheel(d) { this.follow = false; this.scroll = G.clamp(this.scroll + d * this.RH() * 1.5, 0, this.maxScroll()); },
+    rowAt(y) { const i = Math.floor((y - this.TOP + this.scroll) / this.RH()); return i >= 0 && i < this.rows.length ? i : -1; },
+    // the < and > buttons of the picked row (touch): [x from, x to] each
+    arrows() { const P = this.PW(); return { l: [P - 400, P - 330], r: [P - 80, P] }; },
+    onPointer(type, x, y, id) {
+      if (G._askEl) return;
+      const P = this.PW();
+      // test area: tap a lane (any finger, right away)
+      if (x > P) { if (type === 'down') { const l = Math.max(0, Math.min(3, Math.floor((x - this.X0()) / 112))); this.hit(l); } return; }
+      if (type === 'down') { this.follow = false; this.drag = { id, y0: y, s0: this.scroll, moved: false }; return; }   // (a finger: the list stays where it is)
+      const D = this.drag; if (!D || D.id !== id) return;
+      if (type === 'move') {
+        if (!D.moved && Math.abs(y - D.y0) > 14) D.moved = true;
+        if (D.moved) { this.follow = false; this.scroll = G.clamp(D.s0 - (y - D.y0), 0, this.maxScroll()); }
+        return;
+      }
+      // 'up': a tap (not a swipe)
+      this.drag = null; if (D.moved) return;
+      if (y < 90 && x < 360) { this.back(); return; }                     // (the CUSTOMIZE title = back too)
+      const i = this.rowAt(y); if (i < 0 || this.rows[i].head) return;
+      const r = this.rows[i], A = this.arrows(), big = this.big();
+      const onL = big && x >= A.l[0] && x <= A.l[1], onR = big && x >= A.r[0];
+      if (i !== this.sel) { this.sel = i; G.sfx('scroll', { vol: 0.4 }); if (!(r.ch && (onL || onR))) return; }   // first tap picks the row (or straight away on < >)
+      if (r.ch) { if (big) { if (onL) this.change(-1); else if (onR || !r.type) this.change(1); else this.use(); } else this.change(x < 380 ? -1 : 1); }
+      else if (r.type) this.use();
     },
     // the test area: arrows fall to four strums; press your note keys (or tap the lanes)
     hit(l) {
@@ -13483,42 +13584,60 @@ G.screens.storyMenu = {
       for (const p of this.pops) { p.vy += p.ay * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.age += dt; if (p.bounce && p.vy > 0 && p.age < 0.5 && !p.hopped) { p.hopped = true; p.vy = -200; } }
       this.pops = this.pops.filter(p => p.age < p.life);
       for (const s of this.spl) s.t += dt; this.spl = this.spl.filter(s => s.t < 0.4);
-      const target = Math.max(0, this.sel * 40 - 420); this.scroll += (target - this.scroll) * Math.min(1, dt * 10);
+      if (this.follow) {                                                         // keys: keep the picked row in view
+        const RH = this.RH(), y = this.TOP + this.sel * RH - this.scroll, lo = 130, hi = G.H - 60 - RH;
+        let target = this.scroll; if (y < lo) target = this.scroll - (lo - y); else if (y > hi) target = this.scroll + (y - hi);
+        target = G.clamp(target, 0, this.maxScroll()); this.scroll += (target - this.scroll) * Math.min(1, dt * 10);
+      }
     },
     draw(ctx) {
       G.setScreenT(ctx); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, G.W, G.H);
       this.bg.draw(ctx, null);
       G.setScreenT(ctx);
-      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, 760, G.H);
+      const P = this.PW(), RH = this.RH(), FS = this.FS(), big = this.big(), A = this.arrows();
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, P, G.H);
       G.alpha(ctx, 'CUSTOMIZE', 30, 48, { size: 54 });
-      ctx.save(); ctx.beginPath(); ctx.rect(0, 96, 760, G.H - 130); ctx.clip();
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 96, P, G.H - 136); ctx.clip();
       this.rows.forEach((r, i) => {
-        const y = 110 + i * 40 - this.scroll + 20; if (y < 80 || y > G.H) return;
-        if (r.head) { G.vcr(ctx, r.head, 30, y - 12, { size: 22, color: '#ffd21a' }); return; }
+        const y = this.TOP + i * RH - this.scroll + RH / 2; if (y < 80 - RH || y > G.H + RH) return;
+        const ty = y - FS / 2 - 1;
+        if (r.head) { G.vcr(ctx, r.head, 30, ty, { size: FS, color: '#ffd21a' }); return; }
         const on = i === this.sel;
-        if (on) { ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(20, y - 18, 720, 36); }
-        G.vcr(ctx, r.name, 44, y - 12, { size: 22, color: on ? '#fff' : '#bbb' });
+        if (on) { ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(20, y - RH / 2 + 2, P - 40, RH - 4); }
+        G.vcr(ctx, r.name, 44, ty, { size: FS, color: on ? '#fff' : '#bbb' });
         const v = r.val(); const sw = r.swatch && r.swatch();
-        if (sw) { ctx.fillStyle = sw; ctx.fillRect(560 - 44, y - 12, 26, 26); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(560 - 44, y - 12, 26, 26); }
-        if (v !== '') G.vcr(ctx, (r.ch && on ? '< ' : '') + v + (r.ch && on ? ' >' : ''), 740, y - 12, { size: 22, align: 'right', color: on ? '#fff' : '#ddd' });
-        else if (on) G.vcr(ctx, 'ENTER', 740, y - 12, { size: 22, align: 'right', color: '#fff' });
+        const vx = big && r.ch ? A.r[0] - 14 : P - 20;                          // (touch: the value sits between < and >)
+        if (sw) { const q = Math.round(FS * 1.15); ctx.fillStyle = sw; const sx = big ? A.l[0] - q - 10 : P - 244 - q; ctx.fillRect(sx, y - q / 2, q, q); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(sx, y - q / 2, q, q); }
+        if (big && r.ch) {
+          for (const [x0, x1, t] of [[A.l[0], A.l[1], '<'], [A.r[0], A.r[1], '>']]) {
+            ctx.fillStyle = on ? 'rgba(255,210,26,0.9)' : 'rgba(255,255,255,0.18)'; ctx.fillRect(x0 + 6, y - RH / 2 + 6, x1 - x0 - 12, RH - 12);
+            G.vcr(ctx, t, (x0 + x1) / 2, ty, { size: FS, align: 'center', color: on ? '#000' : '#fff', outline: 0 });
+          }
+          const tv = String(v), room = A.r[0] - A.l[1] - 16, fs = Math.min(FS, Math.floor(room / Math.max(1, tv.length * 0.5)));   // (long values get smaller letters: they ran over the buttons)
+          G.vcr(ctx, tv, (A.l[1] + A.r[0]) / 2, y - fs / 2 - 1, { size: fs, align: 'center', color: on ? '#fff' : '#ddd' });
+        } else if (v !== '') G.vcr(ctx, (r.ch && on ? '< ' : '') + v + (r.ch && on ? ' >' : ''), vx, ty, { size: FS, align: 'right', color: on ? '#fff' : '#ddd' });
+        else if (on) G.vcr(ctx, big ? 'TAP' : 'ENTER', P - 20, ty, { size: FS, align: 'right', color: '#fff' });
+        if (r.type && r.name.endsWith(' says') && on) G.vcr(ctx, big ? 'tap the word to type' : 'ENTER = type', 44, ty + FS + 2, { size: Math.round(FS * 0.55), color: '#ffd21a' });
       });
       ctx.restore();
-      G.vcr(ctx, G.touchMode ? 'Tap a row, tap again to change it. Tap the arrows to test.' : 'UP/DOWN pick  LEFT/RIGHT change  ENTER type/reset  your note keys = test', 30, G.H - 30, { size: 16, color: '#aaa' });
+      // scroll bar
+      const ms = this.maxScroll(); if (ms > 0) { const h = G.H - 136, bh = Math.max(40, h * h / (h + ms)); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(P - 8, 96 + (h - bh) * (this.scroll / ms), 5, bh); }
+      G.vcr(ctx, big ? 'Tap a row. < > change it. Swipe to scroll. Tap the arrows to test.' : 'UP/DOWN pick  LEFT/RIGHT change  ENTER type/reset  your note keys = test', 30, G.H - 32, { size: big ? 20 : 16, color: '#ccc' });
       this.drawTest(ctx);
     },
     drawTest(ctx) {
-      const N = this.ns(), x0 = 800, y0 = 120, gap = 112;
-      G.vcr(ctx, 'TEST', x0, 60, { size: 26 });
+      const N = this.ns(), x0 = this.X0(), y0 = 120, gap = 112;
+      G.vcr(ctx, 'TEST', x0, 40, { size: 26 });
       const st = G.Sparrow.load(N.strum), nt = G.Sparrow.load(N.notes);
+      // (strums + notes centred on the same lane middle: the notes used to sit a bit left of their arrow)
+      const put = (sheet, f, cx, cy, k) => { ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-f.fw / 2, -f.fh / 2); G.Sparrow.draw(ctx, sheet, f); ctx.restore(); };
       for (let l = 0; l < 4; l++) {
-        const x = x0 + l * gap;
         const f = st && G.Sparrow.byPrefix(st, this.flash[l] > 0 ? N.cpre(l) : N.spre(l))[0];
-        if (f) { ctx.save(); ctx.translate(x, y0); ctx.scale(N.ssc * (this.pressed[l] > 0 ? 0.92 : 1), N.ssc * (this.pressed[l] > 0 ? 0.92 : 1)); G.imgFilter = G.Custom.noteFilter(l); G.Sparrow.draw(ctx, st, f); G.imgFilter = null; ctx.restore(); }
+        if (f) { G.imgFilter = G.Custom.noteFilter(l); put(st, f, x0 + l * gap + 55, y0 + 55, N.ssc * (this.pressed[l] > 0 ? 0.92 : 1)); G.imgFilter = null; }
       }
       for (const n of this.notes) {
         const f = nt && G.Sparrow.byPrefix(nt, N.pre(n.l))[0]; if (!f) continue;
-        ctx.save(); ctx.translate(x0 + n.l * gap, y0 + n.t * 420); ctx.scale(N.sc, N.sc); G.imgFilter = G.Custom.noteFilter(n.l); G.Sparrow.draw(ctx, nt, f); G.imgFilter = null; ctx.restore();
+        G.imgFilter = G.Custom.noteFilter(n.l); put(nt, f, x0 + n.l * gap + 55, y0 + 55 + n.t * 420, N.sc); G.imgFilter = null;
       }
       // splashes (FNF's sheet, sized + colored like in a song)
       const sp = G.Sparrow.load('shared/images/noteSplashes'), c = C();
@@ -13532,16 +13651,43 @@ G.screens.storyMenu = {
       // ratings
       for (const p of this.pops) {
         const a = p.age > p.fadeAt ? Math.max(0, 1 - (p.age - p.fadeAt) / 0.2) : 1, k = p.grow ? 1 + p.grow * Math.max(0, 1 - p.age / 0.12) : 1;
-        const x = 1020 + p.x, y = 430 + p.y;
+        const x = x0 + 224 + p.x, y = 430 + p.y;
         if (c.mode === 'pictures') { const im = G.A.image(N.judge(p.r).path); if (im) { const w = im.width * 0.65 * c.size * k, h = im.height * 0.65 * c.size * k; ctx.save(); ctx.globalAlpha = a; ctx.drawImage(G.srcImg(im), x - w / 2, y - h / 2, w, h); ctx.restore(); } }
         else drawWord(ctx, c.words[p.r], x, y, 56 * c.size * k, c.color === 'rating' ? RCOL[p.r] : c.color, a);
       }
-      if (c.combo && this.combo >= 2) G.vcr(ctx, 'COMBO ' + this.combo, 1020, 560, { size: Math.round(24 * c.comboSize), align: 'center', outline: 3 });
+      if (c.combo && this.combo >= 2) G.vcr(ctx, 'COMBO ' + this.combo, x0 + 224, 560, { size: Math.round(24 * c.comboSize), align: 'center', outline: 3 });
     },
   };
 })();
 
 }catch(e){if(window.G&&G.reportError)G.reportError(e,"load 51-customize.js");else console.error(e);}})();
+</script>
+<script>
+/* ==== 52-bluematt.js ==== */
+(function(){try{
+// FNF 2 - VS BLUE MATT (+ RED MATT): the mod pack 'bluematt' (tools/own/bluematt.py) holds the songs, stages and
+// characters. Here only what its Psych scripts did beyond that:
+//   * Duo of Chaos: Blue Matt stands in GF's spot and sings the 'GF Sing' notes, Red Matt the rest
+//   * every Blue Matt song: the health icons swing on each beat (the mod's iconbop.lua: +20 / -20 degrees, back in 0.2 s)
+(function () {
+  G.SongFX = G.SongFX || {};
+  const bop = {
+    beat(P, beat) { P._bmBop = { t: 0, a: beat % 2 === 0 ? -20 : 20 }; },
+    update(P, dt) {
+      const b = P._bmBop; if (!b) return;
+      b.t += dt; const k = G.clamp(b.t / 0.2, 0, 1), a = b.a * Math.pow(1 - k, 3);     // (cubicOut back to 0)
+      if (P.iconP1) P.iconP1.angle = a; if (P.iconP2) P.iconP2.angle = a;
+    },
+    leave(P) { if (P.iconP1) P.iconP1.angle = 0; if (P.iconP2) P.iconP2.angle = 0; },
+  };
+  const FX = Object.assign({}, bop);
+  G.SongFX['bm-causin-ruckus'] = G.SongFX['bm-kurutta'] = G.SongFX['bm-burkhan'] = G.SongFX['bm-red'] = G.SongFX['bm-hull'] = G.SongFX['bm-machigai'] = FX;
+  G.SongFX['bm-duo-of-chaos'] = Object.assign({}, bop, {
+    oppSingers(P, n) { return n.kind === 'gfsing' && P.gf ? [P.gf] : [P.dad]; },
+  });
+})();
+
+}catch(e){if(window.G&&G.reportError)G.reportError(e,"load 52-bluematt.js");else console.error(e);}})();
 </script>
 <script>
 /* ==== 55-freeplay.js ==== */
@@ -17121,7 +17267,7 @@ G.TouchButton = class {
 G.mobileUI = {
   // the screens that get the back button, and where it sits (V-Slice: most menus W-230, H-200; freeplay +
   // character select slide it in from the right edge at 30% opacity)
-  SCREENS: { mainMenu: { rest: 1 }, storyMenu: { y: -170, rest: 0.7 }, freeplay: { slide: true, rest: 0.3, instant: true }, charSelect: { slide: true, rest: 0.3, instant: true }, options: { rest: 1 }, credits: { rest: 0.7 } },
+  SCREENS: { mainMenu: { rest: 1 }, storyMenu: { y: -170, rest: 0.7 }, freeplay: { slide: true, rest: 0.3, instant: true }, charSelect: { slide: true, rest: 0.3, instant: true }, options: { rest: 1 }, credits: { rest: 0.7 }, customize: { rest: 0.8 } },
   btn: null, forScreen: null,
   on() { return !!G.touchMode && !!G.screen && !(G.trans && G.trans.active); },
   ensure() {
@@ -17215,8 +17361,8 @@ G.phoneUpdate = {
   BASE: 'https://github.com/kunven67-sudo/fnf2-private/raw/main/',
   ZIPS: { 'fnf2-phone-update.zip': ['mobile', 'videosongs', 'jordus'], 'fnf2-phone-impostor.zip': ['impostor', 'impostor-w1'],
     'fnf2-phone-impostor-w2.zip': ['impostor-w2'], 'fnf2-phone-impostor-w3.zip': ['impostor-w3'], 'fnf2-phone-aura.zip': ['aura', 'gfmix'],
-    'fnf2-phone-tankvoice.zip': ['tankvoice', 'tankvoice-imp'], 'fnf2-phone-tankvoice2.zip': ['tankvoice-mods'], 'fnf2-phone-ownweeks.zip': ['ownweeks'] },
-  NEED: { mobile: 3, videosongs: 3, jordus: 6, impostor: 2, 'impostor-w1': 3, 'impostor-w2': 2, 'impostor-w3': 1, aura: 1, gfmix: 1, tankvoice: 2, 'tankvoice-imp': 2, 'tankvoice-mods': 2, ownweeks: 2 },   // (tankvoice v2 = his own chart's long notes)   // (pack -> the version the code needs: mobile v3 = + the BABY / INSANE / GOD labels, v2 = + the PRO MODE menu
+    'fnf2-phone-tankvoice.zip': ['tankvoice', 'tankvoice-imp'], 'fnf2-phone-tankvoice2.zip': ['tankvoice-mods'], 'fnf2-phone-ownweeks.zip': ['ownweeks'], 'fnf2-phone-bluematt.zip': ['bluematt'] },
+  NEED: { mobile: 3, videosongs: 3, jordus: 6, impostor: 2, 'impostor-w1': 3, 'impostor-w2': 2, 'impostor-w3': 1, aura: 1, gfmix: 1, tankvoice: 2, 'tankvoice-imp': 2, 'tankvoice-mods': 2, ownweeks: 1, bluematt: 1 },   // (tankvoice v2 = his own chart's long notes)   // (pack -> the version the code needs: mobile v3 = + the BABY / INSANE / GOD labels, v2 = + the PRO MODE menu
             // word, videosongs v2 = Into Our Lives remade (real-time video, talk on the sides), v3 = + the song video's opening shot, jordus v2 = her own player, v3 = her own animations, v5 = the shocked LOSS results, v6 = fix pass 3: her idle the same size as her moves + legs, stage lines off both girls)
   saved: {},            // (packs picked just now: the zips on GitHub always hold the newest ones)
   old(id) { return !this.saved[id] && (!G.Packs.has(id) || (G.Packs.all[id].v || 1) < this.NEED[id]); },
@@ -17227,7 +17373,7 @@ G.phoneUpdate = {
     const zips = this.zips();
     const d = this.box = document.createElement('div');
     d.style.cssText = 'position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.88);border:.5vmin solid #fff;border-radius:2vmin;padding:2.5vmin 4vmin;color:#fff;font:bold 4vmin VCR,monospace;text-align:center;max-width:92vw';
-    const msg = document.createElement('div'); msg.textContent = note || 'PHONE UPDATE: HOLLOWPOINT + MELLO weeks + CUSTOMIZE';
+    const msg = document.createElement('div'); msg.textContent = note || 'PHONE UPDATE: VS BLUE MATT + RED MATT weeks';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:3vmin;justify-content:center;margin-top:2vmin;flex-wrap:wrap';
     const btn = (txt, bg, tag) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = 'padding:2vmin 4vmin;border-radius:1.5vmin;color:#000;text-decoration:none;cursor:pointer;background:' + bg; return e; };
     const gets = zips.map((z, i) => {
