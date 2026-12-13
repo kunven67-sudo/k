@@ -3,6 +3,7 @@
 # KEYSTORE = the signing key (private, same key every build or updates won't install over the old app), pass fnf2app
 set -e
 cd "$(dirname "$0")"
+# the pictures (res/drawable-nodpi, res/mipmap-*) are made by art/make_art.py and kept private, not in this repo
 JAR="${ANDROID_JAR:-$HOME/.cache/spotter/android-30.jar}"
 if [ ! -f "$JAR" ]; then mkdir -p "$(dirname "$JAR")"; curl -sL -o "$JAR" https://raw.githubusercontent.com/Sable/android-platforms/master/android-30/android.jar; fi
 rm -rf build && mkdir -p build/gen build/cls

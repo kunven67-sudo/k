@@ -23,6 +23,7 @@ import android.webkit.WebViewClient;
 public class Main extends Activity {
     static final String HOME = "https://kunven67-sudo.github.io/k/fnf2/";
     WebView web;
+    Intro intro;
     ValueCallback<Uri[]> pickCb;
 
     @Override protected void onCreate(Bundle b) {
@@ -44,10 +45,11 @@ public class Main extends Activity {
         s.setTextZoom(100);
         s.setSupportZoom(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setUserAgentString(s.getUserAgentString() + " FNF2App/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " FNF2App/1.1");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return outside(r.getUrl()); }
             @SuppressWarnings("deprecation") @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return outside(Uri.parse(url)); }
+            @Override public void onPageFinished(WebView v, String url) { if (intro != null) intro.pageLoaded(); }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -66,7 +68,11 @@ public class Main extends Activity {
         web.setDownloadListener(new android.webkit.DownloadListener() {
             @Override public void onDownloadStart(String url, String ua, String cd, String mime, long len) { openOutside(Uri.parse(url)); }
         });
-        setContentView(web);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.addView(web);
+        if (b == null) { intro = new Intro(this); root.addView(intro); } // the opening show, only on a fresh start
+        setContentView(root);
         hideBars();
         if (b != null) web.restoreState(b); else web.loadUrl(HOME);
     }
