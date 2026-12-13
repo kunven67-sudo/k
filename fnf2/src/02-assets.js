@@ -360,7 +360,7 @@ G.Packs = {
     for (const f of list) {
       // (the game's own pictures + music, when the game file came without its fnf2-data folder: phones)
       const d = await this.readData(f);
-      if (d) { if (await this.idb('put', 'fnf2-data.' + d.n + '.js', f)) this.savedData++; continue; }
+      if (d) { if (await this.idb('put', 'fnf2-data.' + d.n + '.js', f)) { this.savedData++; (this.dataGot = this.dataGot || {})[d.n] = 1; } continue; }
       const m = await this.readMeta(f);
       if (!m || !m.id || !/^(head|body)$/.test(m.part)) continue;
       if (await this.idb('put', m.part === 'body' ? this.partName(m.id, m.n || 1) : m.id + '.head.js', f)) done.push(m);
