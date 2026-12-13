@@ -1412,7 +1412,7 @@ G.Packs = {
     for (const f of list) {
       // (the game's own pictures + music, when the game file came without its fnf2-data folder: phones)
       const d = await this.readData(f);
-      if (d) { if (await this.idb('put', 'fnf2-data.' + d.n + '.js', f)) this.savedData++; continue; }
+      if (d) { if (await this.idb('put', 'fnf2-data.' + d.n + '.js', f)) { this.savedData++; (this.dataGot = this.dataGot || {})[d.n] = 1; } continue; }
       const m = await this.readMeta(f);
       if (!m || !m.id || !/^(head|body)$/.test(m.part)) continue;
       if (await this.idb('put', m.part === 'body' ? this.partName(m.id, m.n || 1) : m.id + '.head.js', f)) done.push(m);
@@ -17665,23 +17665,28 @@ Promise.all([G.fontsReady, G.assetsReady]).then(() => {
 // downloaded just the game file). Then the zip it came in is picked once: everything is read out of it and kept
 // in the browser (G.Packs.save), and the game starts again.
 G.screens.noAssets = {
-  // the private zip on GitHub (you're logged in on your phone, so tapping this downloads it)
-  ZIP: 'https://github.com/kunven67-sudo/fnf2-private/archive/refs/heads/main.zip',
+  // the game's own files, in 2 small zips on GitHub (you're logged in on your phone, so tapping downloads them).
+  // (never the whole private folder's zip: that's every pack + the app too, way too big for a phone)
+  BASE: 'https://github.com/kunven67-sudo/fnf2-private/raw/main/',
+  ZIPS: ['fnf2-phone-data1.zip', 'fnf2-phone-data2.zip'],
   enter() {
     this.msg = null; this.busy = false;
     if (!G.dataMissing) return;
     // real page buttons (not drawn ones): a phone always lets a real link download and a real file box open
     const d = this.box = document.createElement('div');
-    d.style.cssText = 'position:fixed;left:0;right:0;bottom:6%;display:flex;gap:4vw;justify-content:center;z-index:20;font:bold 5vmin monospace';
+    d.style.cssText = 'position:fixed;left:0;right:0;bottom:6%;display:flex;gap:3vw;justify-content:center;z-index:20;font:bold 5vmin monospace';
     const btn = (txt, bg) => { const e = document.createElement(bg ? 'a' : 'label'); e.textContent = txt;
-      e.style.cssText = 'padding:3vmin 5vmin;border-radius:2vmin;color:#000;cursor:pointer;text-decoration:none;user-select:none;background:' + (bg || '#FFE45C'); return e; };
-    const get = btn('1  GET THE ZIP', '#9CF'); get.href = this.ZIP; get.target = '_blank'; get.rel = 'noopener';
-    get.onclick = () => { this.msg = 'Downloading... when it\'s done, come back here and tap PICK THE ZIP'; };
-    const pick = btn('2  PICK THE ZIP');
-    const inp = document.createElement('input'); inp.type = 'file'; inp.style.display = 'none';
-    inp.onchange = () => this.got([...(inp.files || [])]);
+      e.style.cssText = 'padding:3vmin 4vmin;border-radius:2vmin;color:#000;cursor:pointer;text-decoration:none;user-select:none;background:' + (bg || '#FFE45C'); return e; };
+    const gets = this.ZIPS.map((z, i) => {
+      const get = btn('GET PART ' + (i + 1), '#9CF'); get.href = this.BASE + z; get.target = '_blank'; get.rel = 'noopener';
+      get.onclick = () => { this.msg = 'Downloading part ' + (i + 1) + '... get both parts, then tap PICK THEM and pick both'; };
+      return get;
+    });
+    const pick = btn('PICK THEM');
+    const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.style.display = 'none';
+    inp.onchange = () => { this.got([...(inp.files || [])]); inp.value = ''; };
     pick.appendChild(inp);
-    d.append(get, pick); document.body.appendChild(d);
+    d.append(...gets, pick); document.body.appendChild(d);
   },
   leave() { if (this.box) this.box.remove(); this.box = null; },
   async got(files) {
@@ -17689,8 +17694,10 @@ G.screens.noAssets = {
     this.busy = true; this.msg = 'Taking everything out of the zip... (a minute or two, keep this open)';
     const got = await G.Packs.save(files);
     this.busy = false;
-    if (G.Packs.savedData >= (window.__FNF_DATA_N || 1)) { this.msg = 'Done! Starting the game... (' + got.length + ' mod files too)'; setTimeout(() => location.reload(), 800); }
-    else this.msg = 'That\'s not the FNF 2 zip. Tap GET THE ZIP, let it download, then PICK THE ZIP.';
+    const N = window.__FNF_DATA_N || 1, have = Object.keys(G.Packs.dataGot || {}).length;
+    if (have >= N) { this.msg = 'Done! Starting the game... (' + got.length + ' mod files too)'; setTimeout(() => location.reload(), 800); }
+    else if (have) this.msg = 'Got part ' + Object.keys(G.Packs.dataGot).join(' + ') + '. Now pick the other part too.';
+    else this.msg = 'That\'s not an FNF 2 part. Tap GET PART 1 and GET PART 2, then PICK THEM.';
   },
   // (keyboard on PC: Enter opens the file box too)
   pick() { const inp = this.box && this.box.querySelector('input'); if (inp && !this.busy) inp.click(); },
@@ -17704,9 +17711,9 @@ G.screens.noAssets = {
     }
     // (big: on a phone this is the only thing to read)
     G.vcr(ctx, 'FNF 2 needs its files one time.', G.W / 2, 170, { align: 'center', size: 48 });
-    G.vcr(ctx, '1. GET THE ZIP  (it downloads)', G.W / 2, 270, { align: 'center', size: 38, color: '#9CF' });
-    G.vcr(ctx, '2. PICK THE ZIP  (from Downloads)', G.W / 2, 330, { align: 'center', size: 38, color: '#FFE45C' });
-    G.vcr(ctx, 'don\'t unzip it, just pick it', G.W / 2, 385, { align: 'center', size: 28 });
+    G.vcr(ctx, '1. GET PART 1 + GET PART 2  (they download)', G.W / 2, 270, { align: 'center', size: 38, color: '#9CF' });
+    G.vcr(ctx, '2. PICK THEM  (pick both, from Downloads)', G.W / 2, 330, { align: 'center', size: 38, color: '#FFE45C' });
+    G.vcr(ctx, 'don\'t unzip them, just pick them', G.W / 2, 385, { align: 'center', size: 28 });
     if (this.msg) G.vcr(ctx, this.msg, G.W / 2, 460, { align: 'center', size: 26, color: '#FFFFFF' });
   },
 };
