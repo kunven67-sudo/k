@@ -45,11 +45,15 @@ public class Main extends Activity {
         s.setTextZoom(100);
         s.setSupportZoom(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setUserAgentString(s.getUserAgentString() + " FNF2App/1.1");
+        s.setUserAgentString(s.getUserAgentString() + " FNF2App/1.2");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return outside(r.getUrl()); }
             @SuppressWarnings("deprecation") @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return outside(Uri.parse(url)); }
             @Override public void onPageFinished(WebView v, String url) { if (intro != null) intro.pageLoaded(); }
+            // the game's ONE download button: its file links get the app's key here (the page never sees it)
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return files(r.getUrl(), r.getMethod());
+            }
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -75,6 +79,29 @@ public class Main extends Activity {
         setContentView(root);
         hideBars();
         if (b != null) web.restoreState(b); else web.loadUrl(HOME);
+    }
+
+    static final String FILES = "fnf2files.sizzlegames.workers.dev";
+    android.webkit.WebResourceResponse files(Uri u, String method) {
+        if (!FILES.equals(u.getHost())) return null;
+        java.util.Map<String, String> h = new java.util.HashMap<String, String>();
+        h.put("Access-Control-Allow-Origin", "*");
+        h.put("Access-Control-Expose-Headers", "Content-Length, X-Size");
+        h.put("Cache-Control", "no-store");
+        if ("OPTIONS".equals(method)) return new android.webkit.WebResourceResponse("text/plain", null, 204, "No Content", h, new java.io.ByteArrayInputStream(new byte[0]));
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u.toString()).openConnection();
+            c.setRequestProperty("X-FNF2-Key", getString(R.string.files_key));
+            c.setConnectTimeout(20000); c.setReadTimeout(60000);
+            int code = c.getResponseCode();
+            String len = c.getHeaderField("Content-Length");
+            if (len != null) { h.put("Content-Length", len); h.put("X-Size", len); }
+            java.io.InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            if (in == null) in = new java.io.ByteArrayInputStream(new byte[0]);
+            return new android.webkit.WebResourceResponse(code < 400 ? "application/zip" : "text/plain", null, code, code < 400 ? "OK" : "Error", h, in);
+        } catch (Exception e) {
+            return new android.webkit.WebResourceResponse("text/plain", null, 502, "Bad Gateway", h, new java.io.ByteArrayInputStream(("no internet: " + e).getBytes()));
+        }
     }
 
     boolean outside(Uri u) {

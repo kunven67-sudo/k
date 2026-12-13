@@ -54,7 +54,20 @@ G.screens.noAssets = {
     const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.style.display = 'none';
     inp.onchange = () => { this.got([...(inp.files || [])]); inp.value = ''; };
     pick.appendChild(inp);
-    d.append(...gets, pick); document.body.appendChild(d);
+    if (G.appGet.ok()) {
+      // the FNF 2 app: ONE button downloads the game's files + every song pack by itself, then it starts
+      const all = btn('DOWNLOAD EVERYTHING', '#9CF');
+      all.onclick = async e => {
+        e.preventDefault();
+        if (G.appGet.busy) return;
+        const data = this.ZIPS.filter((z, i) => !(G.Packs.dataGot || {})[i + 1]);
+        const ok = await G.appGet.run(data.concat(G.phoneUpdate.zips()), t => { this.msg = t; });
+        const have = Object.keys(G.Packs.dataGot || {}).length;
+        if (have >= (window.__FNF_DATA_N || 1)) { this.msg = ok ? 'Done! Starting the game...' : 'Starting the game... (the rest comes from the box on the title screen)'; setTimeout(() => location.reload(), ok ? 800 : 2500); }
+      };
+      d.append(all);
+    } else d.append(...gets, pick);
+    document.body.appendChild(d);
   },
   leave() { if (this.box) this.box.remove(); this.box = null; },
   async got(files) {
@@ -79,9 +92,14 @@ G.screens.noAssets = {
     }
     // (big: on a phone this is the only thing to read)
     G.vcr(ctx, 'FNF 2 needs its files one time.', G.W / 2, 170, { align: 'center', size: 48 });
-    G.vcr(ctx, '1. GET PART 1 + GET PART 2  (they download)', G.W / 2, 270, { align: 'center', size: 38, color: '#9CF' });
-    G.vcr(ctx, '2. PICK THEM  (pick both, from Downloads)', G.W / 2, 330, { align: 'center', size: 38, color: '#FFE45C' });
-    G.vcr(ctx, 'don\'t unzip them, just pick them', G.W / 2, 385, { align: 'center', size: 28 });
+    if (G.appGet.ok()) {
+      G.vcr(ctx, 'Tap DOWNLOAD EVERYTHING', G.W / 2, 270, { align: 'center', size: 40, color: '#9CF' });
+      G.vcr(ctx, 'about ' + G.appGet.about(this.ZIPS.concat(G.phoneUpdate.zips())) + ' megabytes: use wifi, keep the app open', G.W / 2, 330, { align: 'center', size: 30 });
+    } else {
+      G.vcr(ctx, '1. GET PART 1 + GET PART 2  (they download)', G.W / 2, 270, { align: 'center', size: 38, color: '#9CF' });
+      G.vcr(ctx, '2. PICK THEM  (pick both, from Downloads)', G.W / 2, 330, { align: 'center', size: 38, color: '#FFE45C' });
+      G.vcr(ctx, 'don\'t unzip them, just pick them', G.W / 2, 385, { align: 'center', size: 28 });
+    }
     if (this.msg) G.vcr(ctx, this.msg, G.W / 2, 460, { align: 'center', size: 26, color: '#FFFFFF' });
   },
 };

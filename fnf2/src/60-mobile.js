@@ -173,12 +173,68 @@ G.phoneUpdate = {
       else if (got.some(m => m.id in this.NEED)) { this.hide(); this.show('Got it! One more: tap GET, then PICK IT'); }
       else msg.textContent = 'That is not a phone update zip. Tap GET, then PICK IT.';
     };
-    const x = btn('LATER', '#888', 'span'); x.onclick = () => { this.closed = true; this.hide(); };
+    const x = btn('LATER', '#888', 'span'); x.onclick = () => { if (!G.appGet.busy) { this.closed = true; this.hide(); } };
     // (taps on the box don't reach the game under it)
     d.addEventListener('pointerdown', e => e.stopPropagation());
-    row.append(...gets, pick, x); d.append(msg, row); document.body.appendChild(d);
+    if (G.appGet.ok()) {
+      // the FNF 2 app: one button, it downloads every part by itself (no picking files)
+      const all = btn('DOWNLOAD ALL', '#9CF', 'span');
+      if (!note) msg.textContent = 'PHONE UPDATE: ' + zips.length + ' parts (about ' + G.appGet.about(zips) + ' megabytes, use wifi)';
+      all.onclick = async () => {
+        if (G.appGet.busy) return;
+        all.style.opacity = .5;
+        const ok = await G.appGet.run(this.zips(), t => { msg.textContent = t; });
+        all.style.opacity = 1;
+        if (ok && !this.missing()) { msg.textContent = 'Done! Starting again...'; setTimeout(() => location.reload(), 600); }
+      };
+      row.append(all, x);
+    } else row.append(...gets, pick, x);
+    d.append(msg, row); document.body.appendChild(d);
   },
   hide() { if (this.box) this.box.remove(); this.box = null; },
   tick() { if (G.screenName === 'title' && !G.trans.active) this.show(); else this.hide(); },
 };
 setInterval(() => { try { G.phoneUpdate.tick(); } catch (e) {} }, 500);
+
+// The FNF 2 phone app (1.2 and up) downloads the zips itself: the app hands these links the key, so the page just
+// fetches them (no GitHub sign-in, no file picking). Each zip is kept right after it comes in, so a cut-off download
+// only has to redo the part it was on.
+G.appGet = {
+  URL: 'https://fnf2files.sizzlegames.workers.dev/f/',
+  SIZE: { 'fnf2-phone-data1.zip': 70, 'fnf2-phone-data2.zip': 33, 'fnf2-phone-update.zip': 57, 'fnf2-phone-impostor.zip': 45, 'fnf2-phone-impostor-w2.zip': 43,
+    'fnf2-phone-impostor-w3.zip': 40, 'fnf2-phone-aura.zip': 12, 'fnf2-phone-tankvoice.zip': 76, 'fnf2-phone-tankvoice2.zip': 42, 'fnf2-phone-ownweeks.zip': 27, 'fnf2-phone-bluematt.zip': 55 },
+  busy: false,
+  ok() { const m = /FNF2App\/(\d+)\.(\d+)/.exec(navigator.userAgent || ''); return !!m && (+m[1] > 1 || +m[2] >= 2); },
+  about(zips) { return Math.max(10, Math.round(zips.reduce((t, z) => t + (this.SIZE[z] || 40), 0) / 10) * 10); },
+  async run(zips, say) {
+    if (this.busy) return false;
+    this.busy = true;
+    const mb = n => (n / 1048576).toFixed(0);
+    try {
+      for (let i = 0; i < zips.length; i++) {
+        const z = zips[i], head = 'Downloading part ' + (i + 1) + ' of ' + zips.length + ':  ';
+        say(head + 'starting...');
+        const res = await fetch(this.URL + z, { cache: 'no-store' });
+        if (!res.ok) throw new Error('download ' + z + ' ' + res.status);
+        const len = +(res.headers.get('X-Size') || res.headers.get('Content-Length') || 0);
+        const rd = res.body.getReader(), parts = []; let got = 0, last = 0;
+        for (;;) {
+          const { done, value } = await rd.read(); if (done) break;
+          parts.push(value); got += value.length;
+          const now = performance.now();
+          if (now - last > 300) { last = now; say(head + mb(got) + (len ? ' / ' + mb(len) : '') + ' megabytes'); }
+        }
+        if (len && got !== len) throw new Error('download ' + z + ' cut off');
+        say('Saving part ' + (i + 1) + ' of ' + zips.length + '... (keep the app open)');
+        const metas = await G.Packs.save([new File(parts, z, { type: 'application/zip' })]);
+        parts.length = 0;
+        for (const m of metas) if (m.part === 'head') G.phoneUpdate.saved[m.id] = true;
+      }
+      return true;
+    } catch (e) {
+      G.reportError && G.reportError(e, 'app download');
+      say('The download stopped (internet?). Tap the button again: it picks up where it was.');
+      return false;
+    } finally { this.busy = false; }
+  },
+};
