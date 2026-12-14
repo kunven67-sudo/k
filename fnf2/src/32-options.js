@@ -72,6 +72,7 @@
     ['FPS Counter', 'bool', () => S().fps, v => S().fps = v, 'Show the frames per second in the corner.'],
     ['Time Bar', 'enum', () => S().timeBar, v => S().timeBar = v, 'What the bar at the top shows during a song.', ['name', 'left', 'elapsed', 'off']],
     ['Scroll Speed', 'enum', () => S().speedType, v => S().speedType = v, 'Chart = the song\'s own speed. Mult = multiplied. Const = always the same.', ['chart', 'mult', 'const']],
+    ['Song Speed', 'num', () => S().songSpeed || 1, v => S().songSpeed = Math.round(v * 20) / 20, 'Practice fast songs slowed down (or speed them up). Under 1 = scores are not saved.', [0.5, 1.5, 0.05, 2]],
     ['Speed Value', 'num', () => S().speedValue, v => S().speedValue = v, 'Used by the Mult / Const scroll speed modes.', [0.5, 4, 0.1, 1]],
     ['Hitsound', 'num', () => S().hitsound, v => S().hitsound = v, 'Volume of a click on every note you hit.', [0, 1, 0.1, 1]],
     ['Master Volume', 'num', () => S().vol.master, v => S().vol.master = v, 'Overall game volume.', [0, 1, 0.05, 2]],

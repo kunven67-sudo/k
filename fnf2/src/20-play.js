@@ -1195,7 +1195,7 @@
       const p = this.params, s = this.song;
       const acc = this.accN ? this.accSum / this.accN : 0;
       const stats = { score: Math.round(this.score), misses: this.misses, maxCombo: this.maxCombo, tally: Object.assign({}, this.tally), acc, totalNotes: this.notes.filter(n => n.line === 1 && isReal(n)).length };
-      const cheated = this.botplay || this.practice;
+      const cheated = this.botplay || this.practice || (G.settings.songSpeed || 1) < 1;
       // V-Slice style tallies + rank (results screen, freeplay rank badges + clear %)
       const tl = this.tally, sick = (tl.killer || 0) + tl.sick;
       stats.tallies = { sick, good: tl.good, bad: tl.bad, shit: tl.shit, missed: tl.miss, maxCombo: this.maxCombo, totalNotesHit: sick + tl.good + tl.bad + tl.shit, totalNotes: stats.totalNotes };

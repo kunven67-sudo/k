@@ -11,7 +11,7 @@ G.A = {
   // data files the game makes itself (WRATH's eye): kept apart, the cache above is emptied once the mod packs are in
   made: {},
   _buf: new Map(),     // path -> Promise<AudioBuffer>
-  has(p) { return p in this.raw || G.Packs.owner.has(p); },
+  has(p) { return p in this.raw || G.Packs.owner.has(p) || (!!G.diffLabelMade && /\/(freeplay\/freeplay|difficulties\/)medium\.png$/.test(p)); },
   text(p) { const v = this.raw[p]; return typeof v === 'string' && !v.startsWith('data:') ? v : null; },
   json(p) {
     // our own characters are made on first use from a real one (15-forge.js)
@@ -47,6 +47,7 @@ G.A = {
     }
     if (img) { this.touch(img); return img; }
     if (this.raw[p]) return p.endsWith('.png') ? this._load(p) : null;
+    if (G.diffLabelMade && p.endsWith('medium.png')) { const m = G.diffLabelMade.get(p); if (m) return m; }
     // a picture in a mod pack's body that isn't loaded yet: the body loads, then it decodes (the screen waits)
     const pk = G.Packs.owner.get(p);
     return pk && p.endsWith('.png') ? this._loadPacked(p, pk) : null;

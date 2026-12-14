@@ -903,6 +903,7 @@
         const top = ratings.hard || ratings.normal || ratings.easy || 5;
         if ('baby' in ratings) ratings.baby = Math.max(1, (ratings.easy || top) - 2);
         if ('insane' in ratings) ratings.insane = top + 3;
+        if ('medium' in ratings) ratings.medium = Math.max(1, Math.round(((ratings.normal || top - 2) + (ratings.hard || top)) / 2));
         if ('god' in ratings) ratings.god = top + 6;
         const dm = G.Songs.meta(sid, diffs[0].variation) || m;
         const ch = dm.playData.characters || {};
