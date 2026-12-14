@@ -219,7 +219,7 @@ G.Songs = {
     }
     if (gen === 'medium') {
       // HARD with its fastest runs thinned: in a run of notes closer than an 8th apart every
-      // 3rd one goes, and big chords lose a note. Holds + special notes always stay.
+      // 2nd one goes (on the beat too), and big chords lose a note. Holds + special notes always stay.
       const out = []; let last = -1e9, run = 0;
       const at0 = {}; for (const n of me) (at0[Math.round(n.t)] = at0[Math.round(n.t)] || []).push(n);
       for (const n of me) {
@@ -229,7 +229,7 @@ G.Songs = {
         if (Math.abs(n.t - last) < 2) { out.push(n); continue; }      // (the 2nd note of a chord)
         const fast = n.t - last < step(n.t) * 2 - 2;
         run = fast ? run + 1 : 0;
-        if (fast && run % 3 === 1 && !onBeat(n.t)) continue;
+        if (fast && run % 2 === 1) continue;
         out.push(n); last = n.t;
       }
       return other.concat(out);
@@ -330,7 +330,7 @@ G.Songs = {
     if (coverPlayer === 'tankman' && !swap) raw = this.ownChart(raw, tc, gen === 'baby' ? 8 : { easy: 4, normal: 2 }[src] || 1);      // (Tankman's own part, his voice follows it)
     if (gen) raw = this.genNotes(raw, gen, tc, !!swap, id);
     const notes = raw.map(n => ({ t: n.t, d: swap ? (n.d + 4) % 8 : n.d, l: n.l || 0, k: n.k || '' })).sort((a, b) => a.t - b.t);
-    const speed = ((c.scrollSpeed && (c.scrollSpeed[src] != null ? c.scrollSpeed[src] : c.scrollSpeed.default)) || 1) * (gen === 'baby' ? 0.85 : gen === 'medium' ? 0.95 : gen === 'insane' ? 1.12 : gen === 'god' ? 1.25 : 1);
+    const speed = ((c.scrollSpeed && (c.scrollSpeed[src] != null ? c.scrollSpeed[src] : c.scrollSpeed.default)) || 1) * (gen === 'baby' ? 0.85 : gen === 'medium' ? 0.88 : gen === 'insane' ? 1.12 : gen === 'god' ? 1.25 : 1);
     const pd = m.playData;
     let events = (c.events || []).slice().sort((a, b) => a.t - b.t);
     let chars = { player: pd.characters.player || 'bf', gf: pd.characters.girlfriend != null ? pd.characters.girlfriend : 'gf', opponent: pd.characters.opponent || 'dad' };   // ('' = no GF)
