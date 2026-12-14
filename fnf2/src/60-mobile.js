@@ -157,7 +157,7 @@ G.phoneUpdate = {
     const zips = this.zips();
     const d = this.box = document.createElement('div');
     d.style.cssText = 'position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.88);border:.5vmin solid #fff;border-radius:2vmin;padding:2.5vmin 4vmin;color:#fff;font:bold 4vmin VCR,monospace;text-align:center;max-width:92vw';
-    const msg = document.createElement('div'); msg.textContent = note || (G.isTouchDevice ? 'PHONE UPDATE: VS BLUE MATT + RED MATT weeks' : 'MISSING MODS');
+    const msg = document.createElement('div'); msg.textContent = note || 'UPDATE: ' + zips.length + ' parts of mods are missing';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:3vmin;justify-content:center;margin-top:2vmin;flex-wrap:wrap';
     const btn = (txt, bg, tag) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = 'padding:2vmin 4vmin;border-radius:1.5vmin;color:#000;text-decoration:none;cursor:pointer;background:' + bg; return e; };
     const gets = zips.map((z, i) => {
@@ -182,7 +182,7 @@ G.phoneUpdate = {
     if (G.appGet.ok()) {
       // the FNF 2 app: one button, it downloads every part by itself (no picking files)
       const all = btn('DOWNLOAD ALL', '#9CF', 'span');
-      if (!note) msg.textContent = 'PHONE UPDATE: ' + zips.length + ' parts (about ' + G.appGet.about(zips) + ' megabytes, use wifi)';
+      if (!note) msg.textContent = 'MISSING MODS: ' + zips.length + ' parts (about ' + G.appGet.about(zips) + ' megabytes' + (G.phone ? ', use wifi' : '') + ')';
       all.onclick = async () => {
         if (G.appGet.busy) return;
         all.style.opacity = .5;
