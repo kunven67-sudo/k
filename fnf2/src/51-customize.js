@@ -249,10 +249,11 @@
     change(d) { const r = this.rows[this.sel]; if (r.ch) { r.ch(d); G.saveSettings(); G.sfx('scroll', { vol: 0.5 }); } else if (r.type && d === 0) { r.type(); G.saveSettings(); G.sfx('confirm', { vol: 0.5 }); } },
     use() { const r = this.rows[this.sel]; if (r.type) { r.type(); G.saveSettings(); G.sfx('confirm', { vol: 0.5 }); } else this.change(1); },
     back() { G.sfx('cancel', { vol: 0.7 }); G.saveSettings(); G.setScreen('mainMenu', {}); },
-    onAction(a, down, repeat) {
+    onAction(a, down, repeat, e) {
       if (G._askEl) return true;
       const m = /^note(\d)$/.exec(a);
-      if (m) { if (down && !repeat) this.hit(+m[1]); return true; }
+      // (the arrow keys are note keys too: in this menu they move + change rows, only the other note keys test)
+      if (m) { if (e && /^Arrow/.test(e.code || '')) return; if (down && !repeat) this.hit(+m[1]); return true; }
       if (!down) return;
       if (a === 'ui_up') this.move(-1); else if (a === 'ui_down') this.move(1);
       else if (a === 'ui_left') this.change(-1); else if (a === 'ui_right') this.change(1);
@@ -261,7 +262,7 @@
       return true;
     },
     mobileBack() { this.back(); },
-    onWheel(d) { this.follow = false; this.scroll = G.clamp(this.scroll + d * this.RH() * 1.5, 0, this.maxScroll()); },
+    onWheel(d, e) { this.follow = false; const px = e && e.deltaY ? e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 600 : 1) : d * this.RH() * 3; this.scroll = G.clamp(this.scroll + px, 0, this.maxScroll()); },
     rowAt(y) { const i = Math.floor((y - this.TOP + this.scroll) / this.RH()); return i >= 0 && i < this.rows.length ? i : -1; },
     // the < and > buttons of the picked row (touch): [x from, x to] each
     arrows() { const P = this.PW(); return { l: [P - 400, P - 330], r: [P - 80, P] }; },
@@ -283,8 +284,10 @@
       const i = this.rowAt(y); if (i < 0 || this.rows[i].head) return;
       const r = this.rows[i], A = this.arrows(), big = this.big();
       const onL = big && x >= A.l[0] && x <= A.l[1], onR = big && x >= A.r[0];
-      if (i !== this.sel) { this.sel = i; G.sfx('scroll', { vol: 0.4 }); if (!(r.ch && (onL || onR))) return; }   // first tap picks the row (or straight away on < >)
-      if (r.ch) { if (big) { if (onL) this.change(-1); else if (onR || !r.type) this.change(1); else this.use(); } else this.change(x < 380 ? -1 : 1); }
+      // a mouse: one click picks the row AND changes it (left half of the value = back, right half = next);
+      // a finger: the first tap picks the row (or straight away on < >)
+      if (i !== this.sel) { this.sel = i; G.sfx('scroll', { vol: 0.4 }); if (big && !(r.ch && (onL || onR))) return; if (!big && x < P - 420) return; }
+      if (r.ch) { if (big) { if (onL) this.change(-1); else if (onR || !r.type) this.change(1); else this.use(); } else this.change(x < P - 210 ? -1 : 1); }
       else if (r.type) this.use();
     },
     // the test area: arrows fall to four strums; press your note keys (or tap the lanes)
@@ -345,7 +348,7 @@
       ctx.restore();
       // scroll bar
       const ms = this.maxScroll(); if (ms > 0) { const h = G.H - 136, bh = Math.max(40, h * h / (h + ms)); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(P - 8, 96 + (h - bh) * (this.scroll / ms), 5, bh); }
-      G.vcr(ctx, big ? 'Tap a row. < > change it. Swipe to scroll. Tap the arrows to test.' : 'UP/DOWN pick  LEFT/RIGHT change  ENTER type/reset  your note keys = test', 30, G.H - 32, { size: big ? 20 : 16, color: '#ccc' });
+      G.vcr(ctx, big ? 'Tap a row. < > change it. Swipe to scroll. Tap the arrows to test.' : 'Arrows / wheel / click: pick + change  ENTER type  D F J K = test', 30, G.H - 32, { size: big ? 20 : 16, color: '#ccc' });
       this.drawTest(ctx);
     },
     drawTest(ctx) {

@@ -179,7 +179,8 @@ if (!G.settings.offFix1) {
 if (G.settings.offsetBase == null) G.settings.offsetBase = G.settings.offset || 0;
 // set the offset by hand (it becomes the new home Auto Offset stays near)
 G.setOffset = function (v, lo, hi) { G.settings.offset = G.settings.offsetBase = G.clamp(Math.round(v), lo == null ? -500 : lo, hi == null ? 500 : hi); G.saveSettings(); };
-G.isTouchDevice = G.phone || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+// (a PC with a mouse is never a phone, even when it also has a touch screen or an app window says 'coarse')
+G.isTouchDevice = G.phone || (!!window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches && !matchMedia('(hover: hover)').matches);
 G.gpu = (function () {
   try {
     const c = document.createElement('canvas'), gl = c.getContext('webgl') || c.getContext('experimental-webgl');
