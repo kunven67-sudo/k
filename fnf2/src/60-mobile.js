@@ -142,19 +142,22 @@ G.phoneUpdate = {
   BASE: 'https://github.com/kunven67-sudo/fnf2-private/raw/main/',
   ZIPS: { 'fnf2-phone-update.zip': ['mobile', 'videosongs', 'jordus'], 'fnf2-phone-impostor.zip': ['impostor', 'impostor-w1'],
     'fnf2-phone-impostor-w2.zip': ['impostor-w2'], 'fnf2-phone-impostor-w3.zip': ['impostor-w3'], 'fnf2-phone-aura.zip': ['aura', 'gfmix'],
-    'fnf2-phone-tankvoice.zip': ['tankvoice', 'tankvoice-imp'], 'fnf2-phone-tankvoice2.zip': ['tankvoice-mods'], 'fnf2-phone-ownweeks.zip': ['ownweeks'], 'fnf2-phone-bluematt.zip': ['bluematt'] },
-  NEED: { mobile: 3, videosongs: 3, jordus: 6, impostor: 2, 'impostor-w1': 3, 'impostor-w2': 2, 'impostor-w3': 1, aura: 1, gfmix: 1, tankvoice: 2, 'tankvoice-imp': 2, 'tankvoice-mods': 2, ownweeks: 1, bluematt: 1 },   // (tankvoice v2 = his own chart's long notes)   // (pack -> the version the code needs: mobile v3 = + the BABY / INSANE / GOD labels, v2 = + the PRO MODE menu
+    'fnf2-phone-tankvoice.zip': ['tankvoice', 'tankvoice-imp'], 'fnf2-phone-tankvoice2.zip': ['tankvoice-mods'], 'fnf2-phone-ownweeks.zip': ['ownweeks'], 'fnf2-phone-bluematt.zip': ['bluematt'],
+    // (the older mods, that used to come only in the whole first-time zip; made by hand, not by deploy.sh)
+    'fnf2-phone-mods1.zip': ['darnell', 'garcello', 'nene', 'nenemix'], 'fnf2-phone-mods2.zip': ['sky', 'tabi'], 'fnf2-phone-mods3.zip': ['tankman', 'tricky'],
+    'fnf2-phone-mods4.zip': ['tricky', 'whitty'], 'fnf2-phone-mods5.zip': ['whitty'] },
+  NEED: { mobile: 3, videosongs: 3, jordus: 6, impostor: 2, 'impostor-w1': 3, 'impostor-w2': 2, 'impostor-w3': 1, aura: 1, gfmix: 1, tankvoice: 2, 'tankvoice-imp': 2, 'tankvoice-mods': 2, ownweeks: 1, bluematt: 1, darnell: 1, garcello: 1, nene: 1, nenemix: 1, sky: 1, tabi: 1, tankman: 1, tricky: 1, whitty: 1 },   // (tankvoice v2 = his own chart's long notes)   // (pack -> the version the code needs: mobile v3 = + the BABY / INSANE / GOD labels, v2 = + the PRO MODE menu
             // word, videosongs v2 = Into Our Lives remade (real-time video, talk on the sides), v3 = + the song video's opening shot, jordus v2 = her own player, v3 = her own animations, v5 = the shocked LOSS results, v6 = fix pass 3: her idle the same size as her moves + legs, stage lines off both girls)
   saved: {},            // (packs picked just now: the zips on GitHub always hold the newest ones)
   old(id) { return !this.saved[id] && (!G.Packs.has(id) || (G.Packs.all[id].v || 1) < this.NEED[id]); },
-  missing() { return G.isTouchDevice && G.HAS_FNF && !G.dataMissing && Object.keys(this.NEED).some(id => this.old(id)); },
+  missing() { return (G.isTouchDevice || G.appGet.ok()) && G.HAS_FNF && !G.dataMissing && Object.keys(this.NEED).some(id => this.old(id)); },
   zips() { return Object.keys(this.ZIPS).filter(z => this.ZIPS[z].some(id => id in this.NEED && this.old(id))); },
   show(note) {
     if (this.box || this.closed || !this.missing()) return;
     const zips = this.zips();
     const d = this.box = document.createElement('div');
     d.style.cssText = 'position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.88);border:.5vmin solid #fff;border-radius:2vmin;padding:2.5vmin 4vmin;color:#fff;font:bold 4vmin VCR,monospace;text-align:center;max-width:92vw';
-    const msg = document.createElement('div'); msg.textContent = note || 'PHONE UPDATE: VS BLUE MATT + RED MATT weeks';
+    const msg = document.createElement('div'); msg.textContent = note || (G.isTouchDevice ? 'PHONE UPDATE: VS BLUE MATT + RED MATT weeks' : 'MISSING MODS');
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:3vmin;justify-content:center;margin-top:2vmin;flex-wrap:wrap';
     const btn = (txt, bg, tag) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = 'padding:2vmin 4vmin;border-radius:1.5vmin;color:#000;text-decoration:none;cursor:pointer;background:' + bg; return e; };
     const gets = zips.map((z, i) => {
@@ -202,9 +205,10 @@ setInterval(() => { try { G.phoneUpdate.tick(); } catch (e) {} }, 500);
 G.appGet = {
   URL: 'https://fnf2files.sizzlegames.workers.dev/f/',
   SIZE: { 'fnf2-phone-data1.zip': 70, 'fnf2-phone-data2.zip': 33, 'fnf2-phone-update.zip': 57, 'fnf2-phone-impostor.zip': 45, 'fnf2-phone-impostor-w2.zip': 43,
-    'fnf2-phone-impostor-w3.zip': 40, 'fnf2-phone-aura.zip': 12, 'fnf2-phone-tankvoice.zip': 76, 'fnf2-phone-tankvoice2.zip': 42, 'fnf2-phone-ownweeks.zip': 27, 'fnf2-phone-bluematt.zip': 55 },
+    'fnf2-phone-impostor-w3.zip': 40, 'fnf2-phone-aura.zip': 12, 'fnf2-phone-tankvoice.zip': 76, 'fnf2-phone-tankvoice2.zip': 42, 'fnf2-phone-ownweeks.zip': 27, 'fnf2-phone-bluematt.zip': 55,
+    'fnf2-phone-mods1.zip': 98, 'fnf2-phone-mods2.zip': 77, 'fnf2-phone-mods3.zip': 94, 'fnf2-phone-mods4.zip': 82, 'fnf2-phone-mods5.zip': 70 },
   busy: false,
-  ok() { const m = /FNF2App\/(\d+)\.(\d+)/.exec(navigator.userAgent || ''); return !!m && (+m[1] > 1 || +m[2] >= 2); },
+  ok() { if (window.FNF2_FILES_KEY) return true; const m = /FNF2App\/(\d+)\.(\d+)/.exec(navigator.userAgent || ''); return !!m && (+m[1] > 1 || +m[2] >= 2); },   // (the app, or the PC's private game file that has the key)
   about(zips) { return Math.max(10, Math.round(zips.reduce((t, z) => t + (this.SIZE[z] || 40), 0) / 10) * 10); },
   async run(zips, say) {
     if (this.busy) return false;
@@ -214,7 +218,7 @@ G.appGet = {
       for (let i = 0; i < zips.length; i++) {
         const z = zips[i], head = 'Downloading part ' + (i + 1) + ' of ' + zips.length + ':  ';
         say(head + 'starting...');
-        const res = await fetch(this.URL + z, { cache: 'no-store' });
+        const res = await fetch(this.URL + z, window.FNF2_FILES_KEY ? { cache: 'no-store', headers: { 'X-FNF2-Key': window.FNF2_FILES_KEY } } : { cache: 'no-store' });
         if (!res.ok) throw new Error('download ' + z + ' ' + res.status);
         const len = +(res.headers.get('X-Size') || res.headers.get('Content-Length') || 0);
         const rd = res.body.getReader(), parts = []; let got = 0, last = 0;
