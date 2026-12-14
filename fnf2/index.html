@@ -1063,7 +1063,7 @@ G.A = {
   // data files the game makes itself (WRATH's eye): kept apart, the cache above is emptied once the mod packs are in
   made: {},
   _buf: new Map(),     // path -> Promise<AudioBuffer>
-  has(p) { return p in this.raw || G.Packs.owner.has(p); },
+  has(p) { return p in this.raw || G.Packs.owner.has(p) || (!!G.diffLabelMade && /\/(freeplay\/freeplay|difficulties\/)medium\.png$/.test(p)); },
   text(p) { const v = this.raw[p]; return typeof v === 'string' && !v.startsWith('data:') ? v : null; },
   json(p) {
     // our own characters are made on first use from a real one (15-forge.js)
@@ -1099,6 +1099,7 @@ G.A = {
     }
     if (img) { this.touch(img); return img; }
     if (this.raw[p]) return p.endsWith('.png') ? this._load(p) : null;
+    if (G.diffLabelMade && p.endsWith('medium.png')) { const m = G.diffLabelMade.get(p); if (m) return m; }
     // a picture in a mod pack's body that isn't loaded yet: the body loads, then it decodes (the screen waits)
     const pk = G.Packs.owner.get(p);
     return pk && p.endsWith('.png') ? this._loadPacked(p, pk) : null;
@@ -2852,10 +2853,77 @@ G.DIFF_INFO = {
   // INSANE + GOD = harder than HARD
   baby: { name: 'BABY', variation: 'default', gen: 'baby' }, insane: { name: 'INSANE', variation: 'default', gen: 'insane' },
   god: { name: 'GOD', variation: 'default', gen: 'god' },
+  // MEDIUM: between NORMAL and HARD (HARD's chart with the fastest runs thinned out), for songs where that jump is big
+  medium: { name: 'MEDIUM', variation: 'default', gen: 'medium' },
+};
+// the MEDIUM label pictures (story menu + freeplay), made in the game from FNF's own EASY / NORMAL / HARD letters
+// (same cut + recolour as tools/own/diff_labels.py: M from NORMAL, E from EASY, D from HARD, I = the H's left post,
+// U = the O's bottom half with straight posts). Ready as soon as those pictures are decoded.
+G.diffLabelMade = {
+  P: { st: 'preload/images/storymenu/difficulties/', fp: 'preload/images/freeplay/freeplay' },
+  SIZE: { st: [274, 66], fp: [250, 73] },
+  made: {},
+  get(p) {
+    const kind = p === this.P.st + 'medium.png' ? 'st' : p === this.P.fp + 'medium.png' ? 'fp' : null;
+    if (!kind) return null;
+    let c = this.made[kind];
+    if (!c) { c = this.made[kind] = document.createElement('canvas'); [c.width, c.height] = this.SIZE[kind]; c.done = false; }
+    if (!c.done) this.paint(kind, c);
+    return c;
+  },
+  paint(kind, out) {
+    const src = n => G.A.image(this.P[kind] + n + '.png');
+    const E = src('easy'), N = src('normal'), H = src('hard');
+    if (![E, N, H].every(i => i && i.complete !== false && i.naturalWidth !== 0 && i.width)) return;
+    const data = img => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+    const cut = (img, x0, x1) => {
+      const d = data(img), w = d.width, h = d.height; x1 = Math.min(x1, w);
+      let a = x1, b = x0;     // (trim to the letter's own columns)
+      for (let x = x0; x < x1; x++) for (let y = 0; y < h; y++) if (d.data[(y * w + x) * 4 + 3] > 30) { a = Math.min(a, x); b = Math.max(b, x); break; }
+      const o = new ImageData(b - a + 1, h);
+      for (let y = 0; y < h; y++) for (let x = a; x <= b; x++) for (let k = 0; k < 4; k++) o.data[(y * o.width + x - a) * 4 + k] = d.data[(y * w + x) * 4 + k];
+      return o;
+    };
+    const post = Hh => {      // I: the H's left post, closed with its own left outline mirrored
+      const w = Hh.width, h = Hh.height, cols = new Array(w).fill(0);
+      for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (Hh.data[(y * w + x) * 4 + 3] > 30) cols[x]++;
+      let p = Math.round(w * 0.36), mx = 0;
+      for (let x = 0; x < Math.round(w * 0.5); x++) { if (x >= Math.round(w * 0.2) && cols[x] < mx * 0.6) { p = x; break; } mx = Math.max(mx, cols[x]); }
+      const keep = p, edge = 6, o = new ImageData(keep + edge, h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < keep; x++) for (let k = 0; k < 4; k++) o.data[(y * o.width + x) * 4 + k] = Hh.data[(y * w + x) * 4 + k];
+        for (let x = 0; x < edge; x++) for (let k = 0; k < 4; k++) o.data[(y * o.width + keep + x) * 4 + k] = Hh.data[(y * w + (edge - 1 - x)) * 4 + k];
+      }
+      return o;
+    };
+    const uOf = O => {        // U: the O's middle row copied up to the top
+      const w = O.width, h = O.height, mid = Math.floor(h / 2), o = new ImageData(w, h);
+      for (let y = 0; y < h; y++) { const sy = y < mid ? mid : y; for (let x = 0; x < w * 4; x++) o.data[y * w * 4 + x] = O.data[sy * w * 4 + x]; }
+      return o;
+    };
+    const fp = kind === 'fp';
+    const L = fp
+      ? { M: cut(N, 157, 999), E: cut(E, 0, 54), D: cut(H, 159, 210), I: post(cut(H, 0, 54)), U: uOf(cut(N, 55, 100)) }
+      : { M: cut(N, 152, 213), E: cut(E, 0, 53), D: cut(H, 158, 999), I: post(cut(H, 0, 53)), U: uOf(cut(N, 53, 100)) };
+    const rgb = [182, 242, 92];
+    const recolor = d => {
+      const v = []; for (let i = 0; i < d.data.length; i += 4) if (d.data[i + 3] > 200) v.push(Math.max(d.data[i], d.data[i + 1], d.data[i + 2]));
+      v.sort((a, b) => a - b); const ref = Math.max(1, v.length ? v[Math.floor(v.length * 0.95)] : 255);
+      for (let i = 0; i < d.data.length; i += 4) { const f = Math.min(1, Math.max(d.data[i], d.data[i + 1], d.data[i + 2]) / ref); d.data[i] = rgb[0] * f; d.data[i + 1] = rgb[1] * f; d.data[i + 2] = rgb[2] * f; }
+      return d;
+    };
+    const parts = 'MEDIUM'.split('').map(ch => recolor(new ImageData(new Uint8ClampedArray(L[ch].data), L[ch].width, L[ch].height)));
+    const hh = Math.max(...parts.map(p => p.height)), ww = parts.reduce((t, p) => t + p.width, 0) - 2 * (parts.length - 1);
+    const word = document.createElement('canvas'); word.width = ww; word.height = hh;
+    const wx = word.getContext('2d'); let x = 0;
+    for (const p of parts) { const t = document.createElement('canvas'); t.width = p.width; t.height = p.height; t.getContext('2d').putImageData(p, 0, 0); wx.drawImage(t, x, hh - p.height); x += p.width - 2; }
+    const ctx = out.getContext('2d'); ctx.clearRect(0, 0, out.width, out.height); ctx.drawImage(word, 0, 0, out.width, out.height);
+    out.done = true;
+  },
 };
 G.CHAR_SWAP = { geef: 'gf-mix' };
-G.DIFF_ORDER = ['baby', 'easy', 'normal', 'hard', 'insane', 'god', 'erect', 'nightmare', 'og'];
-G.DIFF_COLOR = { baby: '#7FD8FF', insane: '#FF8A1F', god: '#FFD23A' };
+G.DIFF_ORDER = ['baby', 'easy', 'normal', 'medium', 'hard', 'insane', 'god', 'erect', 'nightmare', 'og'];
+G.DIFF_COLOR = { medium: '#B6F25C', baby: '#7FD8FF', insane: '#FF8A1F', god: '#FFD23A' };
 
 // which playable character a song variation belongs to: the player whose ownedChars has its player character
 // (preload/data/players/*.json: 'pico-playable' -> pico, 'darnell-player' -> darnell), anything else -> bf
@@ -2919,6 +2987,7 @@ G.Songs = {
     for (const k in groups) {
       const g = groups[k][0];
       for (const nd of ['baby', 'insane', 'god']) add.push(Object.assign({}, g, { diff: nd }));
+      if (groups[k].some(d => d.diff === 'hard')) add.push(Object.assign({}, groups[k].find(d => d.diff === 'hard'), { diff: 'medium' }));
     }
     return out.concat(add).sort((a, b) => G.DIFF_ORDER.indexOf(a.diff) - G.DIFF_ORDER.indexOf(b.diff));
   },
@@ -2987,6 +3056,23 @@ G.Songs = {
       for (const n of me) {
         if (!plain(n)) { out.push(n); continue; }
         if (n.t - last < step(n.t) * 4 - 2) continue;
+        out.push(n); last = n.t;
+      }
+      return other.concat(out);
+    }
+    if (gen === 'medium') {
+      // HARD with its fastest runs thinned: in a run of notes closer than an 8th apart every
+      // 3rd one goes, and big chords lose a note. Holds + special notes always stay.
+      const out = []; let last = -1e9, run = 0;
+      const at0 = {}; for (const n of me) (at0[Math.round(n.t)] = at0[Math.round(n.t)] || []).push(n);
+      for (const n of me) {
+        if (!plain(n) || n.l > 0) { out.push(n); last = n.t; run = 0; continue; }
+        const same = at0[Math.round(n.t)];
+        if (same.length > 2 && same.indexOf(n) > 1) continue;          // (3+ note chords keep 2)
+        if (Math.abs(n.t - last) < 2) { out.push(n); continue; }      // (the 2nd note of a chord)
+        const fast = n.t - last < step(n.t) * 2 - 2;
+        run = fast ? run + 1 : 0;
+        if (fast && run % 3 === 1 && !onBeat(n.t)) continue;
         out.push(n); last = n.t;
       }
       return other.concat(out);
@@ -3082,12 +3168,12 @@ G.Songs = {
     const tc = (m.timeChanges || [{ t: 0, bpm: 100 }]).map(x => ({ t: x.t, bpm: x.bpm, b: x.b || 0 }));
     // BABY / INSANE / GOD: made from the song's own easiest / hardest chart
     const gen = (G.DIFF_INFO[diff] || {}).gen, has = d => c.notes[d] && c.notes[d].length;
-    const src = gen ? (gen === 'baby' ? ['easy', 'normal', 'hard'] : ['hard', 'normal', 'easy']).find(has) : diff;
+    const src = gen ? (gen === 'baby' ? ['easy', 'normal', 'hard'] : gen === 'medium' ? ['hard'] : ['hard', 'normal', 'easy']).find(has) : diff;
     let raw = (src && c.notes[src]) || [];
     if (coverPlayer === 'tankman' && !swap) raw = this.ownChart(raw, tc, gen === 'baby' ? 8 : { easy: 4, normal: 2 }[src] || 1);      // (Tankman's own part, his voice follows it)
     if (gen) raw = this.genNotes(raw, gen, tc, !!swap, id);
     const notes = raw.map(n => ({ t: n.t, d: swap ? (n.d + 4) % 8 : n.d, l: n.l || 0, k: n.k || '' })).sort((a, b) => a.t - b.t);
-    const speed = ((c.scrollSpeed && (c.scrollSpeed[src] != null ? c.scrollSpeed[src] : c.scrollSpeed.default)) || 1) * (gen === 'baby' ? 0.85 : gen === 'insane' ? 1.12 : gen === 'god' ? 1.25 : 1);
+    const speed = ((c.scrollSpeed && (c.scrollSpeed[src] != null ? c.scrollSpeed[src] : c.scrollSpeed.default)) || 1) * (gen === 'baby' ? 0.85 : gen === 'medium' ? 0.95 : gen === 'insane' ? 1.12 : gen === 'god' ? 1.25 : 1);
     const pd = m.playData;
     let events = (c.events || []).slice().sort((a, b) => a.t - b.t);
     let chars = { player: pd.characters.player || 'bf', gf: pd.characters.girlfriend != null ? pd.characters.girlfriend : 'gf', opponent: pd.characters.opponent || 'dad' };   // ('' = no GF)
@@ -4781,7 +4867,7 @@ G.SongConductor = class {
       const p = this.params, s = this.song;
       const acc = this.accN ? this.accSum / this.accN : 0;
       const stats = { score: Math.round(this.score), misses: this.misses, maxCombo: this.maxCombo, tally: Object.assign({}, this.tally), acc, totalNotes: this.notes.filter(n => n.line === 1 && isReal(n)).length };
-      const cheated = this.botplay || this.practice;
+      const cheated = this.botplay || this.practice || (G.settings.songSpeed || 1) < 1;
       // V-Slice style tallies + rank (results screen, freeplay rank badges + clear %)
       const tl = this.tally, sick = (tl.killer || 0) + tl.sick;
       stats.tallies = { sick, good: tl.good, bad: tl.bad, shit: tl.shit, missed: tl.miss, maxCombo: this.maxCombo, totalNotesHit: sick + tl.good + tl.bad + tl.shit, totalNotes: stats.totalNotes };
@@ -5525,6 +5611,7 @@ G.SongConductor = class {
     ['FPS Counter', 'bool', () => S().fps, v => S().fps = v, 'Show the frames per second in the corner.'],
     ['Time Bar', 'enum', () => S().timeBar, v => S().timeBar = v, 'What the bar at the top shows during a song.', ['name', 'left', 'elapsed', 'off']],
     ['Scroll Speed', 'enum', () => S().speedType, v => S().speedType = v, 'Chart = the song\'s own speed. Mult = multiplied. Const = always the same.', ['chart', 'mult', 'const']],
+    ['Song Speed', 'num', () => S().songSpeed || 1, v => S().songSpeed = Math.round(v * 20) / 20, 'Practice fast songs slowed down (or speed them up). Under 1 = scores are not saved.', [0.5, 1.5, 0.05, 2]],
     ['Speed Value', 'num', () => S().speedValue, v => S().speedValue = v, 'Used by the Mult / Const scroll speed modes.', [0.5, 4, 0.1, 1]],
     ['Hitsound', 'num', () => S().hitsound, v => S().hitsound = v, 'Volume of a click on every note you hit.', [0, 1, 0.1, 1]],
     ['Master Volume', 'num', () => S().vol.master, v => S().vol.master = v, 'Overall game volume.', [0, 1, 0.05, 2]],
@@ -14597,6 +14684,7 @@ G.screens.storyMenu = {
         const top = ratings.hard || ratings.normal || ratings.easy || 5;
         if ('baby' in ratings) ratings.baby = Math.max(1, (ratings.easy || top) - 2);
         if ('insane' in ratings) ratings.insane = top + 3;
+        if ('medium' in ratings) ratings.medium = Math.max(1, Math.round(((ratings.normal || top - 2) + (ratings.hard || top)) / 2));
         if ('god' in ratings) ratings.god = top + 6;
         const dm = G.Songs.meta(sid, diffs[0].variation) || m;
         const ch = dm.playData.characters || {};
