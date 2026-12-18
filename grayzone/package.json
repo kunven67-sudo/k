@@ -1,0 +1,13 @@
+{
+  "name": "grayzone",
+  "productName": "GRAYZONE",
+  "version": "1.1.0",
+  "description": "Stick fight for coins.",
+  "main": "electron-main.js",
+  "private": true,
+  "scripts": {
+    "sounds": "node tools/pack-sounds.js",
+    "test": "node tests/smoke.js /tmp/gz-smoke && node tests/close.js /tmp/gz-close"
+  },
+  "devDependencies": { "resedit": "2.0.3" }
+}
