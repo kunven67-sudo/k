@@ -5,7 +5,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local E = {}
 E.root = "/home/user/k/cookburgers-roblox/src/"
-E.globals = setmetatable({ Instance = r.Instance, Vector3 = r.Vector3, Vector2 = r.Vector2, CFrame = r.CFrame, Color3 = r.Color3, UDim2 = r.UDim2, UDim = r.UDim, Enum = r.Enum, NumberSequence = r.NumberSequence, NumberSequenceKeypoint = r.NumberSequenceKeypoint, ColorSequence = r.ColorSequence, ColorSequenceKeypoint = r.ColorSequenceKeypoint, NumberRange = r.NumberRange, Font = r.Font, Rect = r.Rect, BrickColor = r.BrickColor, PhysicalProperties = r.PhysicalProperties,
+E.globals = setmetatable({ Instance = r.Instance, Vector3 = r.Vector3, Vector2 = r.Vector2, CFrame = require("./cf"), Color3 = r.Color3, UDim2 = r.UDim2, UDim = r.UDim, Enum = r.Enum, NumberSequence = r.NumberSequence, NumberSequenceKeypoint = r.NumberSequenceKeypoint, ColorSequence = r.ColorSequence, ColorSequenceKeypoint = r.ColorSequenceKeypoint, NumberRange = r.NumberRange, Font = r.Font, Rect = r.Rect, BrickColor = r.BrickColor, PhysicalProperties = r.PhysicalProperties,
 	workspace = {}, typeof = function(x) local t = typeof(x); return t end }, nil)
 E.globals.Random = { new = function(seed)
 	local s = (seed or 1) % 2147483647; if s <= 0 then s = 12345 end

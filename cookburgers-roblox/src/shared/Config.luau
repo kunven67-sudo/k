@@ -18,6 +18,11 @@ return {
 	-- Extra people who can open the ADMIN panel: [RobloxUserId] = "admin" or "mod"
 	-- (whoever owns the game is always owner)
 	Staff = {},
+	-- codes people can type in MORE > CODES (one time each). mins = minutes of coins, crate = "basic", "gold" or "galaxy"
+	Codes = {
+		BURGER = { mins = 20 },
+		XMAS26 = { crate = "gold" },
+	},
 	MaxPlayers = 8,
 	SaveName = "CookBurgers_v1",
 	-- change this number and put lines in Whatsnew when you update the game

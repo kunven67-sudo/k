@@ -80,9 +80,27 @@ function B.add(o, kind, size, cf, color, opt)
 	o.offs[o.n] = p.CFrame
 	return p, o.n
 end
+-- really change the size of every part (only does work when the size changed)
+function B.scale(o, k)
+	if o.k == k or (not o.k and k == 1) then return end
+	o.k = k
+	if not o.sizes then
+		o.sizes, o.meshes = {}, {}
+		for i = 1, o.n do
+			local p = o.parts[i]
+			o.sizes[i] = p.Size
+			local m = p:FindFirstChildOfClass("SpecialMesh")
+			if m and m.MeshType == Enum.MeshType.FileMesh then o.meshes[i] = { m, m.Scale } end
+		end
+	end
+	for i = 1, o.n do
+		o.parts[i].Size = o.sizes[i] * k
+		if o.meshes[i] then o.meshes[i][1].Scale = o.meshes[i][2] * k end
+	end
+end
 local buf = {}
 function B.place(o, cf, sx, sy, scale)
-	sx, sy = sx or 1, sy or 1
+	sx, sy = (sx or 1) * (o.k or 1), (sy or 1) * (o.k or 1)
 	local plain = sx == 1 and sy == 1
 	local parts, offs = o.parts, o.offs
 	local out = table.create(o.n)
