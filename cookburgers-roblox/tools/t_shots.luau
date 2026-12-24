@@ -13,7 +13,7 @@ bi("ready"); bi("tut", "skip")
 local C, HUD, St, P = S.cl("State"), S.cl("Hud"), S.cl("Stage"), S.cl("Panels")
 local function act(...) local a1 = table.pack(...); local out; E.task.spawn(function() out = table.pack(C.act(table.unpack(a1, 1, a1.n))) end); E.run(0.1); return out and out[1] end
 local function shot(n, cam, o) E.run(0.05); snap.save(S, HUD, OUT .. n .. ".json", cam, o); print("saved", n) end
-local function win(n, id, tab) HUD.open(id, tab); E.run(0.1); shot(n); HUD.close() end
+local bgcam; local function win(n, id, tab) HUD.open(id, tab); E.run(0.4); shot(n, bgcam); HUD.close() end
 act("rules"); C.S.rulesOK = true; HUD.close(); E.run(1)
 local k = W.kitchenCF(a:GetAttribute("Kitchen")); local function kc(x, y, z, lx, ly, lz) return CFrame and nil or LOOK((k * CF(x, y, z)).Position, (k * CF(lx, ly, lz)).Position) end
 S.at(a, (k * CF(0, 3.6, 12)).Position)
@@ -30,7 +30,7 @@ act("go", "z0"); E.run(9); S.at(a, W.zonePos(0) + V3(0, 3.6, 4)); E.run(1.5); sh
 act("go", "z2"); E.run(9); S.at(a, W.zonePos(2) + V3(0, 3.6, 4)); act("swing", 0, -1); E.run(0.15); shot("beach", LOOK(W.zonePos(2) + V3(-12, 15, 30), W.zonePos(2) + V3(0, 2, -4)))
 act("go", "home"); E.run(2)
 if not phone then act("admin", "weather", "rainbow"); E.run(1) ; end
-for _, w in { { "shelf", "shelf" }, { "recipes", "recipes" }, { "upg", "shop", "UPGRADES" }, { "pots", "shop", "POTS" }, { "emotesh", "shop", "EMOTES" }, { "zones", "zones" }, { "index", "index", "COMMON" }, { "daily", "daily", "REWARDS" }, { "quests", "daily", "QUESTS" }, { "wheel", "luck", "WHEEL" }, { "machine", "luck", "BURGER MACHINE" }, { "crates", "luck", "CRATES" }, { "look", "look", "BODY" }, { "hats", "look", "HATS" }, { "players", "players" }, { "admin", "admin", "GIVE" }, { "events", "admin", "EVENTS" }, { "faces", "emotes", "FACES" }, { "bag", "bag" }, { "set", "more", "SETTINGS" }, { "top", "top", "THIS SERVER" } } do if not phone or table.find({ "shelf", "upg", "zones", "wheel", "look", "recipes", "machine" }, w[1]) then win(w[1], w[2], w[3]) end end
+bgcam = kc(5, 15, 40, 0, 4.5, 0); for _, w in { { "shelf", "shelf" }, { "recipes", "recipes" }, { "upg", "shop", "UPGRADES" }, { "pots", "shop", "POTS" }, { "emotesh", "shop", "EMOTES" }, { "zones", "zones" }, { "index", "index", "COMMON" }, { "daily", "daily", "REWARDS" }, { "quests", "daily", "QUESTS" }, { "wheel", "luck", "WHEEL" }, { "machine", "luck", "BURGER MACHINE" }, { "crates", "luck", "CRATES" }, { "look", "look", "BODY" }, { "hats", "look", "HATS" }, { "players", "players" }, { "admin", "admin", "GIVE" }, { "events", "admin", "EVENTS" }, { "faces", "emotes", "FACES" }, { "bag", "bag" }, { "set", "more", "SETTINGS" }, { "top", "top", "THIS SERVER" } } do if not phone or table.find({ "shelf", "upg", "zones", "wheel", "look", "recipes", "machine" }, w[1]) then win(w[1], w[2], w[3]) end end
 -- trade + duel
 bi("ask", 1, "trade"); E.run(0.3); shot("ask", kc(5, 15, 40, 0, 4.5, 0)); HUD.answer(true); E.run(0.3); act("offer", { C.S.shelf[2].k, C.S.shelf[3].k }, 50000); bi("offer", { S.log[b].S.S.shelf[2].k }, 1000); E.run(2.5); shot("trade"); act("tradeNo"); E.run(4)
 bi("ask", 1, "duel"); E.run(0.3); HUD.answer(true); E.run(0.3); act("duelSet", "bet", C.S.shelf[2].k); bi("duelSet", "bet", S.log[b].S.S.shelf[4].k); E.run(2.3); shot("duelset"); act("duelOk"); E.run(2.3); bi("duelOk"); E.run(1.5); local rt = a.Character.HumanoidRootPart; shot("faceoff", LOOK((rt.CFrame * CF(3, 1.6, -9)).Position, rt.Position + V3(0, 1.6, 0)))

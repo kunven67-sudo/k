@@ -92,7 +92,7 @@ local function quest(p, kind, n) local q = P[p]; local d = R.questAdd(q.S, kind,
 local function titles(p) for _, n in R.checkTitles(P[p].S) do if n ~= "Fresh Chef" then tell(p, { t = "title", n = n }) end; P[p].dirty = true end end
 
 -- ================= coming and going =================
-local function freeKitchen() local used = {}; for _, q in P do used[q.kitchen] = true end; for i = 1, W.KITCHENS do if not used[i] then return i end end return 1 end
+local function freeKitchen() local used = {}; for _, q in P do used[q.kitchen] = true end; for i = 1, W.KITCHENS do if not used[i] then return i end end return nil end
 local RANK = { owner = 3, admin = 2, mod = 1 }
 local roleCache = Store.roles()
 local function rankOf(p)
@@ -117,10 +117,12 @@ local function onChar(p, c)
 end
 local function join(p)
 	if P[p] then return end
+	if not freeKitchen() then p:Kick("All 8 kitchens here are taken. Join again to get another server!") return end
 	local S, saved = Store.load(p.UserId)
 	if not p.Parent then if saved then Store.save(p.UserId, S, true) end return end
 	passes(p, S)
-	local q = { S = S, saved = saved, kitchen = freeKitchen(), place = "home", dirty = true, rank = rankOf(p), tok = 25, tokT = os.clock(), join = os.clock(), locked = {}, warns = 0 }
+	local kit = freeKitchen(); if not kit then if saved then Store.save(p.UserId, S, true) end p:Kick("All 8 kitchens here are taken. Join again to get another server!") return end
+	local q = { S = S, saved = saved, kitchen = kit, place = "home", dirty = true, rank = rankOf(p), tok = 25, tokT = os.clock(), join = os.clock(), locked = {}, warns = 0 }
 	P[p] = q; byUid[p.UserId] = p
 	local ls = Instance.new("Folder"); ls.Name = "leaderstats"
 	for _, n in { "Coins", "Rebirths", "Duels" } do local v = Instance.new(n == "Coins" and "StringValue" or "IntValue"); v.Name = n; v.Parent = ls end

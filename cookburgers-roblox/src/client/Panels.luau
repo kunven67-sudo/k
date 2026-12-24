@@ -18,8 +18,8 @@ local function cell(parent, it, opt)
 	opt = opt or {}
 	local rr = D.RAR[D.BID[it.id].r]
 	local c = N("TextButton", parent, { Text = "", AutoButtonColor = false, Size = UO(112, 132) }); c.BackgroundTransparency = 0; c.BackgroundColor3 = K.col(rr.col):Lerp(Color3.new(1, 1, 1), 0.45); UI.round(c, 14); UI.line(c, opt.sel and 5 or 3, opt.sel and 0x2f9a2a or nil); UI.squish(c)
-	if opt.dark then local v = UI.burger(c, it.id, nil, { Size = UDim2.new(1, -8, 0, 88), Position = UO(4, 2), ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.25 }) else UI.burger(c, it.id, it.mut, { Size = UDim2.new(1, -8, 0, 88), Position = UO(4, 2) }, { layers = it.layers, stage = it.stage }) end
-	T(c, opt.txt or name(it), 14, { Position = UDim2.new(0, 4, 0, 88), Size = UDim2.new(1, -8, 0, 24), TextScaled = true })
+	if opt.dark then local v = UI.burger(c, it.id, nil, { Size = UDim2.new(1, -8, 0, 82), Position = UO(4, 2), ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.25 }) else UI.burger(c, it.id, it.mut, { Size = UDim2.new(1, -8, 0, 82), Position = UO(4, 2) }, { layers = it.layers, stage = it.stage }) end
+	T(c, opt.txt or name(it), 14, { Position = UDim2.new(0, 4, 0, 82), Size = UDim2.new(1, -8, 0, 28), TextScaled = true })
 	T(c, opt.sub or string.rep("★", it.lv or 1), 15, { Position = UDim2.new(0, 4, 0, 111), Size = UDim2.new(1, -8, 0, 18), Font = UI.BIG, col = opt.subc or 0xe08a14, TextScaled = true })
 	return c
 end
