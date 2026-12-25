@@ -174,6 +174,8 @@ G.save = (function () {
 })();
 G.saveData = () => G.store.set('fnf2.save', G.save);
 G.scoreKey = (songId, diff, player) => songId + '|' + diff + '|' + (player || 'ace');
+// ENDLESS best times: one per song + difficulty + version + the two switches (faster each loop, can die)
+G.endlessKey = (id, diff, variation, faster, die) => id + '|' + diff + '|' + (variation && variation !== 'default' ? variation : '') + '|' + (faster ? 'faster' : 'same') + '|' + (die ? 'die' : 'nodie');
 G.getScore = (songId, diff, player) => G.save.scores[G.scoreKey(songId, diff, player)] || null;
 // rec = {score, acc (0..1), misses, rank, fc}. Returns true if it was a new best.
 G.submitScore = function (songId, diff, player, rec) {
@@ -2417,7 +2419,11 @@ G.audio = (function () {
           const g = ctx.createGain(); g.gain.value = tr.vol; g.connect(tr.bus);
           if (tr.who === 'inst') g.connect(A.analyser);
           const s = mkSrc(); s.buffer = tr.buf; s.playbackRate.value = this.rate; s.connect(g);
-          if (posMs >= 0) s.start(now, posMs / 1000); else s.start(now - posMs / 1000 / this.rate, 0);
+          // ENDLESS: the audio card loops the song by itself (sample-perfect, no gap); every track loops at the
+          // instrumental's length so the voices stay locked to it. Song time keeps counting up past the end.
+          if (this.loop) { s.loop = true; s.loopStart = 0; s.loopEnd = length / 1000; }
+          const off = this.loop && posMs >= 0 ? (posMs % length) / 1000 : posMs / 1000;
+          if (posMs >= 0) s.start(now, off); else s.start(now - posMs / 1000 / this.rate, 0);
           tr.src = s; tr.gain = g;
         }
         this.paused = false; A.songPlaying = true; this._raw = null; this._out = null;
@@ -2434,12 +2440,14 @@ G.audio = (function () {
         if (t > raw + 40) t = raw + 40;                                          // never far ahead of the music
         if (this._out != null && t < this._out && this._out - t < 40) t = this._out;   // never a tiny step backwards
         this._out = t;
-        if (t >= this.length && !this.ended) this.ended = true;
+        if (t >= this.length && !this.ended && !this.loop) this.ended = true;
         return t;
       },
       pause() { if (this.paused) return; this.pos = this.time() + this.lat; this._stopNodes(); this.paused = true; },
       resume() { if (!this.paused) return; this._play(this.pos); },
       seek(ms) { if (this.paused) this.pos = ms; else this._play(ms); },
+      // (ENDLESS 'faster each loop': a new speed right where the song is, the song time carries on from there)
+      setRate(r) { if (r === this.rate) return; if (this.paused) { this.rate = r; return; } const p = this.time() + this.lat; this.rate = r; this._play(p); },
       stop() { this._stopNodes(); this.paused = true; },
       // FNF: player vocals mute on a miss, come back on the next hit
       setVolume(who, v) {
@@ -3793,6 +3801,8 @@ G.SongConductor = class {
   const P = G.screens.play = {
     enter(params) {
       this.params = params = Object.assign({ mode: 'freeplay', songs: ['tutorial'], songIndex: 0, diff: 'normal', variation: null, week: null, weekStats: null, deaths: 0 }, params);
+      // ENDLESS (Freeplay): the song loops forever. faster = a bit faster every loop, die = health can run out
+      this.endless = params.endless ? { faster: !!params.endless.faster, die: !!params.endless.die } : null;
       this.ready = false; this.failed = null; this.cutscene = null; this.blackIn = params.blackIn || 0; params.blackIn = 0;
       this.song = G.Songs.build(params.songs[params.songIndex], params.diff, params.variation, params.swap, params.cover ? G.settings.player : null);
       if (!this.song) { this.failed = 'Missing chart: ' + params.songs[params.songIndex] + ' (' + params.diff + ')'; return; }
@@ -3816,6 +3826,7 @@ G.SongConductor = class {
       G.audio.song({ inst: this.song.inst, voices: this.song.voices, rate: G.settings.songSpeed }).then(h => {
         if (G.screen !== this) return;
         this.audio = h;
+        if (this.endless) { h.loop = true; this.endless.rate0 = h.rate; }
         // every picture decoded first, then everything the song will draw gets ready (no hitch the first time
         // something shows up mid-song), then it starts
         G.A.afterLoad(() => { if (G.screen !== this || !this.stage) return; this.prepare(); this.begin(params); });
@@ -3891,7 +3902,7 @@ G.SongConductor = class {
       this.texMB = Math.round((world * squeeze * squeeze + other) / 1e6);
     },
     // the stage + characters go with the screen (their pictures can be freed while you're in the menus)
-    leave() { this.killCutFreeze(); if (this.sfx && this.sfx.leave) try { this.sfx.leave(this); } catch (e) {} if (this.audio) this.audio.stop(); this.audio = null; G.audio.music.stop(0.1); this.stage = null; this.bf = this.dad = this.gf = null; this.cutscene = null; },
+    leave() { if (this.endless) this.endlessSave(); this.killCutFreeze(); if (this.sfx && this.sfx.leave) try { this.sfx.leave(this); } catch (e) {} if (this.audio) this.audio.stop(); this.audio = null; G.audio.music.stop(0.1); this.stage = null; this.bf = this.dad = this.gf = null; this.cutscene = null; },
     // still loading (its music decoding, pictures, the mod pack): the loading screen stays up
     loadingNow() { return !this.ready; },
     // the song is running: the main loop must never hold the screen for pictures still loading
@@ -4060,6 +4071,8 @@ G.SongConductor = class {
       this.notes = s.notes.map((n, i) => ({ i, t: n.t, lane: n.d % 4, line: n.d >= 4 ? 0 : 1, len: n.l, kind: n.k, hit: false, missed: false, holdEnd: n.t + n.l, holding: false, dropped: false, done: false, holdLeft: n.l }));
       if (!this.mod) this.notes = this.notes.filter(n => n.kind !== 'fake' && n.kind !== 'eye');   // modcharts off: no tricks, just the song (a mod's own note kinds stay: they ARE its song)
       this.evIdx = 0;
+      this.loopBase = 0; this.loopN = 0; this.loopPre = false; this.endT = 0;
+      if (this.endless && this.audio && this.endless.rate0) this.audio.rate = this.endless.rate0;
       this.health = 1; this.score = 0; this.misses = 0; this.combo = 0; this.maxCombo = 0;
       this.tally = { killer: 0, sick: 0, good: 0, bad: 0, shit: 0, miss: 0, total: 0 };
       this.accSum = 0; this.accN = 0;
@@ -4119,8 +4132,9 @@ G.SongConductor = class {
       if (this.paused) { this.updatePause(dt); return; }
       if (this.vsCard && (this.vsCard.t += dt) > this.vsCard.dur) this.vsCard = null;
       const prev = this.songPos;
-      this.songPos = this.audio.time();
+      this.songPos = this.audio.time() - this.loopBase;
       if (this.songPos < prev - 50 && prev > 0) this.songPos = prev; // never jump back
+      if (this.endless) this.endlessTick(dt);
       const jpos = this.songPos - (G.settings.offset || 0);
       this.cond.update(this.songPos, st => this.onStep(st), bt => this.onBeat(bt));
       this.processEvents();
@@ -4148,9 +4162,61 @@ G.SongConductor = class {
       // icons bop back to size
       this.iconP1.scale = 1 + (this.iconP1.scale - 1) * Math.pow(0.003, dt);
       this.iconP2.scale = 1 + (this.iconP2.scale - 1) * Math.pow(0.003, dt);
+      if (this.endless && !this.endless.die) this.health = Math.max(0.0001, this.health);
       if (this.health <= 0 && !this.practice && !this.botplay) this.die();
       else if (this.practice) this.health = Math.max(0.0001, this.health);
-      if (!this.ended && this.started && this.songPos >= this.audio.length + 50) this.endSong();
+      if (!this.endless && !this.ended && this.started && this.songPos >= this.audio.length + 50) this.endSong();
+    },
+    // -------------------------------------------------- ENDLESS
+    endlessKey() { const E = this.endless; return G.endlessKey(this.params.songs[this.params.songIndex || 0], this.params.diff, this.params.variation, E.faster, E.die); },
+    endlessBest() { const B = G.save.endless || {}; return B[this.endlessKey()] || null; },
+    // your best time (seconds) + most loops for this song + difficulty + the two switches
+    endlessSave() {
+      if (!this.endless || this.botplay || this.endT < 1) return false;
+      const B = G.save.endless = G.save.endless || {}, k = this.endlessKey(), b = B[k] || { time: 0, loops: 0 };
+      let better = false;
+      if (this.endT > b.time) { b.time = Math.floor(this.endT); better = true; }
+      if (this.loopN > b.loops) b.loops = this.loopN;
+      B[k] = b; G.saveData(); return better;
+    },
+    endlessTick(dt) {
+      const L = this.audio.length; if (!(L > 1000)) return;
+      if (this.started && this.songPos >= 0) {
+        this.endT += dt;
+        if ((this._endSaveT = (this._endSaveT || 0) + dt) > 5) { this._endSaveT = 0; this.endlessSave(); }
+      }
+      // the next loop's notes come in BEFORE the wrap, so they scroll up like the rest (nothing pops in)
+      if (!this.loopPre && this.songPos > L - 6000) {
+        this.loopPre = true;
+        const add = [];
+        for (const n of this.notes) if (!n.pre && n.t < 6000) add.push(Object.assign({}, n, { t: n.t + L, holdEnd: n.holdEnd + L, hit: false, missed: false, holding: false, dropped: false, done: false, holdLeft: n.len, pre: true, src: n }));
+        this.notes = this.notes.concat(add);
+      }
+      if (this.songPos >= L) this.endlessWrap(L);
+    },
+    // the song went round: same time line again from 0, every note fresh (the ones you already hit coming in stay hit)
+    endlessWrap(L) {
+      this.loopBase += L; this.songPos -= L; this.loopN++;
+      const keep = this.notes.filter(n => n.pre);
+      for (const n of this.notes) if (!n.pre) { n.hit = false; n.missed = false; n.holding = false; n.dropped = false; n.done = false; n.holdLeft = n.len; }
+      for (const p of keep) { const n = p.src; n.hit = p.hit; n.missed = p.missed; n.holding = p.holding; n.dropped = p.dropped; n.done = p.done; n.holdLeft = p.holdLeft; }
+      this.notes = this.notes.filter(n => !n.pre);
+      this.loopPre = false; this.evIdx = 0;
+      this.cond.reset(this.songPos);
+      // the stage + the song's own tricks start over like the song just began
+      try {
+        this.hudParts = { all: 1, health: { alpha: 1, dy: 0, apple: 1 }, time: { alpha: 1, dy: 0 } };
+        if (G.ModEvents) G.ModEvents._reset(this);
+        this.snap = null; if (this.hud) this.hud.alpha = 1;
+        if (this.dadForms) { this.dadForms[0]._locked = false; if (this.dad !== this.dadForms[0]) this.swapDad(this.dadForms[0]); else this.stage.chars.dad = this.dad; }
+        if (this.sfx && this.sfx.reset) this.sfx.reset(this);
+        if (this.mod && this.mod.reset) this.mod.reset(this);
+      } catch (e) { console.warn('endless loop reset', e); }
+      if (this.endless.faster && this.endless.rate0) {
+        const r = Math.min(this.endless.rate0 * 2, this.endless.rate0 * (1 + 0.05 * this.loopN));
+        this.audio.setRate(Math.round(r * 1000) / 1000);
+      }
+      this.endlessSave();
     },
     onStep(step) {
       this.stage.onStep(step);
@@ -4784,6 +4850,7 @@ G.SongConductor = class {
     // -------------------------------------------------- game over
     die() {
       if (this.gameOver) return;
+      if (this.endless) { const nb = this.endlessSave(), b = this.endlessBest(); G.toast && G.toast('ENDLESS  ' + G.fmtTime(this.endT) + '  (' + this.loopN + (this.loopN === 1 ? ' loop' : ' loops') + ')  ' + (nb ? 'NEW BEST!' : 'BEST ' + G.fmtTime(b ? b.time : 0)), nb ? '#9CFFB0' : '#FFFFFF'); }
       this.dead = true;
       this.audio.stop();
       G.save.deaths = (G.save.deaths || 0) + 1;
@@ -5032,6 +5099,13 @@ G.SongConductor = class {
         const txt = G.settings.timeBar === 'left' ? G.fmtTime(left) : G.settings.timeBar === 'elapsed' ? G.fmtTime(Math.max(0, this.songPos / 1000)) : this.songLabel();
         G.vcr(ctx, txt, G.W / 2, ty - 6, { align: 'center', size: 22, outline: 2 });
         ctx.restore();
+      }
+      if (this.endless) {
+        // ENDLESS: how long you've been going + loops + your best (under the time bar)
+        const ty = (this.phoneArrows ? 170 : 19) + (G.settings.timeBar !== 'off' ? 24 : 0), b = this.endlessBest();
+        const best = Math.max(b ? b.time : 0, this.botplay ? 0 : Math.floor(this.endT));     // (botplay never counts)
+        const sp = this.endless.faster && this.endless.rate0 ? '  x' + (this.audio.rate / this.endless.rate0).toFixed(2) : '';
+        G.vcr(ctx, 'ENDLESS ' + G.fmtTime(this.endT) + '   LOOP ' + (this.loopN + 1) + sp + '   BEST ' + G.fmtTime(best), G.W / 2, ty, { align: 'center', size: 20, outline: 2 });
       }
       this.drawDeaths(ctx);
       for (const s of this.popups) s.draw(ctx, hud);
@@ -5560,6 +5634,12 @@ G.SongConductor = class {
     download() {
       const d = new Date(), pad = n => String(n).padStart(2, '0');
       const name = 'FNF 2 save ' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + '.' + pad(d.getMinutes()) + '.json';
+      // (the FNF 2 phone app: a WebView can't download this file by itself, the app writes it into Downloads)
+      if (window.FNF2App && window.FNF2App.saveFile) {
+        const r = String(window.FNF2App.saveFile(name, JSON.stringify(this.dump(), null, 1)));
+        if (r !== 'ok') throw new Error(r.replace(/^error: */, ''));
+        return name;
+      }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(this.dump(), null, 1)], { type: 'application/json' }));
       a.download = name; document.body.appendChild(a); a.click();
@@ -5584,6 +5664,14 @@ G.SongConductor = class {
       inp.click();
     },
   };
+  // the phone app keeps an auto backup of your save in Downloads ('FNF 2 save (auto backup).json', always the same
+  // one file): checked every 30 seconds, written only when something changed. Load it in SAVE DATA if the app's
+  // data ever gets wiped.
+  if (window.FNF2App && window.FNF2App.backup) {
+    let last = null;
+    const tick = () => { try { const d = G.SaveData.dump(); const j = JSON.stringify(d.data); if (j !== last && G.save && ((G.save.stats && G.save.stats.plays > 0) || Object.keys(G.save.scores || {}).length)) { if (String(window.FNF2App.backup(JSON.stringify(d, null, 1))) === 'ok') last = j; } } catch (e) {} };
+    setTimeout(tick, 8000); setInterval(tick, 30000);
+  }
   function drawDesat(ctx, color, sy) {
     G.setScreenT(ctx);
     ctx.fillStyle = color; ctx.fillRect(0, 0, G.W, G.H);
@@ -14993,7 +15081,11 @@ G.screens.storyMenu = {
       }
       if (this.rankMode && G.RankMode) { G.RankMode.open(this); return; }
       const s = cap.s, d = s.diffs.find(x => x.diff === this.diff) || s.diffs[0];
-      this.pending = { id: s.id, diff: d.diff, variation: d.variation, swap: !!d.swap, cover: !!d.cover };
+      // ENDLESS on: the two switches + your best time first, START plays it
+      if (G.settings.endless && !this.rankMode && !this._endGo) { this.endBox = { sel: 2, s, d, t: 0 }; G.sfx('scroll'); return; }
+      this._endGo = false;
+      const endless = G.settings.endless && !this.rankMode ? { faster: !!G.settings.endlessFaster, die: G.settings.endlessDie !== false } : null;
+      this.pending = { id: s.id, diff: d.diff, variation: d.variation, swap: !!d.swap, cover: !!d.cover, endless };
       G.save.recent = [s.id].concat((G.save.recent || []).filter(x => x !== s.id)).slice(0, 30); G.saveData();
       this.state = 'confirm'; this.confirmT = 0;
       G.sfx('confirm');
@@ -15008,7 +15100,7 @@ G.screens.storyMenu = {
           onComplete: () => {
             if (this.went) return; this.went = true;
             G.audio.music.stop(0);
-            G.setScreen('play', { mode: 'freeplay', songs: [this.pending.id], songIndex: 0, diff: this.pending.diff, variation: this.pending.variation, swap: this.pending.swap, cover: this.pending.cover, week: null, deaths: 0 , pro: this.proMode}, { instant: true });
+            G.setScreen('play', { mode: 'freeplay', songs: [this.pending.id], songIndex: 0, diff: this.pending.diff, variation: this.pending.variation, swap: this.pending.swap, cover: this.pending.cover, week: null, deaths: 0 , pro: this.proMode, endless: this.pending.endless }, { instant: true });
           },
         });
       });
@@ -15076,6 +15168,7 @@ G.screens.storyMenu = {
     pressArrow(i) { const a = this.selArrows[i]; a.pressT = 2 / 24; },
     onAction(a, down, repeat) {
       if (this.editor) return this.editor.onAction(a, down, repeat);
+      if (this.endBox) { if (down && !repeat) this.endBoxAction(a); return; }
       if (!down) { if (a === 'ui_up' || a === 'ui_down') { this.spam.on = false; this.spam.t = 0; } return; }
       if (this.state !== 'idle') return;
       if (a === 'ui_up' || a === 'ui_down') { if (repeat) return; this.changeSelection(a === 'ui_up' ? -1 : 1); this.spam.t = 0; this.spam.on = false; this.spam.dir = a === 'ui_up' ? -1 : 1; }
@@ -15089,6 +15182,8 @@ G.screens.storyMenu = {
     onKey(code, down, repeat, e) {
       if (this.editor) return this.editor.onKey(code, down, repeat);
       if (!down || repeat || this.state !== 'idle') return false;
+      if (this.endBox) return false;     // (the arrows / enter / back go to the box as actions)
+      if (code === 'KeyN' && !this.rankMode) { this.toggleEndless(); return true; }
       if (code === 'KeyF') { this.toggleFav(); return true; }
       if (this.proMode && code === 'KeyX') { G.toggleProHits(); return true; }      // PRO MODE: ALL SICK <-> GOOD + SICK
       if (code === 'KeyM') { this.changeGroup(G.input.isDown('shift') ? -1 : 1); return true; }
@@ -15102,7 +15197,70 @@ G.screens.storyMenu = {
       if (code === 'End') { this.changeSelection(this.caps.length - 1 - this.sel); return true; }
       return false;
     },
-    onWheel(dir) { if (this.editor) { this.editor.onWheel(dir); return; } if (this.state === 'idle') this.changeSelection(dir); },
+    onWheel(dir) { if (this.editor) { this.editor.onWheel(dir); return; } if (this.endBox) return; if (this.state === 'idle') this.changeSelection(dir); },
+    // ------------------------------------------------------------ ENDLESS (the song loops forever, timer + best time)
+    toggleEndless() {
+      G.settings.endless = !G.settings.endless; G.saveSettings();
+      G.sfx(G.settings.endless ? 'confirm' : 'cancel', { vol: 0.6 });
+    },
+    endBtnRect() { const w = G.touchMode ? 300 : 340, h = 46; return { x: W - 12 - w, y: G.H - 12 - h, w, h }; },
+    // the box's rows: 0 = speed, 1 = dying, 2 = START, 3 = BACK
+    endBoxRows() { const bw = 640, bh = 330, bx = (W - bw) / 2, by = (G.H - bh) / 2; return { bx, by, bw, bh, rows: [by + 112, by + 168], start: { x: bx + 70, y: by + 250, w: 230, h: 54 }, back: { x: bx + bw - 300, y: by + 250, w: 230, h: 54 } }; },
+    endBoxAction(a) {
+      const B = this.endBox;
+      if (a === 'back') { this.endBox = null; G.sfx('cancel'); return; }
+      if (a === 'ui_up') { B.sel = B.sel >= 2 ? 1 : (B.sel + 3) % 4; G.sfx('scroll'); return; }
+      if (a === 'ui_down') { B.sel = B.sel >= 2 ? 0 : B.sel + 1; G.sfx('scroll'); return; }
+      if ((a === 'ui_left' || a === 'ui_right') && B.sel >= 2) { B.sel = B.sel === 2 ? 3 : 2; G.sfx('scroll'); return; }
+      if (a === 'ui_left' || a === 'ui_right' || a === 'accept') {
+        if (B.sel === 0) { G.settings.endlessFaster = !G.settings.endlessFaster; G.saveSettings(); G.sfx('scroll'); }
+        else if (B.sel === 1) { G.settings.endlessDie = G.settings.endlessDie === false; G.saveSettings(); G.sfx('scroll'); }
+        else if (B.sel === 2 && a === 'accept') { this.endBox = null; this._endGo = true; this.confirm(); }
+        else if (B.sel === 3 && a === 'accept') { this.endBox = null; G.sfx('cancel'); }
+      }
+    },
+    endBoxPointer(x, y) {
+      const R = this.endBoxRows(), B = this.endBox, inR = (r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      if (inR(R.start)) { B.sel = 2; this.endBoxAction('accept'); return; }
+      if (inR(R.back)) { B.sel = 3; this.endBoxAction('accept'); return; }
+      for (let i = 0; i < 2; i++) if (x > R.bx && x < R.bx + R.bw && Math.abs(y - R.rows[i]) < 26) { B.sel = i; this.endBoxAction('accept'); return; }
+      if (x < R.bx || x > R.bx + R.bw || y < R.by || y > R.by + R.bh) this.endBoxAction('back');
+    },
+    drawEndless(ctx) {
+      G.setScreenT(ctx);
+      const on = !!G.settings.endless;
+      if (!this.rankMode) {
+        const r = this.endBtnRect();
+        ctx.fillStyle = on ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.7)'; ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.strokeStyle = on ? '#FFD800' : '#FFFFFF'; ctx.lineWidth = 3; ctx.strokeRect(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3);
+        G.vcr(ctx, (G.touchMode ? '' : '[N] ') + 'ENDLESS: ' + (on ? 'ON' : 'OFF'), r.x + r.w / 2, r.y + r.h / 2, { align: 'center', baseline: 'middle', size: 28, color: on ? '#FFD800' : '#FFFFFF' });
+      }
+      const B = this.endBox; if (!B) return;
+      B.t += 1 / 60;
+      const R = this.endBoxRows(), k = Math.min(1, B.t * 6);
+      ctx.fillStyle = 'rgba(0,0,0,' + (0.55 * k) + ')'; ctx.fillRect(0, 0, W, G.H);
+      ctx.save(); ctx.globalAlpha = k;
+      ctx.fillStyle = '#000'; ctx.fillRect(R.bx, R.by, R.bw, R.bh);
+      ctx.strokeStyle = '#FFD800'; ctx.lineWidth = 4; ctx.strokeRect(R.bx + 2, R.by + 2, R.bw - 4, R.bh - 4);
+      const cx = R.bx + R.bw / 2, faster = !!G.settings.endlessFaster, die = G.settings.endlessDie !== false;
+      G.vcr(ctx, 'ENDLESS', cx, R.by + 34, { align: 'center', baseline: 'middle', size: 44, color: '#FFD800' });
+      G.vcr(ctx, (B.s.name || B.s.id) + '  (' + String(B.d.diff).toUpperCase() + ')', cx, R.by + 72, { align: 'center', baseline: 'middle', size: 24, maxWidth: R.bw - 40 });
+      const row = (i, label, val) => {
+        const sel = B.sel === i, y = R.rows[i];
+        G.vcr(ctx, (sel ? '> ' : '  ') + label, R.bx + 40, y, { baseline: 'middle', size: 28, color: sel ? '#FFFFFF' : '#9A9A9A' });
+        G.vcr(ctx, '< ' + val + ' >', R.bx + R.bw - 40, y, { align: 'right', baseline: 'middle', size: 28, color: sel ? '#FFD800' : '#CFCFCF' });
+      };
+      row(0, 'SPEED', faster ? 'FASTER EACH LOOP' : 'SAME EVERY LOOP');
+      row(1, 'DYING', die ? 'ON' : 'OFF');
+      const best = (G.save.endless || {})[G.endlessKey(B.s.id, B.d.diff, B.d.variation, faster, die)];
+      G.vcr(ctx, best ? 'BEST TIME ' + G.fmtTime(best.time) + '   (' + best.loops + (best.loops === 1 ? ' LOOP)' : ' LOOPS)') : 'BEST TIME --:--', cx, R.by + 212, { align: 'center', baseline: 'middle', size: 24, color: '#9CFFB0' });
+      const btn = (r, label, sel) => {
+        ctx.fillStyle = sel ? '#FFD800' : '#222'; ctx.fillRect(r.x, r.y, r.w, r.h);
+        G.vcr(ctx, label, r.x + r.w / 2, r.y + r.h / 2, { align: 'center', baseline: 'middle', size: 30, color: sel ? '#000' : '#FFF', outline: sel ? 0 : 2 });
+      };
+      btn(R.start, 'START', B.sel === 2); btn(R.back, 'BACK', B.sel === 3);
+      ctx.restore();
+    },
     // ------------------------------------------------------------ touch (FreeplayState's FEATURE_TOUCH_CONTROLS parts)
     // One finger at a time, like TouchUtil.touch. Drag the list (60 px = one song), flick it and it keeps going,
     // tap a song to pick it / tap the picked one to play it, swipe the picked one left or right (or drag the
@@ -15111,6 +15269,8 @@ G.screens.storyMenu = {
     onPointer(type, x, y, id) {
       if (this.editor) { this.editor.onPointer(type, x - G.CUT / 2, y); return; }     // (the edit box sits in the middle of a wide screen)
       const now = performance.now();
+      if (this.endBox) { if (type === 'down') this.endBoxPointer(x, y); return; }
+      if (type === 'down' && this.state === 'idle' && !this.rankMode) { const r = this.endBtnRect(); if (x >= r.x && x <= r.x + r.w && y >= r.y - 10 && y <= r.y + r.h + 10) { this.toggleEndless(); return; } }
       if (type === 'down') {
         if ((this.tp && G.input.pointers[this.tp.id]) || this.state !== 'idle') return;
         const cap = this.caps[this.sel];
@@ -15485,7 +15645,7 @@ G.screens.storyMenu = {
       at('top');
       ctx.fillStyle = '#000'; ctx.fillRect(0, this.overhangY, W, 164);
       if (this.textsVis) {
-        const fpImg = textImg(this.rankMode ? 'RANK MODE' : this.proMode ? 'PRO MODE' : 'FREEPLAY', G.FONT.vcr, 48, '#FFFFFF', this.stroke ? { stroke: 2 } : null);
+        const fpImg = textImg(this.rankMode ? 'RANK MODE' : (G.settings.endless ? 'ENDLESS' : '') + (this.proMode ? (G.settings.endless ? ' PRO' : 'PRO MODE') : G.settings.endless ? '' : 'FREEPLAY'), G.FONT.vcr, 48, '#FFFFFF', this.stroke ? { stroke: 2 } : null);
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, fpImg._tw + 16, fpImg.height + 16 - fpImg._pad * 2);
         ctx.drawImage(fpImg, 8 - fpImg._pad, 8 - fpImg._pad);
         const ost = textImg(this.group().label, G.FONT.vcr, 48, '#FFFFFF', { stroke: 2 });
@@ -15503,6 +15663,7 @@ G.screens.storyMenu = {
       if (C.grad != null && C.grad < 720) { const tg = IMG('freeplay/transitionGradient'); if (tg) ctx.drawImage(tg, 0, C.grad, W, tg.height); }
       if (R) { if (R.pending) { G.screenZoom = 1; G.setScreenT(ctx); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); } else this.drawRankCam(ctx); }
       G.screenZoom = 1; G.screenOff.x = G.screenOff.y = 0;
+      if (!R && !this.editor && (this.endBox || ['idle', 'confirm', 'busy'].includes(this.state))) this.drawEndless(ctx);
       if (this.editor) { G.setScreenT(ctx); ctx.translate(G.CUT / 2, 0); this.editor.draw(ctx); }
     },
     drawDiffSprite(ctx, d) {
