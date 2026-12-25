@@ -5656,8 +5656,10 @@ G.SongConductor = class {
           if (!o || o.game !== 'FNF 2' || !o.data || typeof o.data !== 'object') { done(false, 'that is not an FNF 2 save file'); return; }
           const keys = Object.keys(o.data).filter(k => k.startsWith('fnf2.') && typeof o.data[k] === 'string');
           if (!keys.length) { done(false, 'that save file is empty'); return; }
-          for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('fnf2.') && !(k in o.data)) localStorage.removeItem(k); }
-          for (const k of keys) localStorage.setItem(k, o.data[k]);
+          // (which mods are on stays THIS phone's / PC's: the mods saved on another device aren't the ones here)
+          const KEEP = { 'fnf2.packs': 1 };
+          for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('fnf2.') && !KEEP[k] && !(k in o.data)) localStorage.removeItem(k); }
+          for (const k of keys) if (!KEEP[k]) localStorage.setItem(k, o.data[k]);
           done(true, o.made);
         }, () => done(false, 'could not read the file'));
       };
@@ -17623,7 +17625,27 @@ G.phoneUpdate = {
   NEED: { mobile: 3, videosongs: 3, jordus: 6, impostor: 2, 'impostor-w1': 3, 'impostor-w2': 2, 'impostor-w3': 1, aura: 1, gfmix: 1, tankvoice: 2, 'tankvoice-imp': 2, 'tankvoice-mods': 2, ownweeks: 1, bluematt: 1, darnell: 1, garcello: 1, nene: 1, nenemix: 1, sky: 1, tabi: 1, tankman: 1, tricky: 1, whitty: 1 },   // (tankvoice v2 = his own chart's long notes)   // (pack -> the version the code needs: mobile v3 = + the BABY / INSANE / GOD labels, v2 = + the PRO MODE menu
             // word, videosongs v2 = Into Our Lives remade (real-time video, talk on the sides), v3 = + the song video's opening shot, jordus v2 = her own player, v3 = her own animations, v5 = the shocked LOSS results, v6 = fix pass 3: her idle the same size as her moves + legs, stage lines off both girls)
   saved: {},            // (packs picked just now: the zips on GitHub always hold the newest ones)
-  old(id) { return !this.saved[id] && (!G.Packs.has(id) || (G.Packs.all[id].v || 1) < this.NEED[id]); },
+  old(id) { return !this.saved[id] && !this.offOnly(id) && (!G.Packs.has(id) || (G.Packs.all[id].v || 1) < this.NEED[id]); },
+  // saved on this phone (whole, new enough), just switched off (Options > Mods, or a loaded save file): NOT missing
+  offOnly(id) { const p = G.Packs.all[id]; return !!p && p.src === 'saved' && !p.missingBody && !G.Packs.isOn(id) && (p.v || 1) >= this.NEED[id]; },
+  offIds() { return Object.keys(this.NEED).filter(id => this.offOnly(id)); },
+  // once: mods that are on the phone but switched off get a box with ONE button that turns them all back on
+  showOff() {
+    if (this.box || this.closed || G.settings.modsOffAsked || !(G.isTouchDevice || G.appGet.ok())) return false;
+    const ids = this.offIds(); if (!ids.length) return false;
+    const d = this.box = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:30;background:rgba(0,0,0,.88);border:.5vmin solid #fff;border-radius:2vmin;padding:2.5vmin 4vmin;color:#fff;font:bold 4vmin VCR,monospace;text-align:center';
+    const msg = document.createElement('div'); msg.textContent = ids.length + ' mods are on your phone but switched off';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:3vmin;justify-content:center;margin-top:2vmin';
+    const btn = (txt, bg) => { const e = document.createElement('span'); e.textContent = txt; e.style.cssText = 'padding:2vmin 4vmin;border-radius:1.5vmin;color:#000;cursor:pointer;background:' + bg; return e; };
+    const on = btn('TURN THEM ON', '#9CFFB0'), x = btn('KEEP OFF', '#888');
+    const done = () => { G.settings.modsOffAsked = true; G.saveSettings(); };
+    on.onclick = () => { for (const id of ids) G.Packs.setOn(id, true); done(); msg.textContent = 'Done! Starting again...'; setTimeout(() => location.reload(), 500); };
+    x.onclick = () => { done(); this.hide(); };
+    d.addEventListener('pointerdown', e => e.stopPropagation());
+    row.append(on, x); d.append(msg, row); document.body.appendChild(d);
+    return true;
+  },
   missing() { return (G.isTouchDevice || G.appGet.ok()) && G.HAS_FNF && !G.dataMissing && Object.keys(this.NEED).some(id => this.old(id)); },
   zips() { return Object.keys(this.ZIPS).filter(z => this.ZIPS[z].some(id => id in this.NEED && this.old(id))); },
   show(note) {
@@ -17669,7 +17691,7 @@ G.phoneUpdate = {
     d.append(msg, row); document.body.appendChild(d);
   },
   hide() { if (this.box) this.box.remove(); this.box = null; },
-  tick() { if (G.screenName === 'title' && !G.trans.active) this.show(); else this.hide(); },
+  tick() { if (G.screenName === 'title' && !G.trans.active) { if (!this.showOff()) this.show(); } else this.hide(); },
 };
 setInterval(() => { try { G.phoneUpdate.tick(); } catch (e) {} }, 500);
 
